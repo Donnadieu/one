@@ -349,6 +349,7 @@ struct Entry {
                     ("cw-passwords", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Passwords"))),
                     ("cw-calendar", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Calendar"))),
                     ("cw-news", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "News"))),
+                    ("cw-backup", BackupCard.render()),
                     (
                         "reader-noscroll",
                         AnyView(

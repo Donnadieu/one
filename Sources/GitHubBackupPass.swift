@@ -1,0 +1,298 @@
+import Foundation
+
+// MARK: - One room's backup pass: set up or adopt its GitHub copy, keep secrets and big files off, save, send
+
+extension GitHubBackup {
+    /// Backs `room` up once, now, and returns its new state. Says nothing when it works.
+    static func backUp(_ room: URL, _ start: RoomState, now: Date) -> RoomState {
+        var st = start
+        func hard(_ t: String) -> RoomState {
+            fail(&st, t, hard: true, room: room, now: now)
+            return st
+        }
+        func soft(_ t: String) -> RoomState {
+            fail(&st, t, hard: false, room: room, now: now)
+            return st
+        }
+        guard BackupGit.gitReady else { return hard("Apple's developer tools aren't on this Mac yet, and GitHub backup needs them.") }
+        guard let me = account, !me.isEmpty else { return hard("GitHub isn't signed in on this Mac.") }
+        let h = host
+        let fm = FileManager.default
+        let folder = slug(room.lastPathComponent)
+        var owner = me
+        var name = folder
+        let origin = fm.fileExists(atPath: room.appendingPathComponent(".git").path) ? git(["remote", "get-url", "origin"], room).out : ""
+
+        // 1. Its GitHub copy: adopted as it is, or a new private one.
+        if !origin.isEmpty {
+            guard let p = h.parse(origin) else {
+                st.elsewhere = true
+                st.error = nil
+                return st
+            }
+            (owner, name) = p
+            if st.adopted == nil { st.adopted = true }
+            st.repo = "\(owner)/\(name)"
+            // Nothing waiting and nothing wrong: no trip to GitHub at all (an outage only matters to a room with news).
+            if st.error == nil && signature(room).isEmpty {
+                st.last = st.last ?? now
+                return st
+            }
+            if st.checked.map({ now.timeIntervalSince($0) >= 3600 }) ?? true {
+                switch h.visibility(owner, name) {
+                case .publicCopy:
+                    return hard("its GitHub copy (\(name)) is public, so I won't back it up there. Make it private on GitHub and I'll carry on.")
+                case .missing: return hard("its GitHub copy (\(name)) can't be found. It may have been renamed or deleted.")
+                case .unreachable(let why): return transient(why, &st, room, now)
+                case .privateCopy: st.checked = now
+                }
+            }
+        } else {
+            switch h.visibility(owner, name) {
+            case .publicCopy:
+                return hard(
+                    "a GitHub copy named \(name) is already public, so I won't back it up there. Make it private on GitHub and I'll carry on.")
+            case .unreachable(let why): return transient(why, &st, room, now)
+            case .privateCopy:
+                let a = h.access(owner)
+                let ls = git((a?.config ?? []) + ["ls-remote", h.url(owner, name)], room, env: a?.env ?? [:])
+                guard ls.code == 0 else { return transient(ls.text, &st, room, now) }
+                guard ls.out.isEmpty else {
+                    return hard("a different GitHub copy named \(name) already has notes in it, so I didn't mix them.")
+                }
+            case .missing:
+                if let e = h.create(owner, name) { return transient(e, &st, room, now) }
+            }
+            if let e = setUp(room, &st) { return hard(e) }
+            guard git(["remote", "add", "origin", h.url(owner, name)], room).code == 0 else {
+                return hard("its backup couldn't be set up on this Mac.")
+            }
+            st.adopted = false
+            st.checked = now
+        }
+        st.repo = "\(owner)/\(name)"
+
+        // 2. Encryption: what should be encrypted is, or nothing goes.
+        let attrs = (try? String(contentsOf: room.appendingPathComponent(".gitattributes"), encoding: .utf8)) ?? ""
+        let encrypted = attrs.contains("filter=git-crypt")
+        if encrypted {
+            guard BackupGit.cryptTool != nil else { return hard("the encryption tool isn't on this Mac, so I didn't back it up.") }
+            guard !git(["config", "--get", "filter.git-crypt.clean"], room).out.isEmpty else {
+                return hard("it's encrypted, but its key isn't unlocked on this Mac, so I didn't back it up.")
+            }
+        } else if hasPrivateFiles(room) && !excluded(room).contains("/confidential/") {
+            return hard("its private folder isn't encrypted, so I didn't back it up.")
+        }
+
+        // 3. Another program at work in it (a save hook, a routine): try again in a minute, quietly.
+        let lock = URL(fileURLWithPath: git(["rev-parse", "--absolute-git-dir"], room).out).appendingPathComponent("index.lock")
+        if fm.fileExists(atPath: lock.path) {
+            let age = ((try? fm.attributesOfItem(atPath: lock.path)[.modificationDate]) as? Date).map { now.timeIntervalSince($0) } ?? 0
+            if age < 3600 {
+                st.nextTry = now.addingTimeInterval(60)
+                return st
+            }
+            return hard("another program left it locked for over an hour.")
+        }
+
+        // 4. Everything that changed, minus secrets and big files.
+        guard git(["add", "-A"], room).code == 0 else { return hard("its changes couldn't be gathered (\(short(git(["add", "-A"], room).text))).") }
+        var secrets = Set((st.skipped ?? []).filter { fm.fileExists(atPath: room.appendingPathComponent($0).path) })
+        var big = Set((st.big ?? []).filter { fm.fileExists(atPath: room.appendingPathComponent($0).path) })
+        let staged = git(["diff", "--cached", "--name-status", "--no-renames", "-z"], room).out.split(separator: "\0").map(String.init)
+        var off: [(path: String, added: Bool)] = []
+        var i = 0
+        while i + 1 < staged.count {
+            let (kind, f) = (staged[i], staged[i + 1])
+            i += 2
+            guard kind == "A" || kind == "M" else { continue }
+            let u = room.appendingPathComponent(f)
+            let size = ((try? fm.attributesOfItem(atPath: u.path)[.size]) as? Int) ?? 0
+            let head = (try? FileHandle(forReadingFrom: u)).flatMap { h -> Data? in
+                defer { try? h.close() }
+                return try? h.read(upToCount: min(size, 2_000_000))
+            }
+            if denied(f, head) {
+                secrets.insert(f)
+            } else if tooBig(f, size: size, head: head ?? Data()) {
+                big.insert(f)
+            } else {
+                continue
+            }
+            off.append((f, kind == "A"))
+        }
+        if !off.isEmpty {
+            let added = off.filter(\.added).map(\.path)
+            let changed = off.filter { !$0.added }.map(\.path)
+            if !added.isEmpty { _ = git(["rm", "-q", "--cached", "--"] + added, room) }
+            if !changed.isEmpty { _ = git(["reset", "-q", "--"] + changed, room) }
+            exclude(room, added)
+        }
+        st.skipped = secrets.sorted()
+        st.big = big.sorted()
+        if encrypted {
+            let s = BackupGit.crypt(["status"], in: room)
+            let leaks = s.out.split(separator: "\n").filter {
+                $0.contains("NOT ENCRYPTED") || ($0.hasPrefix("not encrypted: confidential/") && !$0.hasSuffix("/README.md"))
+            }
+            if !leaks.isEmpty {
+                _ = git(["reset", "-q"], room)
+                log("\(folder): would not be encrypted: \(leaks.prefix(3).joined(separator: "; "))")
+                return hard("a private file wouldn't be encrypted, so I didn't back it up.")
+            }
+        }
+
+        // 5. Save it on this Mac.
+        if git(["diff", "--cached", "--quiet"], room).code == 1 {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyy-MM-dd HH:mm"
+            var who: [String] = []
+            if git(["config", "user.email"], room).out.isEmpty {
+                who = ["-c", "user.name=\(Shared.me)", "-c", "user.email=\(me)@users.noreply.github.com"]
+            }
+            let c = git(who + ["commit", "-q", "-m", "Backup \(f.string(from: now))"], room)
+            guard c.code == 0 else {
+                log("\(folder): save failed: \(c.text)")
+                return hard("the backup couldn't be saved on this Mac (\(short(c.text))).")
+            }
+        }
+
+        // 6. Send it to GitHub.
+        guard let a = h.access(owner) else { return hard("GitHub isn't signed in on this Mac as \(owner). Sign in again in Connections › Backup.") }
+        let branch = git(["symbolic-ref", "--short", "HEAD"], room).out.isEmpty ? "main" : git(["symbolic-ref", "--short", "HEAD"], room).out
+        guard !git(["rev-parse", "--verify", "-q", "HEAD"], room).out.isEmpty else {
+            st.last = now
+            return ok(&st)
+        }
+        var p = git(a.config + ["push", "-q", "-u", "origin", branch], room, env: a.env)
+        if p.code != 0 && (p.text.contains("rejected") || p.text.contains("fetch first") || p.text.contains("non-fast-forward")) {
+            let r = git(a.config + ["pull", "-q", "--rebase", "--no-edit", "origin", branch], room, env: a.env)
+            if r.code != 0 {
+                _ = git(["rebase", "--abort"], room)
+                log("\(folder): newer on GitHub, couldn't put together: \(r.text)")
+                return hard("GitHub has newer changes from another computer. They need to be put together first.")
+            }
+            p = git(a.config + ["push", "-q", "-u", "origin", branch], room, env: a.env)
+        }
+        guard p.code == 0 else {
+            log("\(folder): didn't reach GitHub: \(p.text)")
+            if unreachable(p.text) { return transient(p.text, &st, room, now) }
+            if p.text.contains("Authentication") || p.text.contains("403") || p.text.contains("could not read Username") {
+                return hard("GitHub didn't accept this Mac's sign-in. Sign in again in Connections › Backup.")
+            }
+            return hard("the backup didn't reach GitHub (\(short(p.text))).")
+        }
+        st.last = now
+        return ok(&st)
+    }
+
+    static func ok(_ st: inout RoomState) -> RoomState {
+        st.error = nil
+        st.hard = nil
+        st.failingSince = nil
+        st.nextTry = nil
+        st.fails = nil
+        st.alerted = nil
+        st.elsewhere = nil
+        return st
+    }
+    /// GitHub couldn't be reached (asleep, offline, a slow network): quiet for an hour, then said once.
+    static func transient(_ why: String, _ st: inout RoomState, _ room: URL, _ now: Date) -> RoomState {
+        log("\(room.lastPathComponent): \(why)")
+        if st.hard == true && unreachable(why) {  // what they must fix stays on the card; just look again later
+            st.nextTry = now.addingTimeInterval(3600)
+            return st
+        }
+        if why.contains("not signed in") {
+            fail(&st, "GitHub isn't signed in on this Mac. Sign in again in Connections › Backup.", hard: true, room: room, now: now)
+        } else if unreachable(why) {
+            fail(&st, "GitHub can't be reached from this Mac right now.", hard: false, room: room, now: now)
+        } else {
+            fail(&st, "the backup didn't reach GitHub (\(short(why))).", hard: true, room: room, now: now)
+        }
+        return st
+    }
+    static func unreachable(_ t: String) -> Bool {
+        [
+            "Could not resolve host", "unable to access", "timed out", "Network is unreachable", "Failed to connect", "Connection refused",
+            "Operation timed out", "error connecting", "connection reset", "no such host", "dial tcp",
+        ].contains { t.contains($0) }
+    }
+    /// The first line of git's own words, cut short and without its jargon (for the card's brackets only).
+    static func short(_ t: String) -> String {
+        var l = t.split(separator: "\n").first.map(String.init) ?? ""
+        for (a, b) in [("fatal: ", ""), ("error: ", ""), ("repository", "copy"), ("repo", "copy"), ("push", "send"), ("commit", "save")] {
+            l = l.replacingOccurrences(of: a, with: b, options: .caseInsensitive)
+        }
+        return String(l.prefix(80))
+    }
+    static func git(_ args: [String], _ room: URL, env: [String: String] = [:]) -> BackupGit.Result {
+        var r = BackupGit.run(args, in: room, env: env)
+        r.out = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        return r
+    }
+    /// "Health & Home" → "health-home": a GitHub copy's name from a room's folder.
+    static func slug(_ s: String) -> String {
+        let a = s.lowercased().map { c -> Character in c.isLetter || c.isNumber || c == "-" || c == "_" || c == "." ? c : "-" }
+        return String(a).split(separator: "-", omittingEmptySubsequences: true).joined(separator: "-")
+    }
+    static func hasPrivateFiles(_ room: URL) -> Bool {
+        let items = (try? FileManager.default.subpathsOfDirectory(atPath: room.appendingPathComponent("confidential").path)) ?? []
+        return items.contains { $0 != "README.md" && !$0.hasPrefix(".") }
+    }
+
+    // MARK: a new room's first setup
+
+    /// A room One backs up for the first time: its own history, `confidential/` encrypted with a new key kept in
+    /// `keysDir` (owner only) for the password manager. Without the encryption tool, `confidential/` stays on this Mac.
+    static func setUp(_ room: URL, _ st: inout RoomState) -> String? {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: room.appendingPathComponent(".git").path) {
+            guard git(["init", "-q", "-b", "main"], room).code == 0 else { return "its backup couldn't be set up on this Mac." }
+        }
+        let attrsFile = room.appendingPathComponent(".gitattributes")
+        let attrs = (try? String(contentsOf: attrsFile, encoding: .utf8)) ?? ""
+        if attrs.contains("filter=git-crypt") { return nil }
+        guard BackupGit.cryptTool != nil else {
+            exclude(room, ["confidential/"])
+            log("\(room.lastPathComponent): no encryption tool, so confidential/ stays on this Mac")
+            return nil
+        }
+        let lines =
+            "# confidential/ is backed up encrypted. The README stays readable.\nconfidential/** filter=git-crypt diff=git-crypt\nconfidential/README.md !filter !diff\n"
+        try? ((attrs.isEmpty || attrs.hasSuffix("\n") ? attrs : attrs + "\n") + lines).write(to: attrsFile, atomically: true, encoding: .utf8)
+        let i = BackupGit.crypt(["init"], in: room)
+        guard i.code == 0 || i.text.contains("already been initialized") else { return "its encryption couldn't be set up (\(short(i.text)))." }
+        try? fm.createDirectory(at: keysDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let key = keysDir.appendingPathComponent("\(slug(room.lastPathComponent)).git-crypt.key")
+        if !fm.fileExists(atPath: key.path) {
+            guard BackupGit.crypt(["export-key", key.path], in: room).code == 0 else { return "its encryption key couldn't be kept on this Mac." }
+        }
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: key.path)
+        st.key = key.path
+        st.keySaved = false
+        log("\(room.lastPathComponent): encrypted confidential/, key in \(key.path)")
+        return nil
+    }
+
+    /// The room's own list of files git leaves alone, on this Mac only (never sent, never in the room's files).
+    static func excludeFile(_ room: URL) -> URL {
+        URL(fileURLWithPath: git(["rev-parse", "--git-path", "info/exclude"], room).out, relativeTo: room)
+    }
+    static func excluded(_ room: URL) -> String { (try? String(contentsOf: excludeFile(room), encoding: .utf8)) ?? "" }
+    static func exclude(_ room: URL, _ paths: [String]) {
+        guard !paths.isEmpty else { return }
+        let f = excludeFile(room)
+        var t = excluded(room)
+        if !t.isEmpty && !t.hasSuffix("\n") { t += "\n" }
+        for p in paths {
+            var e = ""
+            for c in p { e += "\\*?[#! ".contains(c) ? "\\\(c)" : String(c) }
+            let line = "/" + e
+            if !t.split(separator: "\n").contains(Substring(line)) { t += line + "\n" }
+        }
+        try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? t.write(to: f, atomically: true, encoding: .utf8)
+    }
+}

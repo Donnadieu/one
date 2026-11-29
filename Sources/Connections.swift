@@ -297,7 +297,7 @@ struct ConnectionsWorld: View {
         if let d = try? JSONEncoder().encode(left) { try? d.write(to: customFile) }
     }
     nonisolated static func connected() -> [String] {
-        var c = ["Files", "Web"]
+        var c = ["Files", "Web"] + BackupCard.connectedIDs
         if MyChrome.connected { c.append("Browser") }  // only their Chrome's copy: another hidden browser must leave Connect tappable
         for x in custom() where !c.contains(x.id) { c.append(x.id) }
         if Bridge.calendarOK && Bridge.calendarAccounts > 0 { c.append("Calendar") }
@@ -328,7 +328,7 @@ struct ConnectionsWorld: View {
         let extra = made.filter { !known.contains($0.id) }.map {
             Node(id: $0.id, symbol: "puzzlepiece.extension", line: "Built together with you: \($0.with).", voice: nil)
         }
-        return worldNodes + extra + [other]
+        return worldNodes + [BackupCard.node] + extra + [other]
     }
     func state(_ id: String) -> String {
         id == ConnectionsWorld.other.id ? "other" : on[id] != nil ? "on" : ConnectionsWorld.soon.contains(id) ? "soon" : "off"
@@ -374,7 +374,7 @@ struct ConnectionsWorld: View {
                 }
                 detail(sel).frame(height: 120).padding(.bottom, 22)
             }
-        }.preferredColorScheme(.dark)
+        }.backupPopup($picked, m: m).preferredColorScheme(.dark)
             .task { if fixedT == nil { await reload() } }
     }
     /// Connect: things One can do itself (Calendar on this Mac, a KeePass file) happen right here.

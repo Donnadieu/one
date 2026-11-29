@@ -3,6 +3,38 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Backup: each room to its own private GitHub copy, quiet on success (0.9.153, Nov 29 2026)
+
+**Asked (Omar, Nov 29 2026).** Backup places in One, two for now so nothing broken ships: the nightly locked copy in
+iCloud (kept as it was) and GitHub. A Backup card in Connections (there is no settings screen). Each room its own
+private copy, rooms made later too; a public one refused; `confidential/` encrypted with its key for the password
+manager; backed up on every save, a nightly catch-up and retries; only a failure is ever said, in One and on the phone;
+secrets never sent; rooms already backed up adopted as they are. Then (same day): GitHub is for a room's notes, never
+for general folders such as Made by Iris, and big or media files stay on the Mac until he decides.
+
+**Picked.**
+- Only `My Brain/<name>-room` folders. A shared room stays in iCloud: its notes belong to every member, and Omar's
+  Co-Founder room already has its own mirror routine (`cofounder_room_sync.py`) that a second writer would fight
+  (it would read One's copies as edits made on GitHub).
+- A room with an `origin` on GitHub is adopted untouched (copy, history, `.gitattributes`); with nothing waiting it
+  makes no trip to GitHub at all. A new room: `git init`, `confidential/**` encrypted, key exported to
+  `~/Documents/brain-keys/` (owner only), a private copy named after its folder; a same-named copy that is public or
+  already holds notes is refused, never mixed.
+- Secrets by name and by content and big files (`tooBig`: every video and sound file, pictures and documents over
+  5 MB, any binary over 5 MB, anything over 25 MB) are unstaged and listed in the room's own `info/exclude`, never in
+  its `.gitignore`; the card says how many stay on the Mac.
+- Debounce by the room's `git status` plus each changed file's size and time: 30 s quiet, 10 min at most. Offline or
+  asleep: retries at 1, 5, 15, 30, 60 min and on wake; one notice for every room held up after an hour. What only
+  they can fix (public, not signed in, newer changes from another computer, encryption) is said at once, once.
+- Sign-in: GitHub's own device flow through gh (a one-time code typed on github.com), and git uses only gh's helper
+  with the backup's own account, never the Mac's other saved GitHub accounts.
+
+**Rejected.** A `.git` inside a shared iCloud room (it would sync to every member); copying the Co-Founder room into a
+second repo (a duplicate next to its routine's); a message on success.
+
+**Guard.** `One --test-github-backup` (preflight part 2, stand-in GitHub of local folders, real git-crypt). Red on the
+stub (run 46302470162), green with the feature (run 46305235496).
+
 ## Routines: one fixer per shared cause; none when the next run already worked (0.9.152, Nov 29 2026)
 
 **Problem.** On Nov 28 Claude's sign-in went missing for the engine ("[blocked_config] provider credential missing: No

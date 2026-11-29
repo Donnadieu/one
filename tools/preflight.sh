@@ -158,6 +158,11 @@ mkdir -p "$T/hist/support" "$T/hist/cloud"
 check "copies are clones and skip iCloud-only files, put back saves what was there first, pruning keeps the right ones and never before-move, the locked copy opens with its key" bash -c "ONE_SUPPORT_DIR=$T/hist/support ONE_CLOUD_DIR=$T/hist/cloud $TBIN --test-history | tee $T/hist/out.txt | grep -q '^history ok'"
 grep "✗" "$T/hist/out.txt" 2>/dev/null | sed 's/^/    /'
 
+part 2 "Backup to GitHub: each room its own private copy, backed up on save, quiet on success, loud on failure (stand-in GitHub)"
+mkdir -p "$T/ghb/support" "$T/ghb/github"
+check "a new room and one made later get a private copy, a save is backed up once the typing stops, the private folder is encrypted, secrets stay off, a room already backed up is adopted as it is, a public copy is refused, a failure is said once after an hour, success says nothing" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github $TBIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
+grep "✗" "$T/ghb/out.txt" 2>/dev/null | sed 's/^/    /'
+
 part 3 "Improve: the look-only score (made-up records)"
 mkdir -p "$T/imp"
 check "corrections, cut-offs, walls and slow jobs counted; week %, not enough jobs, one incident; history only read; nothing private in moments" bash -c "ONE_SUPPORT_DIR=$T/imp $TBIN --test-improve | tee $T/imp/out.txt | grep -q '^improve ok'"

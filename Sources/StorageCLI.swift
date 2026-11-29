@@ -10,6 +10,7 @@ enum StorageCLI {
         _ = ListenerCheck.launch()  // `--test-listener` (preflight, CI only): App.swift is at its line limit
         if let c = FrontPage.cli(args) ?? SkillFiler.cli(args) { return c }  // --front-page, --file-skills
         if let c = History.cli(args) ?? Offsite.cli(args) ?? HistoryRender.cli(args) ?? HistoryCheck.cli(args) { return c }  // copies, restore
+        if let c = GitHubBackup.cli(args) ?? GitHubBackupCheck.cli(args) { return c }  // --github-backup, --test-github-backup
         if let c = ImproveCLI.run(args) { return c }  // --improve: the score and the nightly review (Improve*.swift)
         if let c = HiddenBrowser.cli(args) { return c }  // --hidden-browser, --test-hidden-browser (HiddenBrowser.swift)
         if let c = Keeper.cli(args) { return c }  // --keeper: macOS runs it every minute; opens One again if it ended (Keeper.swift)

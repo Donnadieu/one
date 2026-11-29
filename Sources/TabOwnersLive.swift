@@ -31,6 +31,16 @@ enum TabOwnersLive {
 
     static func ids(_ port: Int) async -> Set<String> { Set(await BlockedAsk.pages(port: port).map(\.target)) }
 
+    /// The pages after a sweep, once Chrome has finished closing (a closed tab can stay listed for a moment).
+    static func after(_ port: Int, gone: [String]) async -> Set<String> {
+        var got = await ids(port)
+        for _ in 0..<30 where !got.isDisjoint(with: gone) {
+            try? await Task.sleep(for: .milliseconds(100))
+            got = await ids(port)
+        }
+        return got
+    }
+
     /// One browser-level DevTools call (cookies are the browser's, not a tab's).
     static func browserCall(_ port: Int, _ method: String, _ params: [String: Any]) async -> Bool {
         guard let ws = BrowserKeeper.version(port)?["webSocketDebuggerUrl"] as? String, let u = URL(string: ws) else { return false }
@@ -133,8 +143,8 @@ enum TabOwnersLive {
 
         say("sweep 1: helper A finished, W waits for a yes, B at work")
         TabOwners.who = TabOwners.Who(live: ["W", "B"], finished: ["A"])
-        _ = await TabOwners.sweep(ports: ports, now: now)
-        var here = await ids(port)
+        var closed = await TabOwners.sweep(ports: ports, now: now)[port]?.map(\.target) ?? []
+        var here = await after(port, gone: closed)
         check(!here.contains(t["a1"]!) && !here.contains(t["a2"]!), "a finished helper's tabs close")
         check(here.contains(t["w1"]!), "a helper waiting for their yes keeps its tab")
         check(here.contains(t["b1"]!), "another helper's tab is untouched")
@@ -146,8 +156,8 @@ enum TabOwnersLive {
 
         say("sweep 2: W finished")
         TabOwners.who = TabOwners.Who(live: ["B"], finished: ["A", "W"])
-        _ = await TabOwners.sweep(ports: ports, now: now)
-        here = await ids(port)
+        closed = await TabOwners.sweep(ports: ports, now: now)[port]?.map(\.target) ?? []
+        here = await after(port, gone: closed)
         check(!here.contains(t["w1"]!) && here.contains(t["b1"]!), "once the waiting helper is done its tab goes, the other's stays")
 
         say("sweep 3: B cleared with Got it")
@@ -155,15 +165,15 @@ enum TabOwnersLive {
         var w = TabOwners.who([], released: TabOwners.released)
         w.finished.formUnion(["A", "W"])  // still on the screen, done
         TabOwners.who = w
-        _ = await TabOwners.sweep(ports: ports, now: now)
-        here = await ids(port)
+        closed = await TabOwners.sweep(ports: ports, now: now)[port]?.map(\.target) ?? []
+        here = await after(port, gone: closed)
         check(!here.contains(t["b1"]!) && !here.contains(t["ab"]!), "a helper cleared with Got it: its tabs go")
         check(here.contains(t["h1"]!), "the hand-off's tab still stays")
 
         say("sweep 4: 14 more tabs nobody owns")
         for i in 0..<14 { _ = await open(port, "extra\(i)") }
-        _ = await TabOwners.sweep(ports: ports, now: now.addingTimeInterval(30))
-        let left = await ids(port).count
+        closed = await TabOwners.sweep(ports: ports, now: now.addingTimeInterval(30))[port]?.map(\.target) ?? []
+        let left = await after(port, gone: closed).count
         check(left <= TabOwners.cap, "over the soft cap, the quietest tabs go: \(left) left")
 
         check(kill(pid, 0) == 0 && BrowserKeeper.alive(port), "the hidden browser itself keeps running")

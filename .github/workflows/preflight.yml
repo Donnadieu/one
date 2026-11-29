@@ -72,10 +72,12 @@ jobs:
         if: matrix.part == 1
         run: xcrun swift-format lint -r -s -p Sources
       - name: Chrome opens through the Mac's launcher without its first-open check (the hidden-browser check needs it)
+        if: ${{ !cancelled() }}
         run: |
           xattr -l "/Applications/Google Chrome.app" | cut -c1-120 || true
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" || true
       - name: Preflight part ${{ matrix.part }} (no login needed)
+        if: ${{ !cancelled() }}
         env:
           ONE_FAST_BUILD: '1'
           ONE_BUILD_CACHE: ${{ runner.temp }}/one-build-cache

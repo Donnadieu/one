@@ -32,6 +32,12 @@ extension GitHubBackup {
             }
             (owner, name) = p
             if st.adopted == nil { st.adopted = true }
+            st.repo = "\(owner)/\(name)"
+            // Nothing waiting and nothing wrong: no trip to GitHub at all (an outage only matters to a room with news).
+            if st.error == nil && signature(room).isEmpty {
+                st.last = st.last ?? now
+                return st
+            }
             if st.checked.map({ now.timeIntervalSince($0) >= 3600 }) ?? true {
                 switch h.visibility(owner, name) {
                 case .publicCopy:
@@ -194,6 +200,10 @@ extension GitHubBackup {
     /// GitHub couldn't be reached (asleep, offline, a slow network): quiet for an hour, then said once.
     static func transient(_ why: String, _ st: inout RoomState, _ room: URL, _ now: Date) -> RoomState {
         log("\(room.lastPathComponent): \(why)")
+        if st.hard == true && unreachable(why) {  // what they must fix stays on the card; just look again later
+            st.nextTry = now.addingTimeInterval(3600)
+            return st
+        }
         if why.contains("not signed in") {
             fail(&st, "GitHub isn't signed in on this Mac. Sign in again in Connections › Backup.", hard: true, room: room, now: now)
         } else if unreachable(why) {

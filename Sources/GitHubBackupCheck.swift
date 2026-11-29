@@ -79,6 +79,7 @@ enum GitHubBackupCheck {
         // Big and media files stay on this Mac too (Omar, Nov 29 2026: GitHub is for a room's notes, not its files).
         let mb = 1024 * 1024
         write("not really a video\n", garden.appendingPathComponent("media/clip.mp4"))
+        try? fm.createDirectory(at: garden.appendingPathComponent("docs"), withIntermediateDirectories: true)
         try? Data(repeating: 7, count: 6 * mb).write(to: garden.appendingPathComponent("media/photo.png"))
         try? Data(repeating: 7, count: 20_000).write(to: garden.appendingPathComponent("media/icon.png"))
         try? Data(repeating: 7, count: 6 * mb).write(to: garden.appendingPathComponent("docs/manual.pdf"))
@@ -94,7 +95,7 @@ enum GitHubBackupCheck {
             let key = GitHubBackup.keysDir.appendingPathComponent("garden-room.git-crypt.key")
             let perms = (try? fm.attributesOfItem(atPath: key.path)[.posixPermissions] as? Int) ?? 0
             check("its encryption key is kept on this Mac, for the owner only", exists(key) && perms == 0o600)
-            check("and waits to be saved in the password manager", GitHubBackup.load()[garden.path]?.keySaved == false)
+            check("and waits to be saved in the password manager", GitHubBackup.state(garden)?.keySaved == false)
         } else {
             check("the encryption tool is on this runner (brew install git-crypt)", false)
         }
@@ -103,7 +104,7 @@ enum GitHubBackupCheck {
             check("never on GitHub: \(f)", !tree.isEmpty && !tree.split(separator: "\n").contains(Substring(f)))
             check("and still on this Mac: \(f)", exists(garden.appendingPathComponent(f)))
         }
-        check("what stayed off is listed for the card", (GitHubBackup.load()[garden.path]?.skipped ?? []).count == 6)
+        check("what stayed off is listed for the card", (GitHubBackup.state(garden)?.skipped ?? []).count == 6)
         for f in ["media/clip.mp4", "media/photo.png", "docs/manual.pdf"] {
             check(
                 "a big or media file stays on this Mac: \(f)",
@@ -112,7 +113,7 @@ enum GitHubBackupCheck {
         for f in ["media/icon.png", "docs/receipt.pdf"] {
             check("a small picture or document is backed up: \(f)", tree.split(separator: "\n").contains(Substring(f)))
         }
-        check("the big files are listed for the card", (GitHubBackup.load()[garden.path]?.big ?? []).count == 3)
+        check("the big files are listed for the card", (GitHubBackup.state(garden)?.big ?? []).count == 3)
         check("the card says they stay on this Mac", GitHubBackup.line(garden, now: t).contains("stay on this Mac"))
         check("a success sends no message (none in One, none to the phone)", alerts.isEmpty && phone.isEmpty)
 
@@ -164,7 +165,7 @@ enum GitHubBackupCheck {
         check("no new GitHub copy made for it", before == after)
         check("its own copy got the change", git(copy("old-room"), "rev-list", "--count", "main").hasPrefix("2"))
         check("its encryption setup isn't changed", (try? String(contentsOf: old.appendingPathComponent(".gitattributes"), encoding: .utf8)) == attrs)
-        check("and it shows as adopted", GitHubBackup.load()[old.path]?.adopted == true)
+        check("and it shows as adopted", GitHubBackup.state(old)?.adopted == true)
 
         print("A public GitHub copy is refused")
         let open = brain.appendingPathComponent("open-room", isDirectory: true)
@@ -182,7 +183,7 @@ enum GitHubBackupCheck {
         GitHubBackup.tend(now: t)
         check("nothing of a room goes to its public copy", git(copy("open-room"), "rev-list", "--all").isEmpty)
         check("nor to a public one that only shares its name", git(copy("shown-room"), "rev-list", "--all").isEmpty)
-        let openErr = GitHubBackup.load()[open.path]?.error ?? ""
+        let openErr = GitHubBackup.state(open)?.error ?? ""
         check("the card says why, in plain words", openErr.contains("public") && GitHubBackup.line(open, now: t).contains("public"))
         check("one notice each, in One and on the phone", alerts.count == alertsBefore + 2 && phone.count == alertsBefore + 2)
         check("the notice says it's public", alerts.dropFirst(alertsBefore).allSatisfy { $0.contains("public") })
@@ -218,7 +219,7 @@ enum GitHubBackupCheck {
         check("and the card is green again", GitHubBackup.line(garden, now: t).hasPrefix("Backed up to GitHub"))
 
         print("Nightly catch-up")
-        let state = GitHubBackup.load()[garden.path]
+        let state = GitHubBackup.state(garden)
         let night = Calendar.current.date(bySettingHour: 3, minute: 0, second: 0, of: t.addingTimeInterval(86_400)) ?? t
         check("a full pass is due once a night", GitHubBackup.nightlyDue(last: state?.last, now: night))
         check("and not again the same night", !GitHubBackup.nightlyDue(last: night, now: night.addingTimeInterval(600)))

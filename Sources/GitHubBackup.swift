@@ -81,6 +81,9 @@ enum GitHubBackup {
         if let d = try? enc.encode(s) { try? d.write(to: statusFile, options: .atomic) }
     }
     static func load() -> [String: RoomState] { read().rooms }
+    /// A room's key in the saved state: its real path (a temporary folder can be named with or without /private).
+    static func key(_ room: URL) -> String { room.resolvingSymlinksInPath().standardizedFileURL.path }
+    static func state(_ room: URL) -> RoomState? { load()[key(room)] }
     static func log(_ s: String) {
         try? FileManager.default.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         let line = "\(ISO8601DateFormatter().string(from: Date())) \(s)\n"
@@ -154,7 +157,7 @@ enum GitHubBackup {
         let asked = FileManager.default.fileExists(atPath: requestFile.path)
         let nightly = asked || nightlyDue(last: s.night, now: now)
         for room in rooms() {
-            let key = room.path
+            let key = key(room)
             let st = s.rooms[key]
             if let e = st?.error, !e.isEmpty, let nt = st?.nextTry, now < nt { continue }
             var due = st == nil || st?.error != nil || nightly
@@ -174,6 +177,7 @@ enum GitHubBackup {
             settled[key] = signature(room)
             save(s)
         }
+        outage(&s, now: now)
         if nightly {
             s.night = now
             save(s)
@@ -214,14 +218,22 @@ enum GitHubBackup {
         st.error = text
         st.hard = hard
         st.nextTry = now.addingTimeInterval(hard ? 3600 : backoff[min(n - 1, backoff.count - 1)])
-        let due = hard || now.timeIntervalSince(st.failingSince ?? now) >= 3600
-        guard due, st.alerted != text else { return }
+        guard hard, st.alerted != text else { return }
         st.alerted = text
-        let title = RoomMap.roomTitle(room)
-        alert(
-            hard
-                ? "\(title) couldn't be backed up to GitHub: \(text)"
-                : "\(title) hasn't been backed up to GitHub for over an hour: \(text) I'll keep trying by itself.")
+        alert("\(RoomMap.roomTitle(room)) couldn't be backed up to GitHub: \(text)")
+    }
+    /// GitHub out of reach for over an hour (asleep, offline): one notice for every room it holds up, then quiet until
+    /// it works again.
+    static func outage(_ s: inout Saved, now: Date) {
+        let late = s.rooms.filter { _, v in
+            v.error != nil && v.hard != true && v.alerted != v.error && now.timeIntervalSince(v.failingSince ?? now) >= 3600
+        }
+        guard let why = late.first?.value.error else { return }
+        let titles = late.keys.sorted().map { RoomMap.roomTitle(URL(fileURLWithPath: $0)) }
+        let who = titles.count == 1 ? titles[0] : titles.dropLast().joined(separator: ", ") + " and " + titles.last!
+        alert("\(who) \(titles.count == 1 ? "hasn't" : "haven't") been backed up to GitHub for over an hour: \(why) I'll keep trying by itself.")
+        for (k, v) in late { s.rooms[k]?.alerted = v.error }
+        save(s)
     }
     static func alert(_ text: String) {
         log("told them: \(text)")
@@ -245,7 +257,7 @@ enum GitHubBackup {
     static func line(_ room: URL, now: Date = Date()) -> String {
         if isShared(room) { return "Shared room · stays in iCloud, not copied to your GitHub" }
         guard on else { return "Not backed up to GitHub" }
-        guard let st = load()[room.path] else { return "Getting ready to back up to GitHub…" }
+        guard let st = state(room) else { return "Getting ready to back up to GitHub…" }
         if st.elsewhere == true { return "Backed up its own way, not to GitHub" }
         if let e = st.error {
             if st.hard == true { return "Not backed up: \(e)" }
@@ -330,7 +342,7 @@ enum GitHubBackup {
             print("GitHub backup: \(on ? "on" : "off")\(account.map { " (as \($0))" } ?? "")")
             let st = load()
             for r in rooms() {
-                let s = st[r.path]
+                let s = st[key(r)]
                 print("- \(RoomMap.roomTitle(r)): \(line(r))\(s?.repo.map { " [\($0)]" } ?? "")")
                 if s?.keySaved == false, let key = s?.key { print("  key waiting for the password manager: \(key)") }
             }

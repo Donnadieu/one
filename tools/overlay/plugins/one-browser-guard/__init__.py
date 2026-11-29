@@ -798,7 +798,17 @@ def restart_log(line: str) -> None:
         pass
 
 
-def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **_: Any):
+try:
+    from . import tabs as TABS  # tabs.py: which conversation opened or used each hidden-browser tab (One closes them)
+except Exception:  # loaded as a plain file (tools/browser-guard-check.py)
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("one_browser_guard_tabs", Path(__file__).with_name("tabs.py"))
+    TABS = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(TABS)
+
+
+def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
+    TABS.safely(TABS.before, log)(tool_name=tool_name, args=args, session_id=session_id, **kw)
     try:
         args = args if isinstance(args, dict) else {}
         what = restart_tool(tool_name, args)
@@ -875,6 +885,12 @@ def on_transform_tool_result(tool_name: str = "", result: Any = None, **_: Any):
         return None
 
 
+on_post_tool_call = TABS.safely(TABS.after, log)
+on_session_end = TABS.safely(TABS.session_end, log)
+
+
 def register(ctx) -> None:
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("transform_tool_result", on_transform_tool_result)
+    ctx.register_hook("post_tool_call", on_post_tool_call)
+    ctx.register_hook("on_session_end", on_session_end)

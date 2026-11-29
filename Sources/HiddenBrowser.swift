@@ -144,9 +144,11 @@ enum HiddenBrowser {
                         + (isOurs(pid) ? ", it starts again fresh as soon as nothing is using it" : ", not One's, left running"))
             }
         }
-        // Pages left open with nothing at work go back to one blank tab after a while (HiddenTabs.swift).
-        let ours = apps.map(\.processIdentifier).filter { isOurs($0) }
-        HiddenTabs.tend(idle: idle && HumanCheck.active == nil, ports: ours.compactMap { HiddenBrowser.port(HiddenBrowser.args($0)) })
+        // Every tab has an owner: a finished helper's go, idle orphans go, a soft cap (TabOwners.swift). And pages left
+        // open with nothing at all at work go back to one blank tab after a while (HiddenTabs.swift).
+        let browsers = ourPorts()
+        if HumanCheck.active == nil { TabOwners.tend(browsers: browsers) }
+        HiddenTabs.tend(idle: idle && HumanCheck.active == nil, ports: browsers.map(\.port))
         // Close one politely (it saves its cookies): BrowserKeeper, or the next start request, brings it back hidden.
         guard idle, HumanCheck.active == nil, let (pid, _) = stuck.first(where: { isOurs($0.key) }) else { return }
         guard Routines.inFlight().isEmpty else { return }

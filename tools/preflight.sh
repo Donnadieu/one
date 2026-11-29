@@ -208,6 +208,7 @@ check "the hooked scheduler still parses" /usr/bin/python3 -c "import ast; ast.p
 check "a routine's quiet reply (Nov 25, 27): cut off at 4 min, the same turn again once the AI answers, with its work; never a Stop, a restart, a limit or a wall" /usr/bin/python3 tools/routine-stall-logic-check.py
 # The real engine with a stand-in model: tools/routine-stall-check.sh in .github/workflows/fresh-install.yml.
 check "the stop plugin bundled" test -f "$APP/Contents/Resources/one-stop/__init__.py"
+check "the browser guard bundled with its tab notes (tabs.py)" test -f "$APP/Contents/Resources/one-browser-guard/__init__.py" -a -f "$APP/Contents/Resources/one-browser-guard/tabs.py"
 mkdir -p "$T/health"; check "health watchdog: One's own, his tools' and his own told apart (never Docker, databases, Chrome or /Applications), a stopped helper's leftover closed by itself and a working helper's kept, Leave it for a day, the plain lines and One --health" bash -c "ONE_SUPPORT_DIR=$T/health ONE_HEALTH_FAKE_IDLE=0 ONE_HEALTH_FAKE_DISK_GB=21 $TBIN --test-health | tee $T/health/out.txt | grep -q '^health ok'"
 grep "✗" "$T/health/out.txt" 2>/dev/null | sed 's/^/    /'
 check "one helper at a time on a repo's main (engine): which commands count (a push of another branch never); two helpers pushing to main at once: the second waits, is told to rebase, then pushes, history linear; a turn that runs out, a stop and a finished turn free main" /usr/bin/python3 tools/main-queue-check.py

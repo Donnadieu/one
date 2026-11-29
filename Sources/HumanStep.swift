@@ -120,6 +120,7 @@ extension Model {
     func tendHumanSteps() {
         tendFolderLedger()  // a folder added outside the ask-in-chat flow gets flagged (FolderApprovals.swift)
         // Hidden browsers never in the Dock or in front; one macOS made a normal app restarts once nothing uses it.
+        TabOwners.who = TabOwners.who(helpers, released: TabOwners.released)  // whose hidden-browser tabs stay (TabOwners.swift)
         HiddenBrowser.tend(idle: !helpers.contains(where: HelperClose.busy) && humanSteps.isEmpty)
         // A code ask they moved to the phone ("I'm not at the Mac") stays off the Mac: its card never comes back.
         let now = HumanStep.pending().filter { !hiddenSteps.contains($0.id) }

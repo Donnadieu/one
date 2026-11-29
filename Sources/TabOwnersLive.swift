@@ -97,13 +97,6 @@ enum TabOwnersLive {
             check(false, "two hidden Chromes answer (\(String(describing: pid)), \(String(describing: theirsPid)))")
             return
         }
-        defer {
-            Task.detached {
-                await HiddenBrowser.close(pid: pid, port: port)
-                await HiddenBrowser.close(pid: theirsPid, port: theirsPort)
-                try? FileManager.default.removeItem(atPath: theirsProf)
-            }
-        }
         let ports = HiddenBrowser.ourPorts().map(\.port)
         check(ports.contains(port), "a headless Chrome on One's own profile is one whose tabs One tends (\(ports))")
         check(!ports.contains(theirsPort), "a browser on a profile that isn't One's never is")
@@ -159,7 +152,9 @@ enum TabOwnersLive {
 
         say("sweep 3: B cleared with Got it")
         TabOwners.release("B")
-        TabOwners.who = TabOwners.who([], released: TabOwners.released)
+        var w = TabOwners.who([], released: TabOwners.released)
+        w.finished.formUnion(["A", "W"])  // still on the screen, done
+        TabOwners.who = w
         _ = await TabOwners.sweep(ports: ports, now: now)
         here = await ids(port)
         check(!here.contains(t["b1"]!) && !here.contains(t["ab"]!), "a helper cleared with Got it: its tabs go")
@@ -177,5 +172,8 @@ enum TabOwnersLive {
         check(names.contains("keep"), "the sign-in cookie survives")
         check(names.contains("sess"), "the session cookie survives too (the browser never restarted)")
         say("tidying up")
+        await HiddenBrowser.close(pid: pid, port: port)
+        await HiddenBrowser.close(pid: theirsPid, port: theirsPort)
+        try? FileManager.default.removeItem(atPath: theirsProf)
     }
 }

@@ -76,6 +76,10 @@ jobs:
         run: |
           xattr -l "/Applications/Google Chrome.app" | cut -c1-120 || true
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" || true
+      - name: The encryption tool the GitHub backup check uses (git-crypt)
+        if: ${{ !cancelled() && matrix.part == 2 }}
+        env: { HOMEBREW_NO_AUTO_UPDATE: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1' }
+        run: brew install git-crypt
       - name: Preflight part ${{ matrix.part }} (no login needed)
         if: ${{ !cancelled() }}
         env:

@@ -79,7 +79,11 @@ extension Model {
                     Floater.shared.note(line)
                     self?.enqueue(.line(bubble: line, spoken: line))
                 },
-                target: { targets[$0.key] })
+                target: { targets[$0.key] },
+                tell: { [weak self] title, line in
+                    RoutineCareRun.log("tell: \(title)")
+                    if let miss = self?.tellHelpers(named: title, message: line) { RoutineCareRun.log("tell: \(miss)") }
+                })
             RoutineCare.perform(effects, state: s, doer: doer, now: now)
             for b in s.open where RoutineCare.askStale(b) { RoutineCare.writeAsk(b, target: targets[b.key] ?? "") }
             let byID = Dictionary(jobs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

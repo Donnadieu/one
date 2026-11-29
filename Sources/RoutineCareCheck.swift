@@ -13,6 +13,8 @@ import Foundation
 ///     routine at a time, today's missed runs only.
 ///  6. The weekly routine health line for a good morning or status report.
 ///  7. A helper already on that same failed run (working or finished, that day) means no fixer: one helper per run.
+///  10. Routines failing from one shared cause (the AI's sign-in, the network) close together start ONE fixer.
+///  11. A failed routine whose next run, minutes later, already worked gets no fixer.
 enum RoutineCareCheck {
     static func cli(_ args: [String]) {
         guard args.contains("--test-routine-care") else { return RoutinesCheck.cli(args) }

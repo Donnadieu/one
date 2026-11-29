@@ -223,5 +223,18 @@ except Exception as e:  # noqa: BLE001
     print("    ", e)
 check("a hidden browser that doesn't answer never breaks a tool call", ok and not tabs_of("helper-g"))
 
+# 11. An installed copy that has no tabs.py yet (an older One's copy step) still loads and still guards.
+import shutil  # noqa: E402
+
+old_copy = home / "old-copy"
+old_copy.mkdir()
+shutil.copy(PLUGIN, old_copy / "__init__.py")
+spec2 = importlib.util.spec_from_file_location("one_browser_guard_old", old_copy / "__init__.py")
+g2 = importlib.util.module_from_spec(spec2)
+spec2.loader.exec_module(g2)
+r = g2.on_pre_tool_call(tool_name="terminal", args={"command": "open -a Arc"}, session_id="x")
+check("a copy without tabs.py still loads and still blocks a visible browser", isinstance(r, dict) and r.get("action") == "block")
+check("…and its tab hooks do nothing", g2.on_post_tool_call(tool_name="terminal", args={}, session_id="x") is None)
+
 print("tab owners ok" if fails == 0 else "tab owners FAILED: %d" % fails)
 sys.exit(1 if fails else 0)

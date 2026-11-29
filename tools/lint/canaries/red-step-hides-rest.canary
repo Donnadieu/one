@@ -1,0 +1,28 @@
+pretend: .github/workflows/canary.yml
+branches: 3
+--
+    steps:
+      - run: tools/check-identity.sh --ci HEAD~1..HEAD
+      - name: Install ruff
+        run: python3 -m pip install ruff
+      - name: Doc drift
+        if: github.event_name == 'pull_request'
+        run: python3 tools/doc-drift-check.py "$BASE" "$HEAD"
+      - run: xcrun swift-format lint -r -s -p Sources
+--allow--
+    steps:
+      - run: tools/check-identity.sh --ci HEAD~1..HEAD
+      - name: Install ruff
+        id: tools
+        if: ${{ !cancelled() }}
+        run: python3 -m pip install ruff
+      - name: Lint
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: python3 tools/lint/ext-lint.py
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+  other:
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/preflight.sh --ci

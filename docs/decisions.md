@@ -3,7 +3,7 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
-## Release checks: one red check never hides the rest; the routine check installs its Anthropic SDK; smooth takes 3 tries (0.9.150, Nov 28 2026)
+## Release checks: one red check never hides the rest (every workflow); the routine check installs its Anthropic SDK; smooth takes 3 tries (0.9.150, Nov 28 2026)
 
 **Problem.** Since 0.9.148 the fresh-install check failed on every tag and release (v0.9.148, v0.9.149) at "Routines
 through the real engine", with only "engine python not found", and GitHub skipped the eight real-engine checks after it.
@@ -25,6 +25,11 @@ a bot's chat opening 127-137 ms of 120, hitches 8.2-9.7% of 8%), a different bud
   It prints the import error if it still finds no python.
 - In fresh-install, every check after the install runs `if: !cancelled() && steps.install.outcome == 'success'`, so
   each check reports on its own and the job still fails if any did. Nothing runs without an engine.
+- The same hole sat in every other workflow: in `rules.yml` a red identity check skipped all nine rules after it, and
+  in `preflight.yml` a red formatting check skipped preflight part 1. Every step after a job's first check now says
+  `if: !cancelled()` (plus `steps.<id>.outcome` when it needs an earlier step), and the new
+  `one-lint: red-step-hides-rest` refuses a workflow step after a check that relies on the default `success()`, so
+  the next workflow change can't bring it back.
 - `smooth`: a measurement over budget is taken again, up to 3 tries, and fails only when every try is over. Budgets are
   unchanged. A shared runner only adds time; a real slowdown is over on every try.
 

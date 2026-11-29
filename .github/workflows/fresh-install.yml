@@ -53,6 +53,7 @@ jobs:
       - name: The bundled brain starter has no third-party kit material (no templates/cofounder-room, kit.yaml, frameworks)
         run: python3 tools/brain-starter-bundle.py check build/app.noindex/One.app/Contents/Resources/brain-starter
       - name: Install the engine into an empty One folder
+        if: ${{ !cancelled() }}
         id: install
         run: |
           APP=$(tools/test-copy.sh fresh "$RUNNER_TEMP/app")

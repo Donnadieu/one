@@ -218,6 +218,70 @@ def r_workflow_run_injection(path, lines):
                 yield i, "`${{ %s }}` is pasted into the shell before bash parses it" % expr[:48]
 
 
+# A step's `if:` defaults to success(): once one check in a job is red, GitHub skips every step after
+# it and reports them as skipped, not failed. That is how one red check on 0.9.148 and 0.9.149 hid
+# eight real-engine checks behind it. So after a job's first check, every step must say what it needs
+# with a status function: `!cancelled()` (run after a red check), plus `steps.<id>.outcome` when it
+# really depends on an earlier step. A check is a step that runs a check, lint or preflight script,
+# a `--test-*` mode, swift-format lint or a `--judge` measurement; setup steps before it are free.
+STEP_START = re.compile(r'^(\s*)-\s+[\w-]+:')
+STEP_IF = re.compile(r'^\s*(?:-\s+)?if:\s*(.*)$')
+STEP_NAME = re.compile(r'^\s*(?:-\s+)?name:')
+CHECK_RUN = re.compile(r'tools/[\w./-]*(?:check|lint|preflight)[\w.-]*\.(?:sh|py)'
+                       r'|brain-starter-bundle\.py\s+(?:check|selftest)|\s--test-[\w-]+|swift-format\s+lint|\s--judge\b')
+STATUS_IF = re.compile(r'\b(?:always|failure|cancelled)\(\)')
+
+
+def _steps(lines):
+    """(line number, step text without its name, its `if:` text) for every step, with None between jobs."""
+    at, cur = None, None   # at: the column of the steps' dashes; -1 just after `steps:`; None outside
+    for i, line in enumerate(lines, 1):
+        stripped = line.lstrip()
+        indent = len(line) - len(stripped)
+        if not stripped or stripped.startswith("#"):
+            continue
+        if re.match(r'steps:\s*$', stripped):
+            if cur:
+                yield cur
+            yield None
+            at, cur = -1, None
+            continue
+        if at is None:
+            continue
+        if at != -1 and indent < at:   # the job's steps list ended
+            if cur:
+                yield cur
+            yield None
+            at, cur = None, None
+            continue
+        if STEP_START.match(line) and (at == -1 or indent == at):
+            if cur:
+                yield cur
+            at, cur = indent, [i, "", ""]
+        if cur is None or STEP_NAME.match(line):
+            continue
+        im = STEP_IF.match(line)
+        if im:
+            cur[2] += im.group(1)
+        else:
+            cur[1] += " " + COMMENT.sub("", stripped)
+    if cur:
+        yield cur
+
+
+def r_red_step_hides_rest(path, lines):
+    seen_check = False
+    for step in _steps(list(lines)):
+        if step is None:
+            seen_check = False
+            continue
+        n, text, cond = step
+        if seen_check and not STATUS_IF.search(cond):
+            yield n, "runs only if every step before it passed, so an earlier red check hides it (skipped, not failed)"
+        if CHECK_RUN.search(text):
+            seen_check = True
+
+
 # MARK: - Every check script must be reachable
 
 # A check nothing runs is a check that silently passes. Reachable means: a workflow or
@@ -426,6 +490,13 @@ RULES = {
         "GitHub pastes ${{ … }} into the script as text, so a dispatch input can run its own commands.",
         "Put the value in the step's `env:` block and read it as \"$VAR\" in the shell; the quotes in the "
         "YAML don't contain a ${{ }}, because it is substituted before bash sees the line.",
+        WORKFLOW,
+    ),
+    "red-step-hides-rest": (
+        r_red_step_hides_rest,
+        "A step's if: defaults to success(), so one red check makes GitHub skip every step after it.",
+        "Give the step `if: ${{ !cancelled() }}`; when it needs an earlier step, add that step an `id:` and "
+        "use `if: ${{ !cancelled() && steps.<id>.outcome == 'success' }}`. Upload and report steps: `always()`.",
         WORKFLOW,
     ),
     "no-orphan-check": (

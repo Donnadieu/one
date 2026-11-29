@@ -208,6 +208,7 @@ check "the hooked scheduler still parses" /usr/bin/python3 -c "import ast; ast.p
 check "a routine's quiet reply (Nov 25, 27): cut off at 4 min, the same turn again once the AI answers, with its work; never a Stop, a restart, a limit or a wall" /usr/bin/python3 tools/routine-stall-logic-check.py
 # The real engine with a stand-in model: tools/routine-stall-check.sh in .github/workflows/fresh-install.yml.
 check "the stop plugin bundled" test -f "$APP/Contents/Resources/one-stop/__init__.py"
+check "the browser guard bundled with its tab notes (tabs.py)" test -f "$APP/Contents/Resources/one-browser-guard/__init__.py" -a -f "$APP/Contents/Resources/one-browser-guard/tabs.py"
 mkdir -p "$T/health"; check "health watchdog: One's own, his tools' and his own told apart (never Docker, databases, Chrome or /Applications), a stopped helper's leftover closed by itself and a working helper's kept, Leave it for a day, the plain lines and One --health" bash -c "ONE_SUPPORT_DIR=$T/health ONE_HEALTH_FAKE_IDLE=0 ONE_HEALTH_FAKE_DISK_GB=21 $TBIN --test-health | tee $T/health/out.txt | grep -q '^health ok'"
 grep "✗" "$T/health/out.txt" 2>/dev/null | sed 's/^/    /'
 check "one helper at a time on a repo's main (engine): which commands count (a push of another branch never); two helpers pushing to main at once: the second waits, is told to rebase, then pushes, history linear; a turn that runs out, a stop and a finished turn free main" /usr/bin/python3 tools/main-queue-check.py
@@ -323,6 +324,12 @@ part 3 "A hidden browser never shows in the Dock or Stage Manager and never come
 mkdir -p "$T/hb"
 LIMIT=240 check "started hidden through the Mac, never in front, background-only; still hidden when the Mac opens Chrome; a start request only on an allowed profile" bash -c "ONE_SUPPORT_DIR=$T/hb $TBIN --test-hidden-browser 2>&1 | tee $T/hb/out.txt | grep -q '^hidden browser ok'"
 grep -E "✗|macOS sent|…" "$T/hb/out.txt" 2>/dev/null | sed 's/^/    /'
+
+part 3 "A helper's tabs close when it's done, and only its own (Nov 28 2026: 41 tabs, 9 GB on port 9224)"
+check "every tab in a hidden browser is noted with the conversation that opened or used it; the plugin only reads" /usr/bin/python3 tools/tab-owners-check.py
+mkdir -p "$T/ht"
+LIMIT=240 check "a finished, stopped or cleared helper's tabs close; a waiting one's and another's stay; idle orphans swept; cap; cookies survive" bash -c "ONE_SUPPORT_DIR=$T/ht $TBIN --test-hidden-tabs 2>&1 | tee $T/ht/out.txt | grep -q '^hidden tabs ok'"
+grep -E "✗|…" "$T/ht/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part $RS_PART "Restart by itself after a new folder is allowed"
 [ -n "$RS_PID" ] && wait "$RS_PID"

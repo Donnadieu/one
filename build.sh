@@ -89,7 +89,7 @@ cp tools/overlay/acp_adapter/one_goals.py tools/overlay/hermes_cli/one_goal_prog
 cp tools/overlay/tools/one_my_chrome.py tools/overlay/tools/one_ai_catalog.py "$APP/Contents/Resources/"
 cp tools/overlay/cron/one_routine_stall.py "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/one-browser-guard"
-cp tools/overlay/plugins/one-browser-guard/__init__.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$APP/Contents/Resources/one-browser-guard/"
+cp tools/overlay/plugins/one-browser-guard/*.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$APP/Contents/Resources/one-browser-guard/"
 mkdir -p "$APP/Contents/Resources/one-learning-cap"
 cp tools/overlay/plugins/one-learning-cap/__init__.py tools/overlay/plugins/one-learning-cap/plugin.yaml "$APP/Contents/Resources/one-learning-cap/"
 cp tools/usage_meter.py "$APP/Contents/Resources/"

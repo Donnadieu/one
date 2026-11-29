@@ -6,19 +6,18 @@ port 9223, Project Ledger's on 9333, both headless).
 
 It also keeps look-only helpers from changing anything (see "Look-only helpers" below).
 
-This ``pre_tool_call`` hook reads every ``terminal`` command and ``execute_code`` script (and the
-shell scripts they run) before it runs, and blocks anything that would open, show or drive a visible
-browser:
+This ``pre_tool_call`` hook reads every ``terminal`` command and ``execute_code`` script (and the shell scripts they
+run) before it runs, and blocks anything that would open, show or drive a visible browser:
 - ``open`` with a browser app, bundle id, web address or web page. Inside One's folder lock macOS
   drops ``--args`` from ``open``, so even ``open -g -n -a "Google Chrome" --args --headless=new``
   starts a plain, visible Chrome window. That is what opened windows over the person's work.
 - ``osascript`` that talks to a browser (activate, open location, quit, new window...).
 - a browser's own program started without ``--headless``.
 - ``webbrowser.open``, ``headless=False`` / ``headless: false``, ``--headed``, ``AGENT_BROWSER_HEADED``.
-Each block is logged to ``<hermes home>/logs/one-browser-guard.log`` and leaves ``guard/ask.json``
-so One knows what is waiting for a yes. When the person says yes in One's chat, One (outside the
-folder lock) writes ``guard/allow/<id>.json``; the engine can read that folder but not write it, so
-only a real yes unlocks one window, once.
+Each block is logged to ``<hermes home>/logs/one-browser-guard.log`` and leaves ``guard/ask.json`` so One knows what
+is waiting for a yes. When the person says yes in One's chat, One (outside the folder lock) writes
+``guard/allow/<id>.json``; the engine can read that folder but not write it, so only a real yes unlocks one window, once.
+Its ``tabs.py`` notes which conversation opened or used each tab in One's hidden browsers (One closes them).
 """
 
 from __future__ import annotations
@@ -798,7 +797,20 @@ def restart_log(line: str) -> None:
         pass
 
 
-def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **_: Any):
+try:
+    from . import tabs as TABS  # tabs.py: which conversation opened or used each hidden-browser tab (One closes them)
+except Exception:  # loaded as a plain file (tools/browser-guard-check.py), or an old copy without tabs.py
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("one_browser_guard_tabs", Path(__file__).with_name("tabs.py"))
+    TABS = _ilu.module_from_spec(_spec)
+    try:
+        _spec.loader.exec_module(TABS)
+    except Exception:  # never cost the guard itself: no tab notes, nothing else changes
+        TABS = type("NoTabs", (), {"safely": staticmethod(lambda fn, log=None: lambda **kw: None), "before": None, "after": None, "session_end": None})
+
+
+def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
+    TABS.safely(TABS.before, log)(tool_name=tool_name, args=args, session_id=session_id, **kw)
     try:
         args = args if isinstance(args, dict) else {}
         what = restart_tool(tool_name, args)
@@ -875,6 +887,12 @@ def on_transform_tool_result(tool_name: str = "", result: Any = None, **_: Any):
         return None
 
 
+on_post_tool_call = TABS.safely(TABS.after, log)
+on_session_end = TABS.safely(TABS.session_end, log)
+
+
 def register(ctx) -> None:
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("transform_tool_result", on_transform_tool_result)
+    ctx.register_hook("post_tool_call", on_post_tool_call)
+    ctx.register_hook("on_session_end", on_session_end)

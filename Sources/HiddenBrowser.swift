@@ -92,6 +92,11 @@ enum HiddenBrowser {
         return allowed(profile: prof)
     }
 
+    /// The hidden browsers whose tabs One tends: headless and One's own, never their own Chrome (TabOwners.swift).
+    @MainActor static func ourPorts() -> [(port: Int, pid: pid_t)] {
+        running().map(\.processIdentifier).filter { isOurs($0) }.compactMap { pid in port(args(pid)).map { ($0, pid) } }
+    }
+
     /// The first time it runs: notice the moment a hidden browser comes to the front, whatever brought it there.
     @MainActor static func watch() {
         if watching { return }
@@ -139,9 +144,11 @@ enum HiddenBrowser {
                         + (isOurs(pid) ? ", it starts again fresh as soon as nothing is using it" : ", not One's, left running"))
             }
         }
-        // Pages left open with nothing at work go back to one blank tab after a while (HiddenTabs.swift).
-        let ours = apps.map(\.processIdentifier).filter { isOurs($0) }
-        HiddenTabs.tend(idle: idle && HumanCheck.active == nil, ports: ours.compactMap { HiddenBrowser.port(HiddenBrowser.args($0)) })
+        // Every tab has an owner: a finished helper's go, idle orphans go, a soft cap (TabOwners.swift). And pages left
+        // open with nothing at all at work go back to one blank tab after a while (HiddenTabs.swift).
+        let browsers = ourPorts()
+        if HumanCheck.active == nil { TabOwners.tend(browsers: browsers) }
+        HiddenTabs.tend(idle: idle && HumanCheck.active == nil, ports: browsers.map(\.port))
         // Close one politely (it saves its cookies): BrowserKeeper, or the next start request, brings it back hidden.
         guard idle, HumanCheck.active == nil, let (pid, _) = stuck.first(where: { isOurs($0.key) }) else { return }
         guard Routines.inFlight().isEmpty else { return }
@@ -240,6 +247,10 @@ enum HiddenBrowser {
         if args.contains("--test-hidden-browser") {
             TestWorld.enter()  // a test copy only; starts Chrome only on CI (HiddenBrowserCheck.swift)
             return HiddenBrowserCheck.run()
+        }
+        if args.contains("--test-hidden-tabs") {
+            TestWorld.enter()  // a test copy only; starts Chrome only on CI (TabOwnersCheck.swift)
+            return TabOwnersCheck.run()
         }
         guard let k = args.firstIndex(of: "--hidden-browser") else { return nil }
         let rest = Array(args.dropFirst(k + 1))

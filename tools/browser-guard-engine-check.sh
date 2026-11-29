@@ -17,7 +17,7 @@ done
 W="$SUP/hermes/cache/scratch/guard-check-$$"
 trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/home/plugins/one-browser-guard" "$W/guard"
-cp tools/overlay/plugins/one-browser-guard/__init__.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$W/home/plugins/one-browser-guard/"
+cp tools/overlay/plugins/one-browser-guard/*.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$W/home/plugins/one-browser-guard/"
 printf 'plugins:\n  enabled:\n    - one-browser-guard\nbrowser:\n  headed: false\n' > "$W/home/config.yaml"
 cat > "$W/check.py" <<'EOF'
 import os, sys

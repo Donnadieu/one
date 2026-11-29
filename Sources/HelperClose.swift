@@ -79,6 +79,7 @@ extension Model {
         Helpers.log("helper \"\(h.title)\" taken off the screen by you (\(h.state))")
         withAnimation(.easeIn(duration: 0.6)) { helpers.removeAll { $0.id == id } }
         releaseCopies(id)  // its own copies of repos go (HelperRepos.swift); unsaved work stays
+        TabOwners.release(h.sid)  // and its tabs in the hidden browsers (TabOwners.swift)
         return true
     }
 

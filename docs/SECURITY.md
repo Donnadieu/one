@@ -392,3 +392,14 @@ use the plugin's own `oc:` prefix, never the engine's shared picker state.
 - Track new findings here (or in `docs/exec-plans/tech-debt-tracker.md` for
   anything that's also a code-quality item) rather than letting "we did a
   security pass once" stand in for a current, accurate list.
+
+## Hidden-browser tabs: who opened them, and when they close (0.9.151)
+
+Nov 28 2026: One's hidden browser on 9224 held 41 tabs helpers had left open over days (about 9 GB). The browser
+guard plugin now also carries `tabs.py`: around each tool call that can reach a browser it reads the pages of One's
+own hidden browsers (`/json/list` on the ports One lists in `hermes/one-tabs/ports.json`: only headless Chromes on
+One's own profiles, never their own Chrome) and notes which conversation opened or used each tab in
+`hermes/one-tabs/sessions/<session>.json`. It never opens or closes a tab, and copying the plugin now copies every
+`.py` it ships with (`BrowserGuard.installPlugin`). One (outside the folder lock, `TabOwners` / `TabSweep`) does the
+closing, over each tab's own DevTools close call: never `Browser.close`, never the profile, so sign-ins and cookies
+stay. A tab a hand-off is on is never closed; a helper at work or waiting for a yes keeps its own.

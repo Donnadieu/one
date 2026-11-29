@@ -128,7 +128,7 @@ extension RoutineCare {
     static func weekNote(_ typed: String, now: Date = Date()) -> String {
         guard Helpers.isRoutine(typed) else { return "" }
         return "\n\n(One app note, not from the user: ROUTINE HEALTH. Put this line in the report as it is: "
-            + weekLine(events(), now: now) + ")"
+            + weekLine(events(), now: now) + " " + TabOwners.weekLine(TabOwners.savedDays(), now: now) + ")"
     }
 
     /// Every prompt: a routine that needs a site's sign-in says so, so One can check it before it runs.

@@ -92,6 +92,11 @@ enum HiddenBrowser {
         return allowed(profile: prof)
     }
 
+    /// The hidden browsers whose tabs One tends: headless and One's own, never their own Chrome (TabOwners.swift).
+    @MainActor static func ourPorts() -> [(port: Int, pid: pid_t)] {
+        running().map(\.processIdentifier).filter { isOurs($0) }.compactMap { pid in port(args(pid)).map { ($0, pid) } }
+    }
+
     /// The first time it runs: notice the moment a hidden browser comes to the front, whatever brought it there.
     @MainActor static func watch() {
         if watching { return }
@@ -240,6 +245,10 @@ enum HiddenBrowser {
         if args.contains("--test-hidden-browser") {
             TestWorld.enter()  // a test copy only; starts Chrome only on CI (HiddenBrowserCheck.swift)
             return HiddenBrowserCheck.run()
+        }
+        if args.contains("--test-hidden-tabs") {
+            TestWorld.enter()  // a test copy only; starts Chrome only on CI (TabOwnersCheck.swift)
+            return TabOwnersCheck.run()
         }
         guard let k = args.firstIndex(of: "--hidden-browser") else { return nil }
         let rest = Array(args.dropFirst(k + 1))

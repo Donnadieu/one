@@ -324,6 +324,12 @@ mkdir -p "$T/hb"
 LIMIT=240 check "started hidden through the Mac, never in front, background-only; still hidden when the Mac opens Chrome; a start request only on an allowed profile" bash -c "ONE_SUPPORT_DIR=$T/hb $TBIN --test-hidden-browser 2>&1 | tee $T/hb/out.txt | grep -q '^hidden browser ok'"
 grep -E "✗|macOS sent|…" "$T/hb/out.txt" 2>/dev/null | sed 's/^/    /'
 
+part 3 "A helper's tabs close when it's done, and only its own (Nov 28 2026: 41 tabs, 9 GB on port 9224)"
+check "every tab in a hidden browser is noted with the conversation that opened or used it; the plugin only reads" /usr/bin/python3 tools/tab-owners-check.py
+mkdir -p "$T/ht"
+LIMIT=240 check "a finished, stopped or cleared helper's tabs close; a waiting one's and another's stay; idle orphans swept; cap; cookies survive" bash -c "ONE_SUPPORT_DIR=$T/ht $TBIN --test-hidden-tabs 2>&1 | tee $T/ht/out.txt | grep -q '^hidden tabs ok'"
+grep -E "✗|…" "$T/ht/out.txt" 2>/dev/null | sed 's/^/    /'
+
 part $RS_PART "Restart by itself after a new folder is allowed"
 [ -n "$RS_PID" ] && wait "$RS_PID"
 check "a changed folder list restarts once with the new folder, an unchanged one never" grep -q '^restart ok' "$T/rs/out.txt"

@@ -149,6 +149,7 @@ extension RoutineCare {
             case "pause", "resume": doer.cron(["cron", e.kind, e.job])
             case "run": doer.cron(["cron", "run", e.job])
             case "fixer": doer.fixer(e.blocker, e.text)
+            case "tell": doer.tell(e.blocker, e.text)
             case "say": doer.say(e.text)
             default: continue
             }

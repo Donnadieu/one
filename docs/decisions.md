@@ -3,6 +3,28 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Routines: one fixer per shared cause; none when the next run already worked (0.9.152, Nov 29 2026)
+
+**Problem.** On Nov 28 Claude's sign-in went missing for the engine ("[blocked_config] provider credential missing: No
+Anthropic credentials found"). "Email triage (4 PM + 8 PM)" failed at 5:44 PM, "Forge X replies (evening)" and "Forge
+release" at 6:57 PM, and each got its own fixer helper (`care-log.jsonl`: three `fixer` events), all chasing the same
+cause. The same night "Co-Founder room sync" (every 6 minutes) failed on "Could not resolve host: github.com" and got a
+fixer, though its next run minutes later worked.
+
+**Picked.**
+- A shared cause is read from the run's own words (`sharedCause`): the AI's sign-in or the network. The first routine
+  failing on it starts ONE fixer about the cause ("Fix the AI sign-in", "Fix the network"); another failing on it within
+  2 hours joins it (`State.causeFixers`): no new helper, the fixer is told about it (`tell`, the [tell-helper: …] path).
+  Several in the same minute get one fixer whose brief names them all. A routine of the group working again ends it.
+- A failed routine whose next run is under 15 minutes away waits for it (`State.waiting`): the run works, no fixer
+  (`fixer_skipped`, "next run worked"); it fails too, or doesn't come within 10 minutes of its time, the fixer starts.
+  Not while a blocker holds the routine (it's paused, so no run is coming).
+- The weekly line names these causes ("AI signed out", "Network down") instead of "Signed out" and "Other".
+
+**Rejected.** Delaying every fixer a few minutes to gather failures (a daily routine's fixer would wait for nothing, and
+the join already catches later ones); grouping every cause ("Other" or a rate limit on one site says nothing about
+another routine's failure).
+
 ## Release checks: one red check never hides the rest (every workflow); the routine check installs its Anthropic SDK; smooth takes 3 tries (0.9.150, Nov 28 2026)
 
 **Problem.** Since 0.9.148 the fresh-install check failed on every tag and release (v0.9.148, v0.9.149) at "Routines

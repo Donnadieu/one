@@ -13,6 +13,8 @@ import Foundation
 ///     routine at a time, today's missed runs only.
 ///  6. The weekly routine health line for a good morning or status report.
 ///  7. A helper already on that same failed run (working or finished, that day) means no fixer: one helper per run.
+///  10. Routines failing from one shared cause (the AI's sign-in, the network) close together start ONE fixer.
+///  11. A failed routine whose next run, minutes later, already worked gets no fixer.
 enum RoutineCareCheck {
     static func cli(_ args: [String]) {
         guard args.contains("--test-routine-care") else { return RoutinesCheck.cli(args) }
@@ -241,8 +243,97 @@ enum RoutineCareCheck {
         e = RoutineCare.step(&n9, jobs: jobs([upload]), needs: [:], signedIn: [:], now: noon, helpers: [named])
         check("a helper naming the routine (not its id) and still working counts too", count(e, "fixer") == 0)
 
+        sharedCause(check: check, at: at, job: job, noon: noon)
         Messenger.standIn = nil
         print(fails == 0 ? "routine care ok" : "routine care: \(fails) failed")
         return fails == 0 ? 0 : 1
+    }
+
+    /// 10. Nov 28 2026: Claude's sign-in went missing and "Email triage", "Forge X replies (evening)" and "Forge
+    ///     release" failed close together; each got its own fixer. One cause, one fixer. And a routine whose next run
+    ///     (minutes later) already worked gets none (the Co-Founder sync, every 6 min, when the network blinked).
+    static func sharedCause(
+        check: (String, Bool) -> Void, at: (Double) -> String, job: (String, String, Double, Double, String?) -> [String: Any],
+        noon: Date
+    ) {
+        func jobs(_ list: [[String: Any]]) -> [RoutineCare.Job] { list.compactMap { RoutineCare.Job($0, out: nil) } }
+        func fixers(_ e: [RoutineCare.Effect]) -> [RoutineCare.Effect] { e.filter { $0.kind == "fixer" } }
+        print("10. several routines failing from one cause")
+        let noCreds =
+            "[blocked_config] provider credential missing: No Anthropic credentials found. Run 'hermes auth add anthropic' to "
+            + "sign in, or set ANTHROPIC_TOKEN / ANTHROPIC_API_KEY."
+        let names = [("et", "Email triage (4 PM + 8 PM)"), ("fx", "Forge X replies (evening)"), ("fr", "Forge release")]
+        var g = RoutineCare.State()
+        var three = names.map { job($0.0, $0.1, -24, 3, nil) }
+        for (id, _) in names { g.handled[id] = at(-24) }
+        var started: [RoutineCare.Effect] = []
+        var told: [RoutineCare.Effect] = []
+        for (k, m) in [(0, 0.0), (1, 2.0), (2, 4.0)] {  // three failures 2 minutes apart, each seen the minute after
+            three[k] = job(names[k].0, names[k].1, m / 60, 24, noCreds)
+            let e = RoutineCare.step(&g, jobs: jobs(three), needs: [:], signedIn: [:], now: noon.addingTimeInterval(m * 60 + 30))
+            started += fixers(e)
+            told += e.filter { $0.kind == "tell" }
+        }
+        check("three routines failing on the AI sign-in within minutes start ONE fixer", started.count == 1)
+        check("the later two are passed to that same fixer", told.count == 2 && told.allSatisfy { $0.blocker == started.first?.blocker })
+        check(
+            "what it's told names each routine",
+            told.count == 2 && told[0].text.contains("Forge X replies (evening)") && told[1].text.contains("Forge release"))
+        check("the fixer is about the cause, not one routine", started.first.map { !$0.blocker.contains("Email") } ?? false)
+        // Two failing in the same minute on a dropped network: one fixer whose brief names both.
+        var n = RoutineCare.State()
+        n.handled = ["cs": at(-1), "gs": at(-1)]
+        let net = "Script exited with code 1\n[CRON_FAILURE] fetch failed: fatal: Could not resolve host: github.com"
+        let both = [job("cs", "Co-Founder room sync", -0.01, 5, net), job("gs", "Rooms GitHub sync", -0.01, 5, net)]
+        var e = RoutineCare.step(&n, jobs: jobs(both), needs: [:], signedIn: [:], now: noon)
+        check("two routines failing on the network in the same minute: one fixer", fixers(e).count == 1)
+        check(
+            "its brief names both",
+            fixers(e).first.map { $0.text.contains("Co-Founder room sync") && $0.text.contains("Rooms GitHub sync") } ?? false)
+        // Different causes are different fixers.
+        var d = RoutineCare.State()
+        d.handled = ["et": at(-24), "rl": at(-24)]
+        let mixed = [job("et", names[0].1, -0.01, 5, noCreds), job("rl", "Daily post", -0.01, 5, "Not done: X said \"rate limit\".")]
+        e = RoutineCare.step(&d, jobs: jobs(mixed), needs: [:], signedIn: [:], now: noon)
+        check("an unrelated failure in the same minute still gets its own fixer", fixers(e).count == 2)
+
+        // 11. The routine's next run already worked: no fixer.
+        print("11. the next run already worked")
+        var q = RoutineCare.State()
+        q.handled = ["cs": at(-0.1)]
+        e = RoutineCare.step(
+            &q, jobs: jobs([job("cs", "Co-Founder room sync", 0, 0.1, net)]), needs: [:], signedIn: [:], now: noon.addingTimeInterval(30))
+        var all = fixers(e)
+        e = RoutineCare.step(
+            &q, jobs: jobs([job("cs", "Co-Founder room sync", 0.1, 0.2, nil)]), needs: [:], signedIn: [:], now: noon.addingTimeInterval(420))
+        all += fixers(e)
+        for m in 8..<30 {
+            all += fixers(
+                RoutineCare.step(
+                    &q, jobs: jobs([job("cs", "Co-Founder room sync", 0.1, 0.2, nil)]), needs: [:], signedIn: [:],
+                    now: noon.addingTimeInterval(Double(m) * 60)))
+        }
+        check("a failure whose next run, 6 minutes later, worked starts no fixer", all.isEmpty)
+        check("and the log says why", RoutineCare.events().contains { $0.kind == "fixer_skipped" && $0.job == "cs" })
+        // The next run failed too, or never came: the fixer starts then, once.
+        var r = RoutineCare.State()
+        r.handled = ["cs2": at(-0.1)]
+        all = fixers(
+            RoutineCare.step(
+                &r, jobs: jobs([job("cs2", "Co-Founder room sync", 0, 0.1, "Script exited with code 1")]), needs: [:], signedIn: [:],
+                now: noon.addingTimeInterval(30)))
+        all += fixers(
+            RoutineCare.step(
+                &r, jobs: jobs([job("cs2", "Co-Founder room sync", 0.1, 0.2, "Script exited with code 1")]), needs: [:], signedIn: [:],
+                now: noon.addingTimeInterval(420)))
+        check("its next run failed too: one fixer then", all.count == 1)
+        var w = RoutineCare.State()
+        w.handled = ["cs3": at(-0.1)]
+        let stuck = [job("cs3", "Co-Founder room sync", 0, 0.1, "Script exited with code 1")]
+        all = []
+        for m in 0..<30 {
+            all += fixers(RoutineCare.step(&w, jobs: jobs(stuck), needs: [:], signedIn: [:], now: noon.addingTimeInterval(Double(m) * 60 + 30)))
+        }
+        check("its next run never came: one fixer, once the wait is over", all.count == 1)
     }
 }

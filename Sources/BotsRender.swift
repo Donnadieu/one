@@ -9,7 +9,7 @@ enum BotsRender {
     static let names =
         [
             "bots-home", "bots-collapsed", "bots-make", "bots-keep", "bots-chat", "bots-first", "bots-routines", "bots-asks", "bots-asks-home",
-            "routine-ask",
+            "routine-ask", "chrome-expired",
         ]
         + BotsManageRender.names + ChatTodayRender.names
 
@@ -102,7 +102,8 @@ enum BotsRender {
 
     @MainActor static func home(_ name: String, _ dir: String) -> AnyView {
         let m = Model.shared
-        HomeView.stillBottom = name != "bots-chat" && name != "bots-asks" && name != "routine-ask"  // the chat under the orb, not the top
+        // The chat under the orb, not the top.
+        HomeView.stillBottom = !["bots-chat", "bots-asks", "routine-ask", "chrome-expired"].contains(name)
         m.thinking = false
         m.working = nil
         m.goals = [:]
@@ -170,6 +171,9 @@ enum BotsRender {
             let id = RoutineCare.askID(b, n: 1)
             RoutineCareRun.cards = [String(id.dropLast(1)): (RoutineCare.title(b), RoutineCare.detail(b, byID: [:]))]
             m.humanSteps = [HumanStepAsk(id: id, site: "x.com", kind: "sign_in", line: RoutineCare.title(b), port: 9224, target: "t", url: "")]
+        case "chrome-expired":
+            // The Chrome connection expired: the one needs-you item with Reconnect (ChromeWatchTend.swift).
+            m.chromeAsk = ChromeWatch.Item(sites: ["Google"], opened: Date(), copied: Date().addingTimeInterval(-10 * 86400))
         default:
             break
         }

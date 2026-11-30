@@ -94,6 +94,7 @@ final class Model: ObservableObject {
         }
         reviveRoutines()
         tendRoutineCare()  // a failed routine gets a fixer; a missing sign-in gets ONE needs-you item (RoutineCareTend.swift)
+        tendChromeWatch()  // their Chrome connection expired: ONE needs-you item with Reconnect (ChromeWatchTend.swift)
     }
 
     /// A routine the engine switched off for good after a cut-off run (RoutineRevive): turn it back on, and say so.
@@ -251,6 +252,9 @@ final class Model: ObservableObject {
     @Published var asks: [Ask] = []
     /// Steps only the person can do (a code, a passkey…), shown with Done / I'm not at the Mac (HumanStep.swift).
     @Published var humanSteps: [HumanStepAsk] = []
+    /// Their Chrome connection expired: ONE needs-you item with Reconnect (ChromeWatch.swift, ChromeWatchTend.swift).
+    @Published var chromeAsk: ChromeWatch.Item?
+    @Published var chromeReconnecting: String?
     /// A new folder the assistant asked for in chat, waiting on Yes/No (FolderApprovals.swift, ACP only).
     @Published var folderAsks: [FolderAsk] = []
     /// Folders already flagged this run as missing a ledger entry, so the warning bubble shows once.

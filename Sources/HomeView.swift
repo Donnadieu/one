@@ -93,6 +93,8 @@ struct HomeView: View {
                                     GeometryReader { g in Color.clear.onChange(of: g.frame(in: .named("chat")).minY) { _, y in pager.pageTop = y } })
                             if m.openHelper == nil && !historyShown {
                                 ForEach(m.routineAsks) { a in RoutineAskCard(a: a).starCalm() }  // routines wait on you (RoutineCareTend.swift)
+                                // The Chrome connection expired (ChromeWatchTend.swift).
+                                if let c = m.chromeAsk { ChromeAskCard(m: m, item: c).starCalm() }
                             }
                             if m.openHelper != nil {
                                 EmptyView()  // a bot's or helper's chat: its pinned header leads back to the assistant (StarHelper.swift)

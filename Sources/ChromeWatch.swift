@@ -70,14 +70,200 @@ enum ChromeWatch {
         var text = ""
     }
 
-    // MARK: the step (test first: not built yet)
+    // MARK: the step
 
-    static func step(_ s: inout State, _ l: Look, now: Date, away: Bool, quiet: Bool, covered: [String] = []) -> [Effect] { [] }
-    static func due(_ s: State, last: Date?, now: Date, soon: Bool) -> Bool { false }
-    static func routineSoon(jobs: [RoutineCare.Job], needs: [String: [RoutineCare.Need]], port: Int, now: Date) -> Bool { false }
-    static func title(_ i: Item) -> String { "" }
-    static func detail(_ i: Item) -> String { "" }
-    static func note(_ s: State) -> String { "" }
+    static func signs(_ r: [String: Any]?) -> [Sign] {
+        ((r?["signs"] as? [[String: Any]]) ?? []).compactMap { s in
+            guard let site = s["site"] as? String, let name = s["name"] as? String else { return nil }
+            return Sign(site: site, domain: bare(s["domain"] as? String ?? ""), name: name)
+        }
+    }
+
+    static func bare(_ d: String) -> String { d.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) }
+
+    /// The copied sign-ins the hidden browser can really use now: there, readable, not past their date.
+    static func working(_ signs: [Sign], live: [[String: Any]], now: Date) -> [String] {
+        let t = now.timeIntervalSince1970
+        let usable = live.filter { c in
+            !((c["value"] as? String) ?? "").isEmpty && !(((c["expires"] as? Double) ?? -1) > 0 && ((c["expires"] as? Double) ?? 0) < t)
+        }
+        var out: [String] = []
+        for s in signs where !out.contains(s.site) {
+            if usable.contains(where: { ($0["name"] as? String) == s.name && bare(($0["domain"] as? String) ?? "") == s.domain }) {
+                out.append(s.site)
+            }
+        }
+        return out
+    }
+
+    /// One look's worth of watching. `covered`: sites a routine's own sign-in item (RoutineCare) is already up for.
+    static func step(_ s: inout State, _ l: Look, now: Date, away: Bool, quiet: Bool, covered: [String] = []) -> [Effect] {
+        var e: [Effect] = []
+        guard l.connected else {
+            // Never connected, or Disconnect: nothing to expire. An item that was up goes, quietly.
+            if s.open != nil { e.append(Effect(kind: "clear")) }
+            s = State()
+            return e
+        }
+        let r = l.report
+        if let stamp = r?["checked"] as? String, r?["ok"] as? Bool == true, stamp != s.copy {
+            // A new copy (Reconnect, or the assistant's --connect-chrome): what works is learned again. The first look
+            // after an update (no state yet) at an old copy assumes everything it brought worked: EK's had already expired.
+            let at = ISO8601DateFormatter().date(from: stamp)
+            let old = (at.map { now.timeIntervalSince($0) >= settle } ?? true) && s.copy.isEmpty
+            s.copy = stamp
+            s.copied = at
+            s.signs = signs(r)
+            s.seen = old ? s.signs.reduce(into: []) { a, x in if !a.contains(x.site) { a.append(x.site) } } : []
+            s.pending = nil
+            s.pendingSince = nil
+        }
+        // The browser isn't answering (restarting, starting up): decide nothing. A phone message still due goes.
+        guard let live = l.live else { return phoneIfDue(&s, now: now, away: away, quiet: quiet) }
+        s.checked = now
+        let here = working(s.signs, live: live, now: now)
+        for x in here where !s.seen.contains(x) { s.seen.append(x) }
+        let readable = live.filter { !(($0["value"] as? String) ?? "").isEmpty }.count
+        let copiedCount = (r?["cookies"] as? Int) ?? 0
+        let keychain = copiedCount >= 20 && readable * 10 < copiedCount && here.isEmpty
+        let settled = s.copied.map { now.timeIntervalSince($0) >= settle } ?? true
+        var lost = s.seen.filter { !here.contains($0) }
+        // Nothing ever worked since the copy, and it's had time to: everything it brought is gone.
+        if lost.isEmpty, here.isEmpty, settled, keychain || (s.seen.isEmpty && !s.signs.isEmpty) {
+            lost = s.signs.reduce(into: []) { a, x in if !a.contains(x.site) { a.append(x.site) } }
+        }
+        let fixed = lost.isEmpty && !keychain
+        // A routine's own item already says this site is signed out: one item for one thing.
+        let gone = keychain ? lost : lost.filter { site in !isCovered(site, s.signs, covered) }
+        guard !gone.isEmpty || keychain else {
+            s.pending = nil
+            s.pendingSince = nil
+            guard let o = s.open else { return [] }
+            s.open = nil
+            e.append(Effect(kind: "clear"))
+            if fixed {
+                let line = fixedLine(here: here)
+                e.append(Effect(kind: "say", text: line))
+                if o.phoned != nil { e.append(Effect(kind: "phone", text: line)) }
+            }
+            return e
+        }
+        if var o = s.open {
+            let all = here.isEmpty
+            if o.sites != gone || o.all != all || o.keychain != keychain {
+                o.sites = gone
+                o.all = all
+                o.keychain = keychain
+                s.open = o
+                e.append(Effect(kind: "update"))
+            }
+            return e + phoneIfDue(&s, now: now, away: away, quiet: quiet)
+        }
+        // A first sign of trouble: look again in a couple of minutes before saying anything.
+        guard let since = s.pendingSince, now.timeIntervalSince(since) >= confirmAfter else {
+            if s.pendingSince == nil {
+                s.pending = gone
+                s.pendingSince = now
+            }
+            return []
+        }
+        s.pending = nil
+        s.pendingSince = nil
+        s.open = Item(sites: gone, all: here.isEmpty, keychain: keychain, opened: now, copied: s.copied)
+        e.append(Effect(kind: "show", text: title(s.open!)))
+        return e + phoneIfDue(&s, now: now, away: away, quiet: quiet)
+    }
+
+    static func isCovered(_ site: String, _ signs: [Sign], _ covered: [String]) -> Bool {
+        let domains = signs.filter { $0.site == site }.map(\.domain)
+        return domains.contains { d in
+            covered.contains { c in
+                let c = bare(c)
+                return d == c || d.hasSuffix("." + c)
+            }
+        }
+    }
+
+    /// The item's one phone message: when they're away, never 10 PM to 8 AM, never twice for one item.
+    static func phoneIfDue(_ s: inout State, now: Date, away: Bool, quiet: Bool) -> [Effect] {
+        guard var o = s.open, o.phoned == nil, away, !quiet, now.timeIntervalSince(s.lastPhone ?? .distantPast) >= phoneGap else { return [] }
+        o.phoned = now
+        s.open = o
+        s.lastPhone = now
+        return [Effect(kind: "phone", text: phoneLine(o))]
+    }
+
+    /// Time to look again? At start, every half hour, every few minutes before a routine that needs it, and minutes
+    /// after a first sign of trouble.
+    static func due(_ s: State, last: Date?, now: Date, soon: Bool) -> Bool {
+        guard let last else { return true }
+        let gap = now.timeIntervalSince(last)
+        if let p = s.pendingSince, now.timeIntervalSince(p) >= confirmAfter { return true }
+        return gap >= every || (soon && gap >= soonEvery)
+    }
+
+    /// A routine that declared a sign-in on this browser (`One --routine-care need`) runs within the hour.
+    static func routineSoon(jobs: [RoutineCare.Job], needs: [String: [RoutineCare.Need]], port: Int, now: Date) -> Bool {
+        jobs.contains { j in
+            guard j.enabled, let n = j.next, n > now, n.timeIntervalSince(now) <= RoutineCare.preflightAhead else { return false }
+            return (needs[j.id] ?? []).contains { $0.port == port }
+        }
+    }
+
+    // MARK: the words
+
+    static func list(_ names: [String]) -> String {
+        names.count <= 1 ? names.first ?? "" : names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
+
+    static func when(_ d: Date?) -> String {
+        guard let d else { return "" }
+        let f = DateFormatter()
+        f.dateFormat = "MMM d"
+        return " on " + f.string(from: d)
+    }
+
+    static func title(_ i: Item) -> String {
+        i.keychain ? "Your Chrome connection stopped working" : "Your Chrome connection expired"
+    }
+
+    static func detail(_ i: Item) -> String {
+        let fix = "Tap Reconnect and I'll copy your Chrome's sign-ins again. Your Chrome stays as it is."
+        if i.keychain {
+            return
+                "Your Mac stopped letting my hidden browser unlock the sign-ins I copied from your Chrome, so helpers and routines can't use them. Tap Reconnect; if your Mac asks about \u{201C}Chrome Safe Storage\u{201D}, click Always Allow."
+        }
+        if i.all {
+            return
+                "None of the sign-ins I copied from your Chrome\(when(i.copied)) work in my hidden browser anymore (\(list(i.sites)) included), so helpers and routines can't use them. "
+                + fix
+        }
+        let verb = i.sites.count == 1 ? "is" : "are"
+        return
+            "\(list(i.sites)) \(verb) signed out of my hidden browser (copied from your Chrome\(when(i.copied))), so helpers and routines can't use \(i.sites.count == 1 ? "it" : "them"). "
+            + fix
+    }
+
+    static func phoneLine(_ i: Item) -> String {
+        let what =
+            i.keychain || i.all
+            ? "none of your Chrome sign-ins work in One's hidden browser anymore"
+            : "\(list(i.sites)) \(i.sites.count == 1 ? "is" : "are") signed out of One's hidden browser"
+        return
+            "Your Chrome connection in One expired: \(what), so helpers and routines that need \(i.sites.count == 1 && !i.all ? "it" : "them") can't sign in. When you're back at your Mac, tap Reconnect at the top of One."
+    }
+
+    static func fixedLine(here: [String]) -> String {
+        here.isEmpty ? "Your Chrome connection works again." : "Your Chrome connection works again: \(list(here)) signed in, in my hidden browser."
+    }
+
+    /// For the assistant and every helper while the item is up (MyChrome.note).
+    static func note(_ s: State) -> String {
+        guard let o = s.open else { return "" }
+        let what = o.keychain || o.all ? "none of the copied sign-ins work there" : "\(list(o.sites)) signed out there"
+        return
+            "RIGHT NOW their Chrome connection has expired in the hidden browser (\(what)); a needs-you item with Reconnect is at the top of One's screen and One already told them. If a job needs those sites, say so in one line and ask them to tap Reconnect when they're at the Mac; never work around it or sign in another way. "
+    }
 
     // MARK: its file
 

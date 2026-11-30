@@ -221,6 +221,7 @@ struct Entry {
         if let code = MyChrome.cli(args) ?? StorageCLI.run(args) ?? RoutineCare.cli(args) { exit(code) }  // brain storage: StorageCLI.swift
         SelectCheck.main(args)  // `--test-select`: a test copy only
         FolderSheetCheck.main(args)  // `--test-folders-fit`: a test copy only
+        StatusFitCheck.main(args)  // `--test-status-fit`: a test copy only
         Diagnostics.main(args)  // `--test-glass`, `--test-voice-stress`, `--crash-line <pid>` (Diagnostics.swift)
         if let k = args.firstIndex(of: "--test-connections-open") {
             TestWorld.enter()  // a test copy only: one window, the Connections sheet opened in it
@@ -403,13 +404,18 @@ struct Entry {
                     ("long-panel", AnyView(EmptyView())),
                     ("message-history", MessageHistoryRender.scene(open: true)), ("message-history-closed", MessageHistoryRender.scene(open: false)),
                 ]
-                for (name, v) in views + HelperStopScene.renders + (GoalRender.names + BotsRender.names).map { ($0, AnyView(EmptyView())) } {
+                for (name, v) in views + HelperStopScene.renders
+                    + (GoalRender.names + BotsRender.names + StatusFitCheck.names).map { ($0, AnyView(EmptyView())) }
+                {
                     if name.hasPrefix("rooms-") {
                         RoomsRender.png(v, "\(out)-\(name).png")
                         print("wrote \(out)-\(name).png")
                         continue
                     }
-                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) { continue }
+                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) || StatusFitCheck.draw(name, out)
+                    {
+                        continue
+                    }
                     if name.hasPrefix("home-") {
                         let n = Int(name.dropFirst(5)) ?? 10
                         HomeRender.pointFirst = name == "home-pointed"

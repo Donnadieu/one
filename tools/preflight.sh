@@ -412,6 +412,11 @@ grep "✗" "$T/sk/out.txt" 2>/dev/null | sed 's/^/    /'
 # so it is owner-only and runnable by name, rather than the `[ $CI = 0 ]` line it used to be here,
 # which every venue bypassed with --ci.
 
+part 1 "Status lines show in full (EK, Nov 30 2026: Connections cut its Always Allow step to one line)"
+mkdir -p "$T/sf"
+check "the line under Connect in Connections › Browser shows every line, inside the pop-up, at the usual and the smallest window" bash -c "ONE_SUPPORT_DIR=$T/sf $TBIN --test-status-fit | tee $T/sf/out.txt | grep -q '^status fit ok'"
+grep -E "PASS|FAIL" "$T/sf/out.txt" 2>/dev/null | sed 's/^/    /'
+
 part 1 "Long messages and pastes"
 if true; then  # a real window on the CI runner's own screen
   mkdir -p "$T/lp"

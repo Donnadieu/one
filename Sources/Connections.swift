@@ -422,8 +422,7 @@ struct ConnectionsWorld: View {
             return
         }
         if id == "Browser" && with == "Chrome" {
-            note =
-                "Copying your Chrome's sign-ins (Chrome can stay open). If your Mac asks about \u{201C}Chrome Safe Storage\u{201D}, type your Mac password and click Always Allow."
+            note = ConnectionsWorld.chromeCopying
             Task { @MainActor in
                 note = await MyChrome.connect()
                 if note != nil { return }
@@ -590,6 +589,7 @@ struct ConnectionsWorld: View {
                 }
                 if let note {
                     Text(note).font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xE8B48A)).multilineTextAlignment(.center).frame(maxWidth: 440)
+                        .fitProbe("connections-note", size: 12.5)
                 }
             }
         } else {

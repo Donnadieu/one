@@ -200,6 +200,7 @@ the same change as the file.
 | RoutinesCheck.swift | check | `One --test-routines`: which look each routine state gets; only a real failure is orange; finished leaves the dial; Run again's engine commands |
 | World.swift | UI | the orb (`Presence`), floating tiles, `WorldCanvas` |
 | Connections.swift | UI + bridge | Connections world, Calendar/Mail bridge (`One --cal/--mail`), the "Something else…" brief (goal first, per the shipped `connect-goal-first` skill); what's connected is read off the main thread and kept (`ConnectionsWorld.Status`, `prefetch`), never per frame |
+| StatusNote.swift | UI | status and instruction lines on a card: Connections' words while copying Chrome, the pop-up's size (`ConnectionsWorld.panel`), and `fitProbe`, where a line landed, read by `--test-status-fit` |
 | ConnectionsCheck.swift | dev only | `One --test-connections-open [rounds] [png dir]` (from a test copy): opens Connections as the toolbar sheet in a test window and fails if any frame after the slide takes over 25 ms |
 | Rooms.swift | UI | rooms sheet (`RoomsView`), share-a-room sheet, note panel |
 | RoomMap.swift | UI | `RoomMap`: reads the brain's notes and lays out the map |
@@ -323,6 +324,7 @@ the same change as the file.
 | AccountsCheck.swift | check | `One --test-accounts`: parsing `hermes auth list`, naming a new account, the failover notice; no network, no real Hermes |
 | FolderApprovalCheck.swift | check | `One --test-folder-approval` (preflight): the folder-approval ledger, and that a grant needs a yes in the conversation |
 | FolderSheetCheck.swift | check | `One --test-folders-fit`: the Folders window fits its content |
+| StatusFitCheck.swift | check | `One --test-status-fit [png dir]`: the line under Connect in Connections › Browser (copying, the Mac's keychain no) shows every line, inside the pop-up, at the usual and the smallest window; renders `status-fit-usual`, `status-fit-smallest` |
 | HelperSpanCheck.swift | check | `One --test-helpers`: a helper tag runs over any number of paragraphs (Nov 10, 2026) |
 | HiddenBrowserCheck.swift | check | `One --test-hidden-browser`: the hidden browser never shows in the Dock or Stage Manager |
 | TabOwnersCheck.swift | check | `One --test-hidden-tabs`: whose tabs go and whose stay (live part on CI only) |

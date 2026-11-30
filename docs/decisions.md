@@ -3,6 +3,30 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Connections › Email: Gmail signs in with Google; Apple Mail only when picked (0.9.161, Nov 30 2026)
+
+**Problem.** Ek, on their own Mac: "When you click to connect your Gmail via Connections, it actually follows steps to
+connect your Mac Mail app, not Gmail." Since 0.9.2, Sign in with Google was in developer builds only, so every Email
+choice fell through to the Mac's Internet Accounts and the Mail app, and any account already in Mail counted for any
+choice (an iCloud account "connected" Gmail). Yet the Gmail connection the assistant really uses is the Google sign-in
+the google-workspace skill reads (`hermes/google_tokens/<email>.json`, one per account).
+
+**Picked.**
+- Each choice has its own way in (`ConnectRoute`, ConnectFlow.swift). Gmail (and Google on Calendar) = One's own Google
+  sign-in (`tools/google_signin.py`, now in every One). With no Google sign-in key on the Mac, the assistant helps make
+  one with the google-workspace skill's setup; never the Mail app.
+- Apple Mail is its own chip. Outlook, iCloud and Yahoo still go through the Mail app (One has no other way in for
+  them), the screen says so, and only an account of that kind in Mail counts.
+- The Connect button names the choice ("Connect Gmail"), every step says which one it's connecting, and it ends by
+  reading one message (Gmail: the newest message's subject; Mail: one message in that account's inbox).
+
+**Rejected.** Shipping a Google sign-in key inside releases: Omar's choice to make (unverified Google apps are capped at
+100 people and show Google's "not verified" screen). Keeping Gmail on the Mail app with clearer words: the assistant's
+Gmail tools don't read Mail.
+
+**Evidence.** Scenario `gmail-connect` of the corrections check (ConnectFlowCheck.swift): red on 0.9.154, green with
+the fix.
+
 ## Every bot and every room's AI has a soul (0.9.157, Dec 1 2026)
 
 Omar: "every agent and every room will need to have a soul." A soul (`SOUL.md`) says what a bot or room AI owns, the

@@ -25,6 +25,12 @@ boundaries today, not an aspirational version of them.
   and (since 0.9.81) `chmod(0o700)`s the containing `google_tokens/`
   directory itself, so the list of connected Google accounts isn't
   group/other-readable even before any individual token file is read.
+  Since 0.9.157 the script ships in every One (Connections › Email › Gmail)
+  but no Google sign-in key does: it uses the key already in the engine's
+  folder (`hermes/google_client_secret.json`), or the assistant helps the
+  person make their own. Its check reads only the newest inbox message's
+  Subject header (`format=metadata`), shown on the person's own screen and
+  never written anywhere; the token is saved only after that read works.
 - **KeePass master password**: read from the macOS Keychain
   (`keychain_service`/`keychain_account` in `vault.keepass.*` config), never
   prompted for and never passed as a CLI argument — the bridge

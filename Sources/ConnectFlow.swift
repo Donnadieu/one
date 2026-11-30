@@ -2,8 +2,17 @@ import AppKit
 import Foundation
 
 // MARK: - Connections › Email and Calendar: where each choice goes
-// Every Email or Calendar choice goes through `ConnectFlow.run`, so what each one does can be checked with stand-ins
-// for Google, Mail and Calendar (scenario `2026-11-30 gmail-connect` of the corrections check, ConnectFlowCheck.swift).
+// Nov 30 2026, Ek on their own Mac: "When you click to connect your Gmail via Connections, it actually follows steps to
+// connect your Mac Mail app, not Gmail." Sign in with Google was only on in developer builds, so every Email choice
+// fell through to the Mail app, and any account in Mail counted for any choice. Now each choice goes its own way:
+// - Gmail (and Google on Calendar): One's own Google sign-in, the one the google-workspace skill reads
+//   (hermes/google_tokens/<email>.json, one per account). No Google sign-in key on this Mac yet: the assistant helps
+//   make one, then Connect Gmail signs in. Never the Mail app.
+// - Apple Mail: the Mail app, any account in it. Only when they pick it.
+// - Outlook, iCloud, Yahoo: through the Mail app (said so on screen); only an account of that kind counts.
+// Each says which one it's connecting, and checks it worked by reading one message.
+// Every choice goes through `ConnectFlow.run`, checked with stand-ins for Google, Mail and Calendar (scenario
+// `2026-11-30 gmail-connect` of the corrections check, ConnectFlowCheck.swift).
 
 /// Where a choice in Connections › Email or Calendar goes.
 enum ConnectRoute: Equatable, Sendable {
@@ -25,12 +34,45 @@ struct MailAccount: Equatable, Sendable {
 
 enum MailProvider {
     static func google(_ with: String) -> Bool { ["gmail", "google"].contains(with.lowercased()) }
-    /// Whether an account in Mail counts for this choice.
-    static func matches(_ with: String, _ a: MailAccount) -> Bool { true }
+    /// Words in an account's addresses, server or kind that say which provider it is.
+    static let marks: [String: [String]] = [
+        "gmail": ["gmail.com", "googlemail.com", "google"],
+        "outlook": ["outlook", "hotmail", "live.com", "msn.com", "office365", "exchange", "microsoft"],
+        "icloud": ["icloud", "me.com", "mac.com"],
+        "yahoo": ["yahoo", "ymail", "rocketmail"],
+    ]
+    static func key(_ with: String) -> String {
+        let l = with.lowercased()
+        if google(l) { return "gmail" }
+        if l.hasPrefix("icloud") { return "icloud" }
+        if l.hasPrefix("yahoo") { return "yahoo" }
+        return l
+    }
+    /// Whether an account in Mail counts for this choice: Apple Mail takes any; the others only their own kind.
+    static func matches(_ with: String, _ a: MailAccount) -> Bool {
+        if with == "Apple Mail" { return true }
+        let hay = (a.emails + [a.server, a.kind, a.name]).joined(separator: " ").lowercased()
+        guard let words = marks[key(with)] else { return hay.contains(with.lowercased()) }
+        return words.contains { hay.contains($0) }
+    }
     /// What to click in Internet Accounts for this choice.
-    static func accountsLabel(_ with: String) -> String { google(with) ? "Google" : with }
+    static func accountsLabel(_ with: String) -> String {
+        switch key(with) {
+        case "gmail": return "Google"
+        case "outlook": return "Microsoft Exchange"
+        case "yahoo": return "Yahoo!"
+        case "icloud": return "iCloud"
+        default: return with
+        }
+    }
     /// The name said on screen.
-    static func title(_ with: String) -> String { with }
+    static func title(_ with: String) -> String {
+        switch key(with) {
+        case "icloud": return "iCloud Mail"
+        case "yahoo": return "Yahoo Mail"
+        default: return with
+        }
+    }
 }
 
 @MainActor
@@ -40,7 +82,7 @@ struct ConnectFlow {
         case assistant(String)  // the assistant takes it from here, with this message
         case failed(String)  // not connected; the line says why and what to do
     }
-    var googleReady: @MainActor () -> Bool = { GoogleSignIn.enabled }
+    var googleReady: @MainActor () -> Bool = { GoogleSignIn.ready }
     var googleSignIn: @MainActor () async -> GoogleSignIn.Result? = { await GoogleSignIn.run() }
     var mailAccounts: @MainActor () async -> [MailAccount] = { await Task.detached { Bridge.mailAccountList() }.value }
     var readOne: @MainActor (MailAccount) async -> String? = { a in await Task.detached { Bridge.oneSubject(a) }.value }
@@ -53,10 +95,9 @@ struct ConnectFlow {
 
     static func route(_ id: String, _ with: String, googleReady: Bool) -> ConnectRoute {
         if with.hasPrefix("Something") { return .other }
-        if googleReady && ((id == "Email" && with == "Gmail") || (id == "Calendar" && with == "Google")) { return .google }
         switch id {
-        case "Email": return .mail(with)
-        case "Calendar": return .calendar(with)
+        case "Email": return MailProvider.google(with) ? (googleReady ? .google : .googleKey) : .mail(with)
+        case "Calendar": return MailProvider.google(with) && googleReady ? .google : .calendar(with)
         default: return .other
         }
     }
@@ -64,29 +105,56 @@ struct ConnectFlow {
     /// Connects one Email or Calendar choice. `note` gets each line the screen shows while it works.
     func run(_ id: String, _ with: String, note: @MainActor (String) -> Void) async -> Outcome {
         switch ConnectFlow.route(id, with, googleReady: googleReady()) {
-        case .google: return await google(note)
-        case .googleKey: return .assistant("Connect my \(id) using \(with).")
+        case .google: return await google(id, note)
+        case .googleKey: return .assistant(ConnectFlow.googleKeyAsk)
         case .mail(let p): return await mail(p, note)
         case .calendar(let p): return await calendar(p, note)
         case .other: return .assistant("Connect my \(id) using \(with).")
         }
     }
 
-    func google(_ note: @MainActor (String) -> Void) async -> Outcome {
-        note("Opening Google in your browser. Sign in there, then come back.")
-        guard let r = await googleSignIn() else { return .failed("Google sign-in didn't finish. Tap Connect to try again.") }
+    /// Gmail with no Google sign-in key on this Mac: the assistant helps make one for Gmail itself, never Mail.
+    static var googleKeyAsk: String {
+        let key = Env.hermesHome.appendingPathComponent("google_client_secret.json").path
+        return """
+            I picked Gmail in Connections › Email. Connect Gmail itself with a Google sign-in, not Apple Mail: don't open Mail or Internet Accounts.
+            This Mac has no Google sign-in key yet (\(key)).
+            1. Tell me in one line what we're doing and that it takes a few minutes, once.
+            2. Follow the google-workspace skill's setup to make a Google sign-in key (an OAuth client for a desktop app) on my Google account, one step at a time. Do every part you can yourself in the browser; only ask me for what only I can do (a sign-in, a code, a button).
+            3. Save it as \(key) (chmod 600). Never put a password or code in this chat.
+            4. Then tell me to tap Connect Gmail in Connections again: One signs me in with Google there and reads my newest message to check it works.
+            """
+    }
+
+    func google(_ id: String, _ note: @MainActor (String) -> Void) async -> Outcome {
+        let what = id == "Calendar" ? "Google Calendar" : "Gmail"
+        note("Connecting \(what) with your Google sign-in. Sign in in the tab that opens.")
+        guard let r = await googleSignIn() else {
+            return .failed(
+                "Google sign-in didn't finish, so \(what) isn't connected. Tap Connect \(id == "Calendar" ? "Google" : "Gmail") to try again.")
+        }
         let d = UserDefaults.standard
         d.set(true, forKey: "googleConnected")
-        return .connected("Got it. I can see your email now (\(r.email)).")
+        var all = d.stringArray(forKey: "googleAccounts") ?? []
+        if !all.contains(r.email) { all.append(r.email) }
+        d.set(all, forKey: "googleAccounts")
+        let read =
+            r.subject.map { "Newest message: \u{201C}\($0)\u{201D}." } ?? "Your inbox is empty, so there was no message to read yet."
+        return .connected("Connected: Gmail and Google Calendar (\(r.email)), with Google sign-in. \(read)")
     }
 
     func mail(_ with: String, _ note: @MainActor (String) -> Void) async -> Outcome {
+        let name = MailProvider.title(with)
+        let via = with == "Apple Mail" ? "Apple Mail" : "\(name) through Apple Mail"
+        note("Connecting \(via) on this Mac.")
         func found() async -> MailAccount? { await mailAccounts().first { MailProvider.matches(with, $0) } }
         var acct = await found()
         if acct == nil {
             openAccounts()
             let line =
-                "In the window that just opened, click \(MailProvider.accountsLabel(with)), sign in, and keep Mail switched on. I'll notice when it's done."
+                with == "Apple Mail"
+                ? "In the window that just opened, add the email account you use and keep Mail switched on. I'll notice when it's done."
+                : "Connecting \(via): in the window that just opened, click \(MailProvider.accountsLabel(with)), sign in to \(name), and keep Mail switched on. I'll notice when it's done."
             note(line)
             say(line)
             for _ in 0..<tries {
@@ -97,26 +165,41 @@ struct ConnectFlow {
                 }
             }
         }
-        guard acct != nil else { return .failed("I didn't see a new account yet. Tap Connect when you've added it.") }
-        UserDefaults.standard.set(true, forKey: "mailConnected")
-        return .connected("Got it. I can see your email now.")
+        guard let a = acct else {
+            return .failed("I didn't see a \(name) account in Mail yet, so it isn't connected. Tap Connect \(with) when you've added it.")
+        }
+        note("Found \(a.who) in Mail. Reading one message to check it works…")
+        var subject: String? = nil
+        for i in 0..<20 {  // a new account takes a moment to download its mail
+            subject = await readOne(a)
+            if subject != nil || i == 19 { break }
+            await pause()
+        }
+        let d = UserDefaults.standard
+        d.set(true, forKey: "mailConnected")
+        d.set(with, forKey: "mailWith")
+        let read =
+            subject.map { "A message there: \u{201C}\($0)\u{201D}." }
+            ?? "No mail has come into Mail for it yet, so I couldn't read a message to check."
+        return .connected("Connected: \(via) (\(a.who)). \(read)")
     }
 
     func calendar(_ with: String, _ note: @MainActor (String) -> Void) async -> Outcome {
         guard await calendarAllowed() else {
             return .failed("Calendar is still off. Turn it on in System Settings › Privacy & Security › Calendars › One.")
         }
-        if await calendarAccounts() > 0 { return .connected("Got it. I can see your calendar now.") }
+        let what = (MailProvider.google(with) ? "Google" : MailProvider.accountsLabel(with)) + " Calendar"
+        if await calendarAccounts() > 0 { return .connected("Connected: your calendars on this Mac. I can see them now.") }
         openAccounts()
         let line =
-            "In the window that just opened, click \(MailProvider.accountsLabel(with)), sign in, and keep Calendars switched on. I'll notice when it's done."
+            "Connecting \(what) through this Mac's Calendar: in the window that just opened, click \(MailProvider.accountsLabel(with)), sign in, and keep Calendars switched on. I'll notice when it's done."
         note(line)
         say(line)
         for _ in 0..<tries {
             await pause()
-            if await calendarAccounts() > 0 { return .connected("Got it. I can see your calendar now.") }
+            if await calendarAccounts() > 0 { return .connected("Connected: \(what). I can see your calendar now.") }
         }
-        return .failed("I didn't see a new account yet. Tap Connect when you've added it.")
+        return .failed("I didn't see a new calendar account yet. Tap Connect when you've added it.")
     }
 }
 

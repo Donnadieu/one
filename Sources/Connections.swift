@@ -225,9 +225,17 @@ enum Bridge {
                 "CALENDAR is connected: run `\(exe) --cal list 7` (next 7 days), `--cal add \"title\" 2026-10-24T15:00 2026-10-24T16:00`, `--cal remove ID`, `--cal calendars`. Before adding, check for clashes and say them. Adding to their own calendar is fine on your own; inviting other people needs their yes."
             )
         }
-        if fake || UserDefaults.standard.bool(forKey: "mailConnected") {
+        let d = UserDefaults.standard
+        if !fake && d.bool(forKey: "googleConnected") {
+            let who = (d.stringArray(forKey: "googleAccounts") ?? []).joined(separator: ", ")
             parts.append(
-                "EMAIL is connected through the Mail app: `\(exe) --mail list 15`, `--mail read ID`, `--mail search WORDS`, `--mail draft TO SUBJECT BODY`. You can never send: draft opens in Mail and they press Send. Never claim you sent anything."
+                "Gmail and Google Calendar are connected with Google sign-in\(who.isEmpty ? "" : " (\(who))"): use the google-workspace skill with HERMES_HOME=\"\(Env.hermesHome.path)\" and GOOGLE_ACCOUNT=<that email> (one token per account in google_tokens/). Read freely; sending an email or inviting people needs their yes first."
+            )
+        }
+        if fake || d.bool(forKey: "mailConnected") {
+            let with = d.string(forKey: "mailWith").map { $0 == "Apple Mail" ? "" : " (\($0))" } ?? ""
+            parts.append(
+                "EMAIL\(with) is connected through the Mail app: `\(exe) --mail list 15`, `--mail read ID`, `--mail search WORDS`, `--mail draft TO SUBJECT BODY`. You can never send: draft opens in Mail and they press Send. Never claim you sent anything."
             )
         }
         return parts.isEmpty
@@ -311,7 +319,7 @@ struct ConnectionsWorld: View {
     }
     static let soon: Set<String> = ["Phone", "News"]
     static let how: [String: [String]] = [
-        "Email": ["Gmail", "Outlook", "iCloud", "Yahoo", "Something else…"],
+        "Email": ["Gmail", "Outlook", "iCloud", "Yahoo", "Apple Mail", "Something else…"],
         "Passwords": ["KeePass", "1Password", "Bitwarden", "Something else…"],
         "Calendar": ["Google", "iCloud", "Outlook", "Something else…"],
         "Browser": ["Chrome", "Arc", "Something else…"],
@@ -472,6 +480,8 @@ struct ConnectionsWorld: View {
         case "Email", "Calendar":
             d.set(false, forKey: "googleConnected")
             d.set(false, forKey: "mailConnected")
+            d.removeObject(forKey: "mailWith")
+            d.removeObject(forKey: "googleAccounts")
         default: break
         }
         picked = nil
@@ -489,6 +499,8 @@ struct ConnectionsWorld: View {
                                 option == o || (option == nil && (mine?.with == o || UserDefaults.standard.string(forKey: "passwordsWith") == o))
                                 || (n.id == "Calendar" && o == "Google" && UserDefaults.standard.bool(forKey: "googleConnected"))
                                 || (n.id == "Email" && o == "Gmail" && UserDefaults.standard.bool(forKey: "googleConnected"))
+                                || (n.id == "Email" && option == nil && UserDefaults.standard.bool(forKey: "mailConnected")
+                                    && UserDefaults.standard.string(forKey: "mailWith") == o)
                                 || (n.id == "Browser" && o == "Chrome" && on[n.id] != nil) || (n.id == "Files" && o == "This Mac")
                                 || (n.id == "Web" && o == "Built in")
                             HStack(spacing: 5) {
@@ -538,10 +550,13 @@ struct ConnectionsWorld: View {
                             WorldLook.cream.opacity(0.55))
                     }
                 case "off":
+                    let with = option ?? ConnectionsWorld.how[n.id]?.first ?? n.id
                     Button {
-                        connect(n.id, option ?? ConnectionsWorld.how[n.id]?.first ?? n.id)
+                        connect(n.id, with)
                     } label: {
-                        Text("Connect").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x141416))
+                        // Says which one it connects ("Connect Gmail"), so Gmail is never mistaken for Apple Mail.
+                        Text(with.hasPrefix("Something") || with == n.id ? "Connect" : "Connect \(with)").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0x141416))
                             .frame(minWidth: 150).padding(.vertical, 11).background(Capsule().fill(WorldLook.cream))
                     }.buttonStyle(.plain)
                 default:

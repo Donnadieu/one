@@ -9,7 +9,7 @@ extension Helpers {
         let user = UserDefaults.standard.string(forKey: "userName") ?? ""
         return
             "\n\n(One app note, not from the user: You are a helper working on one job. Do the work yourself with your own tools. Never write [helper: …] lines; they do nothing here. If the job truly needs a separate parallel job, say so in one plain line and \(user.isEmpty ? "their" : user + "'s") assistant will send it.)"
-            + BrowserGuard.note
+            + BrowserGuard.note + Activity.helperNote(user)
     }
     /// Every helper turn: its first, every follow-up, and one picked back up after a restart or an update (whose
     /// prompt may already carry an older helper note, so the blocked-step rule is checked on its own).

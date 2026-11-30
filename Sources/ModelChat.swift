@@ -233,6 +233,7 @@ extension Model {
         }
         try? await Task.sleep(for: .milliseconds(150))
         flushStreamed()
+        noteActivity(id)  // its [did: …] lines and what One saw it do, for the main assistant (BotActivity.swift)
         await helperTurnOver(id)
         defer { Task { @MainActor in self.nextUpForHelper(id) } }  // what they sent meanwhile goes next
         let away = !NSApp.isActive
@@ -415,7 +416,7 @@ extension Model {
             return
         }
         guard var c = compose(text) else { return }
-        if !hidden { c.engine += blockedYes(text, helper: nil) }
+        if !hidden { c.engine += blockedYes(text, helper: nil) + botReport(text) }  // a good morning: the bots' lines
         if !hidden { c.engine += folderHeard(text) + RoutineCare.weekNote(text) }  // a typed "yes" to the folder ask (no card tap needed)
         if !hidden && FrictionLog.matches(text) { FrictionLog.add(text, context: bubbles.last { !$0.fromMe }?.text ?? "") }
         if !hidden { BrowserGuard.heard(text, after: bubbles.last { !$0.fromMe }?.text ?? "") }
@@ -464,7 +465,7 @@ extension Model {
         // again when they change (NoteCache.swift); what changes turn by turn (helper status, room notes) goes every turn.
         let rules = Helpers.note + sharedNote() + SessionNotes.main
         // routeMain (RoutingHelpers.swift): one short line about the room or their yes, or nothing.
-        let deltas = roomNotes(c.engine) + helperNews() + (hidden ? "" : Learning.kindNote + routeMain(c.engine))
+        let deltas = roomNotes(c.engine) + helperNews() + activityNews() + (hidden ? "" : Learning.kindNote + routeMain(c.engine))
         let sid = Engine.shared.mainSession
         let message = c.engine + recap + NoteCache.pack(sid, rules: rules) + deltas
         learnStart(hidden: hidden)

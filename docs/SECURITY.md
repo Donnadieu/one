@@ -403,3 +403,17 @@ One's own profiles, never their own Chrome) and notes which conversation opened 
 `.py` it ships with (`BrowserGuard.installPlugin`). One (outside the folder lock, `TabOwners` / `TabSweep`) does the
 closing, over each tab's own DevTools close call: never `Browser.close`, never the profile, so sign-ins and cookies
 stay. A tab a hand-off is on is never closed; a helper at work or waiting for a yes keeps its own.
+
+## What every bot did, for the main assistant (0.9.155)
+
+Nov 30 2026: a bot changed Omar's X profile in its own chat and the main assistant never knew. The browser guard
+plugin now also carries `activity.py` (and its screen words moved to `words.py`): after a tool call that worked, it
+writes one line to `hermes/one-activity/seen.jsonl` when the call added, changed, paused or removed a routine, posted,
+sent a message, pushed code or published a release, installed, or wrote or deleted a file inside the brain or a shared
+room (One lists those folders in `hermes/one-activity/roots.json` at every engine start, `BrowserGuard.installPlugin`).
+It only reads the call's arguments; it blocks nothing and never runs anything. The engine can write that file, so One
+treats it as information only: a line counts only for a conversation that is one of One's own helpers or bots
+(BotActivity.swift), and it only ever becomes a line of text in the main assistant's note. A private room's bot is
+logged as a headline (its room's name and a hash of the detail to tell repeats apart); the detail is written only to
+that room's own memory, never to the shared log (`<support>/activity/log.jsonl`), the phone chat's news or another
+room's note.

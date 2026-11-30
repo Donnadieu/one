@@ -63,7 +63,9 @@ enum BotActivityCheck {
         let n2 = m.activityNews()
         check("a bot's post seen by One is in her next note", n2.contains("VCFG") && n2.contains("posted online (xurl)"))
         check("a helper's new routine is too", n2.contains("Flights") && n2.contains("Fare watch"))
-        check("a bot writing its own room's notes adds nothing", !n2.contains("changed a file") && !n2.contains("memory/"))
+        check(
+            "a bot writing its own room's notes adds nothing",
+            !n2.contains("changed files") && !n2.contains("changed a file") && !n2.contains("memory/"))
         check("a conversation that's no bot or helper of hers adds nothing", !n2.contains("x-cli"))
         check("read once: the same seen lines never come back", m.activityNews().isEmpty)
 

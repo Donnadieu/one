@@ -207,7 +207,18 @@ final class Model: ObservableObject {
             forKey: "bubbles")
         ChatArchive.keep(bubbles)  // everything, by day, so earlier messages go all the way back
     }
-    @Published var step: Step = .pickAI
+    @Published var step: Step = .pickAI {
+        didSet {
+            guard step != oldValue else { return }
+            stepShownAt = ProcessInfo.processInfo.systemUptime  // a tap from before this moment was for the screen before
+            setupProblem = nil
+        }
+    }
+    var stepShownAt: TimeInterval = 0
+    /// A setup step function is at work on an answer (SetupTaps.swift, `answering`).
+    var setupInFlight = false
+    /// The last words sent from the chat, and when (SetupTaps.swift, `repeatSend`).
+    var lastSend: (text: String, at: Date)?
     @Published var signedIn: [Provider: Bool] = [:]
     @Published var signInCode: String?
     @Published var signInNeedsPaste = false

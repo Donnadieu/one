@@ -213,7 +213,12 @@ struct HomeView: View {
                                             .frame(maxWidth: 620).padding(.horizontal, 4)
                                             .id(r.id).transition(.opacity.combined(with: .offset(y: 10)))
                                             if r.id == lastReply?.id && !parts.choices.isEmpty && !m.thinking {
-                                                ChoiceRow(choices: parts.choices, disabled: m.paused || !m.isReady) { c in
+                                                ChoiceRow(
+                                                    choices: parts.choices,
+                                                    // off while one of its choices already waits Next up (SetupTaps.swift)
+                                                    disabled: m.paused || !m.isReady
+                                                        || m.followUps.contains { $0.helper == nil && parts.choices.contains($0.c.typed) }
+                                                ) { c in
                                                     Task { await m.choose(c) }
                                                 } onOther: {
                                                     typing = true

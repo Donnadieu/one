@@ -209,7 +209,10 @@ struct OnboardingView: View {
             } else {
                 VStack(spacing: 0) {
                     Stage(bubbles: m.bubbles, busy: m.busy)
-                    answerArea.starCalm(feather: 26, floor: 0.15).padding(24).frame(maxWidth: .infinity)
+                    VStack(spacing: 10) {
+                        answerArea.disabled(locked).opacity(locked ? 0.4 : 1).animation(.easeOut(duration: 0.15), value: locked)
+                        SetupStatus(working: locked, problem: m.setupWorking ? nil : m.setupProblem)
+                    }.starCalm(feather: 26, floor: 0.15).padding(24).frame(maxWidth: .infinity)
                         .opacity(m.speaking ? 0 : 1).blur(radius: m.speaking ? 8 : 0)
                         .allowsHitTesting(!m.speaking)
                         .animation(.easeOut(duration: 0.9), value: m.speaking)
@@ -228,6 +231,10 @@ struct OnboardingView: View {
             await m.beginOnboarding()
         }
     }
+
+    /// An answer is at work: the whole screen is dimmed and takes no tap or Enter (SetupTaps.swift). Not while setting
+    /// up or waiting on the browser's sign-in: those show their own progress, and Cancel and the code box must work.
+    var locked: Bool { m.setupWorking && m.step != .installing && !(m.step == .signingIn && m.signInChoice == nil) }
 
     @ViewBuilder var answerArea: some View {
         switch m.step {
@@ -442,5 +449,23 @@ struct OnboardingView: View {
                 go(t)
             }
             .frame(maxWidth: 440)
+    }
+}
+
+/// Under a setup screen: "Working…" while an answer is at work, or the plain line when it didn't go through.
+struct SetupStatus: View {
+    let working: Bool
+    let problem: String?
+    var body: some View {
+        Group {
+            if working {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Working…")
+                }
+            } else if let problem {
+                Text(problem).multilineTextAlignment(.center).lineLimit(2)
+            }
+        }.font(.caption).foregroundStyle(.secondary).frame(minHeight: 18)
     }
 }

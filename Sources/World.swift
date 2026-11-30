@@ -447,9 +447,13 @@ struct WorldStage: View {
                                 .frame(minWidth: 150).padding(.vertical, 11)
                                 .background(Capsule().fill(WorldLook.cream))
                         }.buttonStyle(.plain).opacity(m.pickedConnections.isEmpty ? 0.35 : 1).disabled(m.pickedConnections.isEmpty)
-                        Button("Not now") { m.setupAnswer(.noConnections) }
-                            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(WorldLook.cream.opacity(0.6))
-                    }.opacity(picking ? 1 : 0).allowsHitTesting(picking)
+                        if m.setupWorking {
+                            SetupStatus(working: true, problem: nil).foregroundStyle(WorldLook.cream.opacity(0.6))
+                        } else {
+                            Button("Not now") { m.setupAnswer(.noConnections) }
+                                .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(WorldLook.cream.opacity(0.6))
+                        }
+                    }.disabled(m.setupWorking).opacity(picking ? 1 : 0).allowsHitTesting(picking && !m.setupWorking)
                 }.frame(height: 90).starCalm(floor: 0.15).padding(.bottom, 26).animation(.easeOut(duration: 0.6), value: m.touring)
             }
             .withStars()
@@ -472,6 +476,7 @@ struct WorldStage: View {
         for id in linkedAt.keys where !m.pickedConnections.contains(id) { linkedAt[id] = nil }
     }
     func tapped(_ n: Node) {
+        guard !m.setupWorking else { return }  // an answer is at work (SetupTaps.swift)
         if n.id == "Files" { folderSheet = true } else { m.toggleConnection(n.id) }
     }
 }

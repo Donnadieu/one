@@ -14,6 +14,10 @@ import Foundation
 ///   2026-11-29 setup-taps         Five rapid taps on one setup choice with a slow reply send one message and get one
 ///                                 reply; the screen locks at the first tap, a failure unlocks it with a plain line,
 ///                                 the next screen starts clean (SetupTapsCheck.swift). Red on 0.9.153.
+///   2026-11-30 gmail-connect      Picking Gmail in Connections › Email signs in with Google and never goes to the Mac's
+///                                 Mail app; Apple Mail only when picked; Outlook, iCloud and Yahoo each count only their
+///                                 own account in Mail; each says which one and reads a message (ConnectFlowCheck.swift).
+///                                 Red on 0.9.154.
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -106,6 +110,10 @@ extension HelperStress {
         // 2026-11-29 setup-taps
         print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")
         await setupTapsCheck(m)
+
+        // 2026-11-30 gmail-connect
+        print("2026-11-30 gmail-connect: each choice in Connections › Email goes its own way")
+        await gmailConnectCheck(m)
 
         print(fails == 0 ? "corrections ok" : "corrections failed: \(fails)")
         return fails == 0 ? 0 : 1

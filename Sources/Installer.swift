@@ -566,7 +566,19 @@ enum GoogleSignIn {
         p.waitUntilExit()
         return p.terminationStatus
     }
-    static func run() async -> String? {
+    /// The account that signed in, and the subject of its newest message (nil when the inbox is empty).
+    struct Result: Equatable, Sendable {
+        var email: String
+        var subject: String?
+    }
+    /// google_signin.py prints one JSON line: {"email": "...", "subject": "..."}.
+    static func parse(_ out: String) -> Result? {
+        guard let j = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any], let e = j["email"] as? String, !e.isEmpty
+        else { return nil }
+        let s = (j["subject"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return Result(email: e, subject: s?.isEmpty == false ? s : nil)
+    }
+    static func run() async -> Result? {
         await withCheckedContinuation { c in
             DispatchQueue.global().async {
                 guard let script = Bundle.main.url(forResource: "google_signin", withExtension: "py"),
@@ -580,8 +592,7 @@ enum GoogleSignIn {
                 let o = Pipe()
                 let rc = shell(venv.appendingPathComponent("bin/python").path, ["-I", script.path, secret.path, Env.hermesHome.path], out: o)
                 let txt = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                let email = (try? JSONSerialization.jsonObject(with: Data(txt.utf8)) as? [String: String])?["email"]
-                c.resume(returning: rc == 0 ? email : nil)
+                c.resume(returning: rc == 0 ? parse(txt) : nil)
             }
         }
     }

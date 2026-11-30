@@ -440,18 +440,15 @@ struct WorldStage: View {
                         .foregroundStyle(WorldLook.cream.opacity(0.55)).opacity(m.touring ? 1 : 0)
                     VStack(spacing: 12) {
                         Button {
-                            Task { await m.connectionsChosen() }
+                            m.setupAnswer(.connections)
                         } label: {
                             Text(m.pickedConnections.isEmpty ? "Connect" : "Connect \(m.pickedConnections.count)")
                                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x141416))
                                 .frame(minWidth: 150).padding(.vertical, 11)
                                 .background(Capsule().fill(WorldLook.cream))
                         }.buttonStyle(.plain).opacity(m.pickedConnections.isEmpty ? 0.35 : 1).disabled(m.pickedConnections.isEmpty)
-                        Button("Not now") {
-                            m.pickedConnections = []
-                            Task { await m.connectionsChosen() }
-                        }
-                        .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(WorldLook.cream.opacity(0.6))
+                        Button("Not now") { m.setupAnswer(.noConnections) }
+                            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(WorldLook.cream.opacity(0.6))
                     }.opacity(picking ? 1 : 0).allowsHitTesting(picking)
                 }.frame(height: 90).starCalm(floor: 0.15).padding(.bottom, 26).animation(.easeOut(duration: 0.6), value: m.touring)
             }

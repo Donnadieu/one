@@ -234,10 +234,10 @@ struct OnboardingView: View {
         case .installing:
             VStack(spacing: 14) {
                 if m.needDevTools {
-                    Button("Continue") { Task { await m.install() } }.buttonStyle(.borderedProminent).controlSize(.large)
+                    Button("Continue") { m.setupAnswer(.install) }.buttonStyle(.borderedProminent).controlSize(.large)
                 } else if let e = m.installError {
                     Text(e).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(3)
-                    Button("Try again") { Task { await m.install() } }.buttonStyle(.borderedProminent).controlSize(.large)
+                    Button("Try again") { m.setupAnswer(.install) }.buttonStyle(.borderedProminent).controlSize(.large)
                 } else {
                     ProgressView(value: Double(min(m.installDone, 26)), total: 26).frame(maxWidth: 320)
                     Text(m.installLine.isEmpty ? "Starting…" : m.installLine)
@@ -248,7 +248,7 @@ struct OnboardingView: View {
             VStack(spacing: 10) {
                 ForEach(Provider.allCases) { p in
                     Button {
-                        Task { await m.choose(p) }
+                        m.setupAnswer(.provider(p))
                     } label: {
                         HStack(spacing: 14) {
                             Image(systemName: p.symbol).font(.system(size: 20, weight: .light)).frame(width: 34)
@@ -306,7 +306,7 @@ struct OnboardingView: View {
                     Text("I need to open your browser to sign in to \(p.title). Can I show you the window?")
                         .foregroundStyle(.secondary).multilineTextAlignment(.center)
                     HStack {
-                        Button("Yes, show it") { Task { await m.confirmSignIn(p) } }.buttonStyle(.borderedProminent)
+                        Button("Yes, show it") { m.setupAnswer(.confirmSignIn(p)) }.buttonStyle(.borderedProminent)
                         Button("Not now") {
                             m.signInChoice = nil
                             m.step = .pickAI
@@ -335,14 +335,14 @@ struct OnboardingView: View {
             }
         case .nameAssistant:
             VStack(spacing: 12) {
-                HStack { ForEach(["Juno", "Max", "Sage", "Nova"], id: \.self) { n in Chip(label: n) { Task { await m.nameAssistant(n) } } } }
-                field("Or type a name") { await m.nameAssistant($0) }
+                HStack { ForEach(["Juno", "Max", "Sage", "Nova"], id: \.self) { n in Chip(label: n) { m.setupAnswer(.assistantName(n)) } } }
+                field("Or type a name") { m.setupAnswer(.assistantName($0)) }
             }
         case .nameUser:
-            field("Your name") { await m.nameUser($0) }
+            field("Your name") { m.setupAnswer(.userName($0)) }
         case .rooms:
             VStack(spacing: 12) {
-                Button("No, start simple") { Task { await m.roomsChosen(true) } }
+                Button("No, start simple") { m.setupAnswer(.rooms(simple: true)) }
                     .buttonStyle(.borderedProminent).controlSize(.large)
                 Text("or pick any that should be kept separate").font(.caption).foregroundStyle(.secondary)
                 HStack {
@@ -353,13 +353,13 @@ struct OnboardingView: View {
                     }
                 }
                 if !m.pickedRooms.isEmpty {
-                    Button("Continue") { Task { await m.roomsChosen(false) } }.buttonStyle(.borderedProminent)
+                    Button("Continue") { m.setupAnswer(.rooms(simple: false)) }.buttonStyle(.borderedProminent)
                 }
             }.disabled(m.busy)
         case .backup:
             HStack(spacing: 16) {
-                Button("Yes, back it up") { Task { await m.backupChosen(true) } }.buttonStyle(.borderedProminent).controlSize(.large)
-                Button("Not now") { Task { await m.backupChosen(false) } }.controlSize(.large)
+                Button("Yes, back it up") { m.setupAnswer(.backup(true)) }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Not now") { m.setupAnswer(.backup(false)) }.controlSize(.large)
             }.disabled(m.busy)
         case .connect:
             VStack(spacing: 12) {
@@ -376,12 +376,9 @@ struct OnboardingView: View {
                 }
                 field("Or add your own, like \"my bank\"") { m.addOwnConnection($0) }
                 HStack(spacing: 16) {
-                    Button("Continue") { Task { await m.connectionsChosen() } }
+                    Button("Continue") { m.setupAnswer(.connections) }
                         .buttonStyle(.borderedProminent).disabled(m.pickedConnections.isEmpty)
-                    Button("Not now") {
-                        m.pickedConnections = []
-                        Task { await m.connectionsChosen() }
-                    }.buttonStyle(.link)
+                    Button("Not now") { m.setupAnswer(.noConnections) }.buttonStyle(.link)
                 }
             }
         case .whichEmail:
@@ -393,38 +390,37 @@ struct OnboardingView: View {
                         }
                     }
                 }
-                Button("Continue") { Task { await m.emailsChosen() } }
+                Button("Continue") { m.setupAnswer(.emails) }
                     .buttonStyle(.borderedProminent).disabled(m.pickedEmails.isEmpty)
             }
         case .passwords:
             let hasOP = FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/op")
             VStack(spacing: 10) {
                 HStack {
-                    Chip(label: hasOP ? "1Password (found on this Mac)" : "1Password") { Task { await m.passwordsChosen("1Password") } }
-                    Chip(label: "Bitwarden") { Task { await m.passwordsChosen("Bitwarden") } }
+                    Chip(label: hasOP ? "1Password (found on this Mac)" : "1Password") { m.setupAnswer(.passwords("1Password")) }
+                    Chip(label: "Bitwarden") { m.setupAnswer(.passwords("Bitwarden")) }
                 }
                 HStack {
-                    Chip(label: "My Mac's Keychain") { Task { await m.passwordsChosen("your Mac's Keychain") } }
-                    Chip(label: "Ask me each time") { Task { await m.passwordsChosen("Ask me each time") } }
+                    Chip(label: "My Mac's Keychain") { m.setupAnswer(.passwords("your Mac's Keychain")) }
+                    Chip(label: "Ask me each time") { m.setupAnswer(.passwords("Ask me each time")) }
                 }
             }
         case .passwordsOK:
             HStack(spacing: 16) {
-                Button("Yes") { Task { await m.passwordsOK(true) } }.buttonStyle(.borderedProminent).controlSize(.large)
-                Button("Not now") { Task { await m.passwordsOK(false) } }.controlSize(.large)
+                Button("Yes") { m.setupAnswer(.passwordsOK(true)) }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Not now") { m.setupAnswer(.passwordsOK(false)) }.controlSize(.large)
             }
         case .wrapUp:
             VStack(spacing: 10) {
                 ForEach(m.suggestions, id: \.self) { s in
                     Button {
-                        m.finish()
-                        Task { await m.send(s) }
+                        m.setupAnswer(.suggestion(s))
                     } label: {
                         Text(s).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
                     }.buttonStyle(.plain).disabled(m.busy)
                 }
-                Button("I'll look around first") { m.finish() }.buttonStyle(.link).disabled(m.busy)
+                Button("I'll look around first") { m.setupAnswer(.lookAround) }.buttonStyle(.link).disabled(m.busy)
             }
         case .done, .world:
             EmptyView()
@@ -437,13 +433,13 @@ struct OnboardingView: View {
         m.pasteCode(p)
     }
 
-    func field(_ placeholder: String, _ go: @escaping (String) async -> Void) -> some View {
+    func field(_ placeholder: String, _ go: @escaping (String) -> Void) -> some View {
         TextField(placeholder, text: $text).textFieldStyle(.plain).font(.title3)
             .padding(10).background(RoundedRectangle(cornerRadius: 20).stroke(.quaternary))
             .onSubmit {
                 let t = text
                 text = ""
-                Task { await go(t) }
+                go(t)
             }
             .frame(maxWidth: 440)
     }

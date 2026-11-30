@@ -213,6 +213,10 @@ final class Model: ObservableObject {
     @Published var signInNeedsPaste = false
     @Published var signInProblem: String?
     @Published var busy = false
+    /// A setup answer is being worked on: its screen is dimmed and takes no tap or Enter (SetupTaps.swift).
+    @Published var setupWorking = false
+    /// The plain line shown under a setup screen when its answer didn't go through.
+    @Published var setupProblem: String?
     /// Busy with a turn (including the moment before its voice starts). When it ends, waiting messages go next.
     @Published var thinking = false {
         didSet { if oldValue && !thinking { Task { @MainActor in self.nextUpReady() } } }

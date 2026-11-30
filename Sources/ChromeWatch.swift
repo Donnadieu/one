@@ -42,6 +42,8 @@ enum ChromeWatch {
         var phoned: Date?
         var copied: Date?  // when the copy was made, for the words
         var hiddenUntil: Date?  // Not now: off the screen until then (it never stops being checked)
+        var crash: Bool?  // the hidden browser lost lasting sign-ins of many sites at once (a crash)
+        var more: Int?  // how many more sites than `sites` names
     }
 
     struct State: Codable, Equatable {
@@ -54,6 +56,7 @@ enum ChromeWatch {
         var open: Item?
         var lastPhone: Date?
         var checked: Date?
+        var lasting: [String: Double]?  // site → its latest lasting sign-in's date, at the last good look
     }
 
     /// One look: is the hidden browser their Chrome's copy, what the copy brought, and what the browser holds now.
@@ -195,7 +198,7 @@ enum ChromeWatch {
 
     /// Time to look again? At start, every half hour, every few minutes before a routine that needs it, and minutes
     /// after a first sign of trouble.
-    static func due(_ s: State, last: Date?, now: Date, soon: Bool) -> Bool {
+    static func due(_ s: State, last: Date?, now: Date, soon: Bool, restarted: Date? = nil) -> Bool {
         guard let last else { return true }
         let gap = now.timeIntervalSince(last)
         if let p = s.pendingSince, now.timeIntervalSince(p) >= confirmAfter { return true }

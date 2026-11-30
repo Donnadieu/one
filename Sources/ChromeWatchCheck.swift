@@ -169,5 +169,68 @@ enum ChromeWatchCheck {
             ChromeWatch.note(ek).contains("Reconnect") && ChromeWatch.note(ek).contains("Google") && ChromeWatch.note(ChromeWatch.State()).isEmpty,
             "chrome watch: helpers are told the connection expired and what to tell the person")
         try? FileManager.default.removeItem(at: ChromeWatch.stateFile)
+        crash(expect)
+    }
+
+    /// EK, Nov 29-30 2026: the hidden browser crashed and restarted about 20 times, and Monarch (a site no well-known
+    /// list holds) was signed out after. Sign-ins lost in a crash raise the same one item.
+    static func crash(_ expect: (Bool, String) -> Void) {
+        let now = Date(timeIntervalSince1970: 1_795_600_000)
+        let iso = ISO8601DateFormatter()
+        let sid: [String: Any] = ["site": "Google", "domain": ".google.com", "name": "SID"]
+        let report: [String: Any] = ["ok": true, "cookies": 600, "checked": iso.string(from: now.addingTimeInterval(-10 * 86400)), "signs": [sid]]
+        let later = now.timeIntervalSince1970 + 30 * 86400
+        func c(_ name: String, _ domain: String, _ exp: Double) -> [String: Any] { ["name": name, "domain": domain, "value": "v", "expires": exp] }
+        func at(_ m: Double) -> Date { now.addingTimeInterval(m * 60) }
+        func look(_ live: [[String: Any]]?) -> ChromeWatch.Look { ChromeWatch.Look(connected: true, report: report, live: live, port: 9224) }
+        func n(_ e: [ChromeWatch.Effect], _ k: String) -> Int { e.filter { $0.kind == k }.count }
+        let shops: [[String: Any]] = (0..<40).map { c("pref", ".shop\($0).com", later) }
+        let monarch = c("session", "app.monarchmoney.com", later)
+        let before = [c("SID", ".google.com", later), monarch] + shops
+        // After the crash: Google came through, Monarch and 30 other sites lost every lasting sign-in.
+        let after = [c("SID", ".google.com", later)] + Array(shops.prefix(10))
+
+        var s = ChromeWatch.State()
+        var e = ChromeWatch.step(&s, look(before), now: at(0), away: false, quiet: false)
+        e += ChromeWatch.step(&s, look(before), now: at(30), away: false, quiet: false)
+        expect(e.isEmpty && s.open == nil, "chrome watch: a hidden browser with its sign-ins raises nothing")
+        expect(
+            ChromeWatch.due(s, last: at(30), now: at(33), soon: false, restarted: at(31)),
+            "chrome watch: the hidden browser restarted: it looks again within minutes")
+        expect(
+            !ChromeWatch.due(s, last: at(30), now: at(31.5), soon: false, restarted: at(31)),
+            "chrome watch: but not while it's still starting up")
+        _ = ChromeWatch.step(&s, look(after), now: at(33), away: true, quiet: false)
+        e = ChromeWatch.step(&s, look(after), now: at(36), away: true, quiet: false)
+        let item = s.open ?? ChromeWatch.Item()
+        let words = ChromeWatch.title(item) + " " + ChromeWatch.detail(item)
+        expect(n(e, "show") == 1 && item.crash == true, "chrome watch: sign-ins lost in a crash raise exactly one needs-you item")
+        expect(
+            item.sites.contains("monarchmoney.com") && words.contains("monarchmoney.com") && words.contains("Reconnect")
+                && words.contains("more"),
+            "chrome watch: it names the sites that lost their sign-ins (Monarch too), not only the well-known ones")
+        expect(n(e, "phone") == 1, "chrome watch: away: one phone message about it")
+        var again: [ChromeWatch.Effect] = []
+        for k in 1...10 { again += ChromeWatch.step(&s, look(after), now: at(36 + Double(k) * 30), away: true, quiet: false) }
+        expect(n(again, "show") == 0 && n(again, "phone") == 0 && s.open != nil, "chrome watch: still lost: no second item, no second message")
+        // Reconnect: a fresh copy brings them back.
+        var fresh = report
+        fresh["checked"] = iso.string(from: at(500))
+        e = ChromeWatch.step(&s, ChromeWatch.Look(connected: true, report: fresh, live: before, port: 9224), now: at(501), away: false, quiet: false)
+        expect(s.open == nil && n(e, "clear") == 1, "chrome watch: reconnecting after a crash clears the item")
+
+        // Not a crash: sign-ins that simply reached their date, or a couple of sites signing out.
+        var d = ChromeWatch.State()
+        let soon = now.timeIntervalSince1970 + 10 * 60
+        let dated = [c("SID", ".google.com", later)] + (0..<30).map { c("pref", ".ad\($0).com", soon) } + Array(shops.prefix(10))
+        _ = ChromeWatch.step(&d, look(dated), now: at(0), away: false, quiet: false)
+        e = ChromeWatch.step(&d, look([c("SID", ".google.com", later)] + Array(shops.prefix(10))), now: at(20), away: false, quiet: false)
+        e += ChromeWatch.step(&d, look([c("SID", ".google.com", later)] + Array(shops.prefix(10))), now: at(23), away: false, quiet: false)
+        expect(e.isEmpty && d.open == nil, "chrome watch: thirty sites whose sign-ins reached their date isn't a crash")
+        var f = ChromeWatch.State()
+        _ = ChromeWatch.step(&f, look(before), now: at(0), away: false, quiet: false)
+        e = ChromeWatch.step(&f, look(Array(before.dropLast(2))), now: at(30), away: false, quiet: false)
+        e += ChromeWatch.step(&f, look(Array(before.dropLast(2))), now: at(33), away: false, quiet: false)
+        expect(e.isEmpty && f.open == nil, "chrome watch: two sites signing out isn't a crash")
     }
 }

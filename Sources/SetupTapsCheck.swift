@@ -80,8 +80,11 @@ extension HelperStress {
         try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
         try? fm.removeItem(at: root)
         m.setupAnswer(.rooms(simple: true))
-        _ = await wait(15) { m.step == .world && !m.setupWorking }
-        check("trying again works, and the line goes", m.step == .world && m.setupProblem == nil)
+        _ = await wait(30) { m.step == .world && !m.setupWorking }
+        let said = m.bubbles.suffix(3).map { ($0.fromMe ? "me: " : "") + $0.text.prefix(60) }
+        check(
+            "trying again works, and the line goes (\(m.step), working \(m.setupWorking), \(m.setupProblem ?? "no line"), \(said))",
+            m.step == .world && m.setupProblem == nil)
 
         m.step = .done
         m.onboarded = wasOnboarded

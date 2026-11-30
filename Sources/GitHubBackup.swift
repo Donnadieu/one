@@ -338,16 +338,23 @@ enum GitHubBackup {
             s.rooms[path]?.keySaved = true
             save(s)
             print("Noted: the key for \(args[k + 2]) is in the password manager.")
+        case "verify":
+            return GitHubVerify.cli()
         default:
-            print("GitHub backup: \(on ? "on" : "off")\(account.map { " (as \($0))" } ?? "")")
-            let st = load()
-            for r in rooms() {
-                let s = st[key(r)]
-                print("- \(RoomMap.roomTitle(r)): \(line(r))\(s?.repo.map { " [\($0)]" } ?? "")")
-                if s?.keySaved == false, let key = s?.key { print("  key waiting for the password manager: \(key)") }
-            }
-            for p in Shared.paths { print("- \(Shared.info(URL(fileURLWithPath: p))?.title ?? p): \(line(URL(fileURLWithPath: p)))") }
+            for l in statusLines() { print(l) }
         }
         return 0
+    }
+    /// `One --github-backup status`: one line per room, shared rooms too.
+    static func statusLines() -> [String] {
+        var out = ["GitHub backup: \(on ? "on" : "off")\(account.map { " (as \($0))" } ?? "")"]
+        let st = load()
+        for r in rooms() {
+            let s = st[key(r)]
+            out.append("- \(RoomMap.roomTitle(r)): \(line(r))\(s?.repo.map { " [\($0)]" } ?? "")")
+            if s?.keySaved == false, let key = s?.key { out.append("  key waiting for the password manager: \(key)") }
+        }
+        for p in Shared.paths { out.append("- \(Shared.info(URL(fileURLWithPath: p))?.title ?? p): \(line(URL(fileURLWithPath: p)))") }
+        return out
     }
 }

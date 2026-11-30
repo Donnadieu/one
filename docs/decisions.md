@@ -49,7 +49,7 @@ them, too long and a quick person is ignored. Disabling only the tapped button: 
 **Evidence.** Scenario `setup-taps` of the corrections check (SetupTapsCheck.swift): red on 0.9.153 (five Enters
 showed five answers, a chat choice tapped five times sent twice, a failure gave no line), green with the fix.
 
-## Backup: shared rooms and the brain's own files to GitHub too, and a verify command (Nov 30 2026)
+## Backup: shared rooms and the brain's own files to GitHub too, and a verify command (0.9.155, Nov 30 2026)
 
 **Asked (Omar, Nov 30 2026).** "Complete synchronization between iCloud (or whatever we have locally) and GitHub. If
 we ever get iCloud deleted or something happens to my local computer, we always can go and load my brain anywhere in

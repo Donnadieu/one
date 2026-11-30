@@ -348,6 +348,14 @@ struct Entry {
                     ("me-card", AnyView(MeCard(m: Model.shared))),
                     ("cw-passwords", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Passwords"))),
                     ("cw-calendar", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Calendar"))),
+                    (
+                        "cw-email",
+                        AnyView(
+                            ConnectionsWorld(
+                                m: Model.shared, fixedT: 40, picked: "Email",
+                                note: "Connecting Gmail with your Google sign-in. Sign in in the tab that opens.",
+                                option: "Gmail"))
+                    ),
                     ("cw-news", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "News"))),
                     ("cw-backup", BackupCard.render()),
                     (

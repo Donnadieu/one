@@ -231,6 +231,7 @@ struct Entry {
             exit(0)
         }
         if args.contains("--browser-check") { runHeadless { exit(await BrowserKeeper.check()) } }
+        if args.contains("--browser-report") { exit(BrowserKeeperReport.cli()) }
         if let k = args.firstIndex(of: "--say"), k + 1 < args.count {
             MainActor.assumeIsolated {
                 Speaker.shared.start()

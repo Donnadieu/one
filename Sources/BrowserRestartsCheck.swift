@@ -80,13 +80,15 @@ enum BrowserRestartsCheck {
 
         // The record is kept on disk, small.
         try? FileManager.default.removeItem(at: BrowserRestarts.file)
-        for i in 0..<2100 { BrowserRestarts.add(E(at: Date().timeIntervalSince1970 - Double(2100 - i), port: 9224, kind: "crash")) }
+        BrowserRestarts.cache = nil
+        for i in 0..<2010 { BrowserRestarts.add(E(at: Date().timeIntervalSince1970 - Double(2010 - i), port: 9224, kind: "crash")) }
         BrowserRestarts.add(E(at: Date().timeIntervalSince1970 - 9 * 86400, port: 9224, kind: "crash"))
         let kept = BrowserRestarts.load()
         expect(
             kept.count <= 2000 && kept.allSatisfy { Date().timeIntervalSince1970 - $0.at < 8 * 86400 },
             "the restart record keeps a week, 2,000 lines at most (\(kept.count))")
         try? FileManager.default.removeItem(at: BrowserRestarts.file)
+        BrowserRestarts.cache = nil
 
         // Chrome's own reason, when it gives one: a GPU that keeps failing in a hidden browser is turned off.
         expect(

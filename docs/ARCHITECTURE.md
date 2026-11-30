@@ -223,6 +223,8 @@ the same change as the file.
 | RoutinesCheck.swift | check | `One --test-routines`: which look each routine state gets; only a real failure is orange; finished leaves the dial; Run again's engine commands |
 | World.swift | UI | the orb (`Presence`), floating tiles, `WorldCanvas` |
 | Connections.swift | UI + bridge | Connections world, Calendar/Mail bridge (`One --cal/--mail`), the "Something else…" brief (goal first, per the shipped `connect-goal-first` skill); what's connected is read off the main thread and kept (`ConnectionsWorld.Status`, `prefetch`), never per frame |
+| ConnectFlow.swift | service | Connections › Email and Calendar: where each choice goes (`ConnectRoute`) and the steps for it (`ConnectFlow.run`, with stand-in hooks for checks); the Mail account list (`Bridge.mailAccountList`) and one message read to check an account works |
+| ConnectFlowCheck.swift | check | scenario `2026-11-30 gmail-connect` of the corrections check: each Email/Calendar choice goes its own way, with stand-ins for Google, Mail and Calendar |
 | ConnectionsCheck.swift | dev only | `One --test-connections-open [rounds] [png dir]` (from a test copy): opens Connections as the toolbar sheet in a test window and fails if any frame after the slide takes over 25 ms |
 | Rooms.swift | UI | rooms sheet (`RoomsView`), share-a-room sheet, note panel |
 | RoomMap.swift | UI | `RoomMap`: reads the brain's notes and lays out the map |

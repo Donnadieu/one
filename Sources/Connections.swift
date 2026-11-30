@@ -402,25 +402,6 @@ struct ConnectionsWorld: View {
             }
             return
         }
-        if GoogleSignIn.enabled && ((id == "Email" && with == "Gmail") || (id == "Calendar" && with == "Google")) {
-            note = "Opening Google in your browser. Sign in there, then come back."
-            Task { @MainActor in
-                if let email = await GoogleSignIn.run() {
-                    UserDefaults.standard.set(true, forKey: "googleConnected")
-                    m.markConnected("Email")
-                    m.markConnected("Calendar")
-                    note = nil
-                    picked = nil
-                    close()
-                    await m.send(
-                        "I just signed in with Google as \(email). Gmail and Google Calendar are connected (use the google-workspace skill with GOOGLE_ACCOUNT=\(email)). Check my next 3 events and my unread count to make sure it works.",
-                        toNova: true)
-                } else {
-                    note = "Google sign-in didn't finish. Tap Connect to try again."
-                }
-            }
-            return
-        }
         if id == "Browser" && with == "Chrome" {
             note =
                 "Copying your Chrome's sign-ins (Chrome can stay open). If your Mac asks about \u{201C}Chrome Safe Storage\u{201D}, type your Mac password and click Always Allow."
@@ -435,7 +416,7 @@ struct ConnectionsWorld: View {
             return
         }
         if (id == "Email" || id == "Calendar") && !with.hasPrefix("Something") {
-            Task { @MainActor in await connectMacAccount(id, with) }
+            Task { @MainActor in await connectAccount(id, with) }
             return
         }
         let ask =
@@ -454,45 +435,24 @@ struct ConnectionsWorld: View {
         close()
         Task { @MainActor in await m.send(ask, toNova: true) }
     }
-    /// Email and Calendar use the accounts already on this Mac. If there's none yet, One opens
-    /// Internet Accounts, says what to do, and watches until the account shows up (up to 10 minutes).
-    func connectMacAccount(_ id: String, _ with: String) async {
-        let isMail = id == "Email"
-        if !isMail {
-            guard await Bridge.askCalendar() else {
-                note = "Calendar is still off. Turn it on in System Settings › Privacy & Security › Calendars › One."
-                return
-            }
-        }
-        // The calendar count is a slow call to macOS: keep it off the main thread so the screen keeps moving while it waits.
-        func have() async -> Bool { isMail ? Bridge.mailAccounts > 0 : await Task.detached { Bridge.calendarAccounts > 0 }.value }
-        func done() {
-            if isMail { UserDefaults.standard.set(true, forKey: "mailConnected") }
+    /// Email and Calendar: each choice goes its own way (ConnectFlow.swift); the screen shows every line it says.
+    func connectAccount(_ id: String, _ with: String) async {
+        switch await ConnectFlow().run(id, with, note: { note = $0 }) {
+        case .connected(let line):
             m.markConnected(id)
-            note = nil
-            picked = nil
-            Task { await reload() }
-            Task { _ = await Speaker.shared.sayNow(isMail ? "Got it. I can see your email now." : "Got it. I can see your calendar now.") }
-        }
-        if await have() {
-            done()
-            return
-        }
-        NSWorkspace.shared.open(Bridge.accountsPage)
-        let who = (with == "Gmail" || with == "Google") ? "Google" : with
-        let what = isMail ? "Mail" : "Calendars"
-        let line = "In the window that just opened, click \(who), sign in, and keep \(what) switched on. I'll notice when it's done."
-        note = line
-        Task { _ = await Speaker.shared.sayNow(line) }
-        for _ in 0..<200 {
-            try? await Task.sleep(for: .seconds(3))
-            if await have() {
-                done()
-                NSApp.activate(ignoringOtherApps: true)
-                return
+            if UserDefaults.standard.bool(forKey: "googleConnected") && MailProvider.google(with) {
+                m.markConnected("Email")
+                m.markConnected("Calendar")
             }
+            note = line
+            Task { await reload() }
+            Task { _ = await Speaker.shared.sayNow(line) }
+            NSApp.activate(ignoringOtherApps: true)
+        case .assistant(let ask):
+            close()
+            await m.send(ask, toNova: true)
+        case .failed(let line): note = line
         }
-        note = "I didn't see a new account yet. Tap Connect when you've added it."
     }
     func disconnect(_ id: String) {
         let d = UserDefaults.standard

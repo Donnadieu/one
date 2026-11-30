@@ -6,6 +6,7 @@ extension Model {
     /// toNova: the floating orb always talks to Nova, never to an open helper. A typed "/goal …" is looked at first:
     /// status, pause and stop are answered here; a new goal and resume go on to the engine like any message.
     func send(_ text: String, toNova: Bool = false, hidden: Bool = false) async {
+        if !hidden && repeatSend(text) { return }  // the same tap again while the first is on its way (SetupTaps.swift)
         if !hidden, let c = Goals.command(text), await goalTyped(c, text: text, helper: toNova ? nil : openHelper) { return }
         await sendNow(text, toNova: toNova, hidden: hidden)
     }

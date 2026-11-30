@@ -207,12 +207,27 @@ final class Model: ObservableObject {
             forKey: "bubbles")
         ChatArchive.keep(bubbles)  // everything, by day, so earlier messages go all the way back
     }
-    @Published var step: Step = .pickAI
+    @Published var step: Step = .pickAI {
+        didSet {
+            guard step != oldValue else { return }
+            stepShownAt = ProcessInfo.processInfo.systemUptime  // a tap from before this moment was for the screen before
+            setupProblem = nil
+        }
+    }
+    var stepShownAt: TimeInterval = 0
+    /// A setup step function is at work on an answer (SetupTaps.swift, `answering`).
+    var setupInFlight = false
+    /// The last words sent from the chat, and when (SetupTaps.swift, `repeatSend`).
+    var lastSend: (text: String, at: Date)?
     @Published var signedIn: [Provider: Bool] = [:]
     @Published var signInCode: String?
     @Published var signInNeedsPaste = false
     @Published var signInProblem: String?
     @Published var busy = false
+    /// A setup answer is being worked on: its screen is dimmed and takes no tap or Enter (SetupTaps.swift).
+    @Published var setupWorking = false
+    /// The plain line shown under a setup screen when its answer didn't go through.
+    @Published var setupProblem: String?
     /// Busy with a turn (including the moment before its voice starts). When it ends, waiting messages go next.
     @Published var thinking = false {
         didSet { if oldValue && !thinking { Task { @MainActor in self.nextUpReady() } } }

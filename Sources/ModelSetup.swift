@@ -21,6 +21,8 @@ extension Model {
         if !pickedConnections.contains(c) { pickedConnections.append(c) }
     }
     func connectionsChosen() async {
+        guard answering([.world, .connect]) else { return }
+        defer { answered() }
         let list = pickedConnections
         if list.isEmpty {
             me("Not now")
@@ -171,6 +173,8 @@ extension Model {
     }
 
     func install() async {
+        guard answering([.installing]) else { return }
+        defer { answered() }
         installError = nil
         needDevTools = false
         installDone = 0
@@ -206,6 +210,8 @@ extension Model {
     }
 
     func choose(_ p: Provider) async {
+        guard answering() else { return }  // any screen: Switch AI asks from home too
+        defer { answered() }
         me(p.title)
         if await SignIn.isSignedIn(p) {
             signedIn[p] = true
@@ -221,7 +227,8 @@ extension Model {
     }
 
     func confirmSignIn(_ p: Provider) async {
-        guard step == .signingIn, signInChoice == p else { return }
+        guard step == .signingIn, signInChoice == p, answering([.signingIn]) else { return }
+        defer { answered() }
         signInChoice = nil
         await say("I'm opening \(p.title)'s sign-in page in your browser. Sign in there, then come back here.", voice: "signin")
         let s = SignIn()
@@ -302,6 +309,7 @@ extension Model {
             _ = await Engine.shared.start()
             step = .pickAI
             await say("I kept your old AI. \(failure) Try again when you're ready.")
+            setupProblem = "\(failure) Try again, or pick another one."
             return
         }
         providerRaw = p.rawValue
@@ -318,7 +326,8 @@ extension Model {
 
     func nameAssistant(_ n: String) async {
         let n = n.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty else { return }
+        guard !n.isEmpty, answering([.nameAssistant]) else { return }
+        defer { answered() }
         me(n)
         assistantName = n
         step = .nameUser
@@ -327,7 +336,8 @@ extension Model {
 
     func nameUser(_ n: String) async {
         let n = n.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty else { return }
+        guard !n.isEmpty, answering([.nameUser]) else { return }
+        defer { answered() }
         me(n)
         userName = n
         step = .rooms
@@ -342,6 +352,8 @@ extension Model {
     }
 
     func roomsChosen(_ simple: Bool) async {
+        guard answering([.rooms]) else { return }
+        defer { answered() }
         let extra = simple ? [] : RoomKind.allCases.filter { pickedRooms.contains($0) && $0 != .personal }
         me(extra.isEmpty ? "Start simple" : extra.map(\.chip).joined(separator: ", "))
         busy = true
@@ -349,7 +361,10 @@ extension Model {
         busy = false
         if let err {
             await say("I couldn't set up your memory: \(err)")
-        } else if extra.isEmpty {
+            setupProblem = "That didn't work. Try again."  // same screen, unlocked: nothing moves on after a failure
+            return
+        }
+        if extra.isEmpty {
             await say("Your personal room is ready. If you ever want another one, just ask.", voice: "roomsSimple")
         } else {
             await say("Done. Each room keeps its own notes, and I act the way you want in each one.", voice: "roomsDone")
@@ -359,7 +374,8 @@ extension Model {
 
     func connect(_ what: String) async {
         let what = what.trimmingCharacters(in: .whitespaces)
-        guard !what.isEmpty else { return }
+        guard !what.isEmpty, answering([.connect]) else { return }
+        defer { answered() }
         me(what)
         let w = what.lowercased()
         if w.contains("email") || w.contains("mail") {
@@ -376,7 +392,8 @@ extension Model {
 
     func emailsChosen() async {
         let list = pickedEmails.sorted()
-        guard !list.isEmpty else { return }
+        guard !list.isEmpty, answering([.whichEmail]) else { return }
+        defer { answered() }
         me(list.joined(separator: ", "))
         list.forEach(addConnection)
         await say("To read \(list.joined(separator: " and ")) I'll need to sign in for you.")
@@ -389,6 +406,8 @@ extension Model {
     }
 
     func passwordsChosen(_ choice: String) async {
+        guard answering([.passwords]) else { return }
+        defer { answered() }
         me(choice)
         if choice == "Ask me each time" {
             passwords = "ask the user for each login; never store passwords"
@@ -404,6 +423,8 @@ extension Model {
     }
 
     func passwordsOK(_ yes: Bool) async {
+        guard answering([.passwordsOK]) else { return }
+        defer { answered() }
         me(yes ? "Yes" : "Not now")
         if yes {
             passwords = "use \(passwords) (permission given \(Date().formatted(date: .abbreviated, time: .omitted)))"
@@ -415,6 +436,8 @@ extension Model {
     }
 
     func backupChosen(_ yes: Bool) async {
+        guard answering([.backup]) else { return }
+        defer { answered() }
         me(yes ? "Yes, back it up" : "Not now")
         if yes {
             busy = true

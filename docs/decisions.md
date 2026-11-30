@@ -3,6 +3,27 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Setup takes one answer per step (0.9.154, Nov 29 2026)
+
+**Problem.** A friend setting One up tapped an option that didn't answer at once, kept tapping, and on the next
+screen every tap had gone to the assistant as a message: it replied several times in a row. Each tap started its own
+answer, the step functions took every one, and the chat sent the same words again as Next up.
+
+**Picked.**
+- One entry point for every setup tap and Enter (`Model.setupAnswer`, SetupTaps.swift). The first one locks the
+  screen before any wait (dimmed, "Working…"); the lock opens when the step is over, moved on or not. A failure leaves
+  the same screen unlocked with a plain line (setting up the memory failing used to move on anyway).
+- A tap whose event is older than the screen, or lands in its first half second, was meant for the screen before.
+- Underneath the lock, each step function takes one answer at a time and only for its own step (`answering`), and
+  `send` drops the same words again while the first are still on their way (3 s, waiting Next up, or the turn being
+  answered); a choice row is off while one of its choices waits Next up.
+
+**Rejected.** A timer that ignores taps for a fixed time after each tap: too short and the slow step still takes
+them, too long and a quick person is ignored. Disabling only the tapped button: the next screen still took the taps.
+
+**Evidence.** Scenario `setup-taps` of the corrections check (SetupTapsCheck.swift): red on 0.9.153 (five Enters
+showed five answers, a chat choice tapped five times sent twice, a failure gave no line), green with the fix.
+
 ## Backup: each room to its own private GitHub copy, quiet on success (0.9.153, Nov 29 2026)
 
 **Asked (Omar, Nov 29 2026).** Backup places in One, two for now so nothing broken ships: the nightly locked copy in

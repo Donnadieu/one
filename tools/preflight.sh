@@ -160,7 +160,7 @@ grep "✗" "$T/hist/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 2 "Backup to GitHub: each room its own private copy, backed up on save, quiet on success, loud on failure (stand-in GitHub)"
 mkdir -p "$T/ghb/support" "$T/ghb/github"
-check "a new room and one made later get a private copy, a save is backed up once the typing stops, the private folder is encrypted, secrets stay off, a room already backed up is adopted as it is, a public copy is refused, a failure is said once after an hour, success says nothing" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github $TBIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
+check "a new room and one made later get a private copy, a save is backed up once the typing stops, the private folder is encrypted, secrets stay off, a room already backed up is adopted as it is, a public copy is refused, a failure is said once after an hour, success says nothing, a shared room goes to the owner's own private copy one way and is adopted by its title, an iCloud placeholder is never sent empty, a copy shared with others is refused, the brain's own files go with their rooms linked, verify finds a missing or behind room and the daily check says it once" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github $TBIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
 grep "✗" "$T/ghb/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 3 "Improve: the look-only score (made-up records)"

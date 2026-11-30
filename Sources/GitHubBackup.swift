@@ -3,9 +3,13 @@ import Foundation
 // MARK: - Each room of the brain backed up to its own private GitHub copy (Connections › Backup)
 
 /// The GitHub half of Connections › Backup (the other half is the nightly locked copy in iCloud, Offsite.swift).
-/// - Only the brain's rooms (`My Brain/<name>-room`): their notes, memory, recipes and room settings. Never any other
-///   folder (Omar, Nov 29 2026: files don't live on GitHub). A shared room stays in iCloud: its notes belong to every
-///   member, so One never copies it into one person's GitHub.
+/// - The brain's rooms (`My Brain/<name>-room`): their notes, memory, recipes and room settings. Never any other
+///   folder (Omar, Nov 29 2026: files don't live on GitHub).
+/// - Shared rooms too, each to the owner's own private copy, one way from iCloud (GitHubShared.swift), and the brain's
+///   own files (AGENTS.md, owner.yaml, assistant/) when the brain already has a GitHub copy, its rooms linked in
+///   (Omar, Nov 30 2026: "if we ever get iCloud deleted … we always can go and load my brain anywhere").
+/// - `One --github-backup verify` compares each with its copy; once a day a room over a day behind is said
+///   (GitHubVerify.swift).
 /// - A room already backed up to GitHub (it has its own `origin`) is adopted as it is: its copy, its history and its
 ///   encryption setup are left alone. A new room gets a new private copy named after its folder, with `confidential/`
 ///   encrypted (git-crypt) and the key in `~/Documents/brain-keys/<room>.git-crypt.key` for the password manager.
@@ -63,10 +67,17 @@ enum GitHubBackup {
         var adopted: Bool?
         var checked: Date?
         var elsewhere: Bool?
+        /// Last time its GitHub copy was seen to match this Mac (once an hour when nothing is waiting).
+        var confirmed: Date?
+        /// A shared room's files still in iCloud, not downloaded yet.
+        var waiting: [String]?
     }
     struct Saved: Codable {
         var rooms: [String: RoomState] = [:]
         var night: Date?
+        /// The daily check: when it last ran, and the day each room was last said to be behind.
+        var verified: Date?
+        var said: [String: Date]?
     }
     static func read() -> Saved {
         guard let d = try? Data(contentsOf: statusFile) else { return Saved() }
@@ -105,6 +116,29 @@ enum GitHubBackup {
         return RoomMap.roomFolders().filter { $0.standardizedFileURL.path.hasPrefix(root) && seen.insert($0.path).inserted }
     }
     static func isShared(_ u: URL) -> Bool { Shared.paths.contains(u.path) }
+    /// The brain's own files, when the brain already backs up to a GitHub copy (adopted as it is, never made here).
+    static var brainCopy: URL? {
+        let r = Brain.root
+        guard FileManager.default.fileExists(atPath: r.appendingPathComponent(".git").path) else { return nil }
+        return host.parse(BackupGit.run(["remote", "get-url", "origin"], in: r).out.trimmingCharacters(in: .whitespacesAndNewlines)) == nil ? nil : r
+    }
+    static func isBrain(_ u: URL) -> Bool { u.standardizedFileURL.path == Brain.root.standardizedFileURL.path }
+    static let brainTitle = "Your brain's own files (AGENTS.md, owner.yaml, assistant notes)"
+    /// The names notices use for a working copy that isn't the room itself (a shared room's, the brain's).
+    nonisolated(unsafe) static var titles: [String: String] = [:]
+    static func title(_ u: URL) -> String {
+        if isBrain(u) { return "Your brain's own files" }
+        return titles[u.standardizedFileURL.path] ?? RoomMap.roomTitle(u)
+    }
+    /// The rooms linked into the brain (its `.gitmodules`).
+    static func submodules(_ dir: URL) -> [String] {
+        let t = (try? String(contentsOf: dir.appendingPathComponent(".gitmodules"), encoding: .utf8)) ?? ""
+        return t.split(separator: "\n").compactMap { l -> String? in
+            let p = l.trimmingCharacters(in: .whitespaces)
+            guard p.hasPrefix("path"), let eq = p.firstIndex(of: "=") else { return nil }
+            return p[p.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+        }
+    }
 
     // MARK: the loop
 
@@ -156,13 +190,14 @@ enum GitHubBackup {
         var s = read()
         let asked = FileManager.default.fileExists(atPath: requestFile.path)
         let nightly = asked || nightlyDue(last: s.night, now: now)
-        for room in rooms() {
+        for room in GitHubVerify.targets() {
             let key = key(room)
             let st = s.rooms[key]
             if let e = st?.error, !e.isEmpty, let nt = st?.nextTry, now < nt { continue }
-            var due = st == nil || st?.error != nil || nightly
+            if isShared(room), st?.waiting != nil, let nt = st?.nextTry, now < nt { continue }
+            var due = st == nil || st?.error != nil || nightly || (isShared(room) && st?.waiting != nil)
             if !due {
-                let sig = signature(room)
+                let sig = isShared(room) ? GitHubShared.signature(room) : signature(room)
                 if sig.isEmpty || sig == settled[key] {
                     seen[key] = nil
                 } else if let w = seen[key], w.sig == sig {
@@ -171,23 +206,43 @@ enum GitHubBackup {
                     seen[key] = (sig, now, seen[key]?.first ?? now)
                 }
             }
-            guard due else { continue }
+            guard due else {
+                confirm(room, &s, now: now)
+                continue
+            }
             seen[key] = nil
-            s.rooms[key] = backUp(room, st ?? RoomState(), now: now)
-            settled[key] = signature(room)
+            s.rooms[key] = isShared(room) ? GitHubShared.backUp(room, st ?? RoomState(), now: now) : backUp(room, st ?? RoomState(), now: now)
+            if s.rooms[key]?.error == nil, s.rooms[key]?.last == now { s.rooms[key]?.confirmed = now }
+            settled[key] = isShared(room) ? GitHubShared.signature(room) : signature(room)
             save(s)
         }
         outage(&s, now: now)
+        if Env.production, GitHubVerify.dailyDue(s.verified, now: now), Calendar.current.component(.hour, from: now) >= 3 {
+            GitHubVerify.daily(now: now)
+            s = read()
+        }
         if nightly {
             s.night = now
             save(s)
             try? FileManager.default.removeItem(at: requestFile)
         }
     }
+    /// Once an hour, a room with nothing waiting is looked up on GitHub (nothing sent): the same there = checked now.
+    static func confirm(_ room: URL, _ s: inout Saved, now: Date) {
+        let key = key(room)
+        guard let st = s.rooms[key], st.error == nil, now.timeIntervalSince(st.confirmed ?? .distantPast) >= 3600 else { return }
+        let work = isShared(room) ? GitHubShared.mirror(for: room) : room
+        guard let work, GitHubVerify.confirm(room, work: work) else { return }
+        s.rooms[key]?.confirmed = now
+        save(s)
+    }
     /// What's waiting in a room ("" when nothing is): changed files with their size and time, and saves not on GitHub yet.
+    /// The brain's own files: its rooms count only once they have a new save (each room is backed up on its own).
     static func signature(_ room: URL) -> String {
         guard FileManager.default.fileExists(atPath: room.appendingPathComponent(".git").path) else { return "new" }
-        let r = BackupGit.run(["status", "--porcelain=v1", "-b", "-uall"], in: room, timeout: 30)
+        if isBrain(room) { leaveOutRooms(room) }
+        let r = BackupGit.run(
+            ["status", "--porcelain=v1", "-b", "-uall"] + (isBrain(room) ? ["--ignore-submodules=dirty"] : []), in: room, timeout: 30)
         guard r.code == 0 else { return "" }
         var lines = r.out.split(separator: "\n").map(String.init)
         let head = lines.first?.hasPrefix("## ") == true ? lines.removeFirst() : ""
@@ -220,7 +275,7 @@ enum GitHubBackup {
         st.nextTry = now.addingTimeInterval(hard ? 3600 : backoff[min(n - 1, backoff.count - 1)])
         guard hard, st.alerted != text else { return }
         st.alerted = text
-        alert("\(RoomMap.roomTitle(room)) couldn't be backed up to GitHub: \(text)")
+        alert("\(title(room)) couldn't be backed up to GitHub: \(text)")
     }
     /// GitHub out of reach for over an hour (asleep, offline): one notice for every room it holds up, then quiet until
     /// it works again.
@@ -229,12 +284,14 @@ enum GitHubBackup {
             v.error != nil && v.hard != true && v.alerted != v.error && now.timeIntervalSince(v.failingSince ?? now) >= 3600
         }
         guard let why = late.first?.value.error else { return }
-        let titles = late.keys.sorted().map { RoomMap.roomTitle(URL(fileURLWithPath: $0)) }
+        let titles = late.keys.sorted().map { title(URL(fileURLWithPath: $0)) }
         let who = titles.count == 1 ? titles[0] : titles.dropLast().joined(separator: ", ") + " and " + titles.last!
         alert("\(who) \(titles.count == 1 ? "hasn't" : "haven't") been backed up to GitHub for over an hour: \(why) I'll keep trying by itself.")
         for (k, v) in late { s.rooms[k]?.alerted = v.error }
         save(s)
     }
+    /// The same, for the other backup files (a bare `.alert(` reads as a pop-up to the lint).
+    static func say(_ text: String) { alert(text) }
     static func alert(_ text: String) {
         log("told them: \(text)")
         notice(text)
@@ -255,7 +312,6 @@ enum GitHubBackup {
     }
     /// The room's one line on the card: "Backed up to GitHub (private) · 5 min ago", or what's wrong in plain words.
     static func line(_ room: URL, now: Date = Date()) -> String {
-        if isShared(room) { return "Shared room · stays in iCloud, not copied to your GitHub" }
         guard on else { return "Not backed up to GitHub" }
         guard let st = state(room) else { return "Getting ready to back up to GitHub…" }
         if st.elsewhere == true { return "Backed up its own way, not to GitHub" }
@@ -264,6 +320,12 @@ enum GitHubBackup {
             return "Waiting to back up (last time \(ago(st.last, now))): \(e) Trying again by itself."
         }
         var l = "Backed up to GitHub (private) · \(ago(st.last, now))"
+        if let c = st.confirmed, c > (st.last ?? .distantPast).addingTimeInterval(60) {
+            l = "Backed up to GitHub (private) · checked \(ago(c, now)), last change \(ago(st.last, now))"
+        }
+        if isShared(room) { l += " · copied one way, iCloud to GitHub" }
+        let w = st.waiting?.count ?? 0
+        if w > 0 { l += " · \(w) file\(w == 1 ? "" : "s") waiting for iCloud to download" }
         let k = st.skipped?.count ?? 0
         if k > 0 { l += " · \(k) file\(k == 1 ? "" : "s") that look\(k == 1 ? "s" : "") like passwords or keys stay\(k == 1 ? "s" : "") on this Mac" }
         let b = st.big?.count ?? 0
@@ -317,7 +379,7 @@ enum GitHubBackup {
 
     // MARK: command line
 
-    /// `One --github-backup status|now|key-saved <room folder>` (status and the request work from inside the folder lock).
+    /// `One --github-backup status|now|verify|key-saved <room folder>` (status and the request work from inside the folder lock).
     static func cli(_ args: [String]) -> Int32? {
         guard let k = args.firstIndex(of: "--github-backup") else { return nil }
         let verb = k + 1 < args.count ? args[k + 1] : "status"
@@ -354,7 +416,11 @@ enum GitHubBackup {
             out.append("- \(RoomMap.roomTitle(r)): \(line(r))\(s?.repo.map { " [\($0)]" } ?? "")")
             if s?.keySaved == false, let key = s?.key { out.append("  key waiting for the password manager: \(key)") }
         }
-        for p in Shared.paths { out.append("- \(Shared.info(URL(fileURLWithPath: p))?.title ?? p): \(line(URL(fileURLWithPath: p)))") }
+        for p in Shared.paths {
+            let u = URL(fileURLWithPath: p)
+            out.append("- \(Shared.info(u)?.title ?? p): \(line(u))\(st[key(u)]?.repo.map { " [\($0)]" } ?? "")")
+        }
+        if let b = brainCopy { out.append("- \(brainTitle): \(line(b))\(st[key(b)]?.repo.map { " [\($0)]" } ?? "")") }
         return out
     }
 }

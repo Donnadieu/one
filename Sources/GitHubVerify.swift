@@ -59,7 +59,7 @@ enum GitHubVerify {
             r.missingOnGitHub = here.subtracting(gh).sorted()
             r.onlyOnGitHub = counted.subtracting(here).subtracting(waiting).sorted()
             r.waiting = waiting.subtracting(gh).sorted()
-            let stale = Set(lines(BackupGit.run(["diff", "--name-only", "-z", ref, "--"], in: work).out))
+            let stale = differs(work, ref)
             r.changed = here.intersection(gh).filter { rel in
                 stale.contains(rel)
                     || (try? Data(contentsOf: target.appendingPathComponent(rel))) != (try? Data(contentsOf: work.appendingPathComponent(rel)))
@@ -90,7 +90,7 @@ enum GitHubVerify {
         r.onGitHub = gh.count
         r.missingOnGitHub = here.subtracting(gh).sorted()
         r.onlyOnGitHub = gh.subtracting(here).sorted()
-        let stale = Set(lines(BackupGit.run(["diff", "--name-only", "-z", "--ignore-submodules", ref, "--"], in: target).out))
+        let stale = differs(target, ref)
         r.changed = here.intersection(gh).intersection(stale).sorted()
         r.hereLatest = dates.values.max()
         r.oldest = (r.missingOnGitHub + r.changed).compactMap { dates[$0] }.min()
@@ -137,6 +137,17 @@ enum GitHubVerify {
             return nil
         }
         return ref
+    }
+    /// Files whose contents here aren't GitHub's: saved here but not sent (`ref` vs this Mac's latest save), and
+    /// changed since that save, as git itself sees it (an encrypted empty file never reads as changed).
+    static func differs(_ dir: URL, _ ref: String) -> Set<String> {
+        var out = Set(lines(BackupGit.run(["diff", "--name-only", "-z", "--ignore-submodules", ref, "HEAD", "--"], in: dir).out))
+        let st = lines(BackupGit.run(["status", "--porcelain=v1", "-z", "--ignore-submodules", "--untracked-files=no"], in: dir).out)
+        for e in st where e.count > 3 {
+            let xy = e.prefix(2)
+            if xy.contains("M") || xy.contains("T") { out.insert(String(e.dropFirst(3))) }
+        }
+        return out
     }
     /// The files of `ref` (rooms linked into the brain are left out: each is checked on its own).
     static func tree(_ dir: URL, _ ref: String) -> Set<String> {

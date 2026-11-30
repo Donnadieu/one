@@ -24,7 +24,8 @@ extension Model {
         let last = ChromeWatchRun.last
         let start = ChromeWatch.load()
         // Cheap first: the routine files are only read when a sooner look could be due.
-        if !force, let l = last, now.timeIntervalSince(l) < ChromeWatch.soonEvery, start.pendingSince == nil { return }
+        let restarted = BrowserKeeper.lastStart.map { l in last.map { $0 < l } ?? true } ?? false  // started again since the last look
+        if !force, !restarted, let l = last, now.timeIntervalSince(l) < ChromeWatch.soonEvery, start.pendingSince == nil { return }
         ChromeWatchRun.busy = true
         Task {
             defer { ChromeWatchRun.busy = false }
@@ -34,7 +35,7 @@ extension Model {
             let soon = await Task.detached {
                 connected && ChromeWatch.routineSoon(jobs: RoutineCare.liveJobs(), needs: RoutineCare.needs(), port: port, now: now)
             }.value
-            guard force || ChromeWatch.due(start, last: last, now: now, soon: soon) else { return }
+            guard force || ChromeWatch.due(start, last: last, now: now, soon: soon, restarted: BrowserKeeper.lastStart) else { return }
             let live: [[String: Any]]? = connected ? await BrowserKeeper.cookies(port) : nil
             // A browser that didn't answer isn't a look: try again in a minute, not in half an hour.
             ChromeWatchRun.last = connected && live == nil ? now.addingTimeInterval(60 - ChromeWatch.every) : now

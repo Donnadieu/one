@@ -25,6 +25,13 @@ enum ChromeWatch {
     static let settle: TimeInterval = 10 * 60
     /// Two phone messages about this are never closer than this (a new episode waits, it isn't dropped).
     static let phoneGap: TimeInterval = 6 * 3600
+    /// A crash (EK, Nov 29-30 2026): at least this many sites, and this share of the sites with lasting sign-ins,
+    /// lose every one of them at once, before their date. Fewer is a site or two signing out.
+    static let crashMinSites = 8
+    static let crashMinLost = 5
+    static let crashShare = 0.25
+    /// A restart is looked at this long after it, once the browser has read its saved sign-ins.
+    static let afterRestart: TimeInterval = 90
 
     /// A well-known sign-in the copy brought (from `browser/my-chrome.json`): names only, never a value.
     struct Sign: Codable, Hashable {
@@ -120,6 +127,7 @@ enum ChromeWatch {
             s.seen = old ? s.signs.reduce(into: []) { a, x in if !a.contains(x.site) { a.append(x.site) } } : []
             s.pending = nil
             s.pendingSince = nil
+            s.lasting = nil
         }
         // The browser isn't answering (restarting, starting up): decide nothing. A phone message still due goes.
         guard let live = l.live else { return phoneIfDue(&s, now: now, away: away, quiet: quiet) }
@@ -135,9 +143,20 @@ enum ChromeWatch {
         if lost.isEmpty, here.isEmpty, settled, keychain || (s.seen.isEmpty && !s.signs.isEmpty) {
             lost = s.signs.reduce(into: []) { a, x in if !a.contains(x.site) { a.append(x.site) } }
         }
-        let fixed = lost.isEmpty && !keychain
+        // Many sites losing every lasting sign-in at once, before their date: the hidden browser lost them (a crash).
+        let nowLasting = lasting(live, now: now)
+        let t = now.timeIntervalSince1970
+        let base = s.lasting ?? [:]
+        let dropped = base.filter { $0.value > t && nowLasting[$0.key] == nil }.keys.sorted()
+        let crash = base.count >= crashMinSites && dropped.count >= crashMinLost && Double(dropped.count) >= crashShare * Double(base.count)
+        if !crash { s.lasting = nowLasting }  // kept from before the crash until it's fixed
+        let fixed = lost.isEmpty && !keychain && !crash
         // A routine's own item already says this site is signed out: one item for one thing.
-        let gone = keychain ? lost : lost.filter { site in !isCovered(site, s.signs, covered) }
+        let known = keychain ? lost : lost.filter { site in !isCovered(site, s.signs, covered) }
+        let lostDomains = s.signs.filter { known.contains($0.site) }.map(\.domain)
+        let names = known + (crash ? dropped.filter { d in !lostDomains.contains { $0 == d || $0.hasSuffix("." + d) } } : [])
+        let gone = Array(names.prefix(3))
+        let more = names.count > 3 ? names.count - 3 : nil
         guard !gone.isEmpty || keychain else {
             s.pending = nil
             s.pendingSince = nil
@@ -153,10 +172,12 @@ enum ChromeWatch {
         }
         if var o = s.open {
             let all = here.isEmpty
-            if o.sites != gone || o.all != all || o.keychain != keychain {
+            if o.sites != gone || o.all != all || o.keychain != keychain || (o.crash ?? false) != crash || o.more != more {
                 o.sites = gone
                 o.all = all
                 o.keychain = keychain
+                o.crash = crash ? true : nil
+                o.more = more
                 s.open = o
                 e.append(Effect(kind: "update"))
             }
@@ -172,9 +193,27 @@ enum ChromeWatch {
         }
         s.pending = nil
         s.pendingSince = nil
-        s.open = Item(sites: gone, all: here.isEmpty, keychain: keychain, opened: now, copied: s.copied)
+        s.open = Item(sites: gone, all: here.isEmpty, keychain: keychain, opened: now, copied: s.copied, crash: crash ? true : nil, more: more)
         e.append(Effect(kind: "show", text: title(s.open!)))
         return e + phoneIfDue(&s, now: now, away: away, quiet: quiet)
+    }
+
+    /// Each site's latest lasting sign-in date (readable, not past its date; a sign-in that ends with the browser isn't
+    /// lasting, and a restart ends it normally). Sites by their last two name parts (app.monarchmoney.com → monarchmoney.com).
+    static func lasting(_ live: [[String: Any]], now: Date) -> [String: Double] {
+        let t = now.timeIntervalSince1970
+        var out: [String: Double] = [:]
+        for c in live {
+            guard !((c["value"] as? String) ?? "").isEmpty, let x = c["expires"] as? Double, x > t else { continue }
+            let k = siteOf(bare((c["domain"] as? String) ?? ""))
+            out[k] = max(out[k] ?? 0, x)
+        }
+        return out
+    }
+
+    static func siteOf(_ d: String) -> String {
+        let p = d.split(separator: ".")
+        return p.count <= 2 ? d : p.suffix(2).joined(separator: ".")
     }
 
     static func isCovered(_ site: String, _ signs: [Sign], _ covered: [String]) -> Bool {
@@ -201,6 +240,8 @@ enum ChromeWatch {
     static func due(_ s: State, last: Date?, now: Date, soon: Bool, restarted: Date? = nil) -> Bool {
         guard let last else { return true }
         let gap = now.timeIntervalSince(last)
+        // The hidden browser started again since the last look (a crash, a restart): look once it's up.
+        if let r = restarted, r > last, now.timeIntervalSince(r) >= afterRestart { return true }
         if let p = s.pendingSince, now.timeIntervalSince(p) >= confirmAfter { return true }
         return gap >= every || (soon && gap >= soonEvery)
     }
@@ -227,7 +268,13 @@ enum ChromeWatch {
     }
 
     static func title(_ i: Item) -> String {
-        i.keychain ? "Your Chrome connection stopped working" : "Your Chrome connection expired"
+        i.keychain ? "Your Chrome connection stopped working" : i.crash == true ? "My hidden browser lost sign-ins" : "Your Chrome connection expired"
+    }
+
+    /// The sites an item names, with how many more.
+    static func named(_ i: Item) -> String {
+        guard let m = i.more, m > 0 else { return list(i.sites) }
+        return i.sites.joined(separator: ", ") + " and \(m) more site\(m == 1 ? "" : "s")"
     }
 
     static func detail(_ i: Item) -> String {
@@ -235,6 +282,9 @@ enum ChromeWatch {
         if i.keychain {
             return
                 "Your Mac stopped letting my hidden browser unlock the sign-ins I copied from your Chrome, so helpers and routines can't use them. Tap Reconnect; if your Mac asks about \u{201C}Chrome Safe Storage\u{201D}, click Always Allow."
+        }
+        if i.crash == true {
+            return "My hidden browser lost the sign-ins for \(named(i)), all at once, so helpers and routines can't use them. " + fix
         }
         if i.all {
             return
@@ -248,6 +298,10 @@ enum ChromeWatch {
     }
 
     static func phoneLine(_ i: Item) -> String {
+        if i.crash == true, !i.keychain {
+            return
+                "One's hidden browser lost the sign-ins for \(named(i)), so helpers and routines that need them can't sign in. When you're back at your Mac, tap Reconnect at the top of One."
+        }
         let what =
             i.keychain || i.all
             ? "none of your Chrome sign-ins work in One's hidden browser anymore"
@@ -263,7 +317,10 @@ enum ChromeWatch {
     /// For the assistant and every helper while the item is up (MyChrome.note).
     static func note(_ s: State) -> String {
         guard let o = s.open else { return "" }
-        let what = o.keychain || o.all ? "none of the copied sign-ins work there" : "\(list(o.sites)) signed out there"
+        let what =
+            o.keychain || o.all
+            ? "none of the copied sign-ins work there"
+            : o.crash == true ? "it lost the sign-ins for \(named(o))" : "\(list(o.sites)) signed out there"
         return
             "RIGHT NOW their Chrome connection has expired in the hidden browser (\(what)); a needs-you item with Reconnect is at the top of One's screen and One already told them. If a job needs those sites, say so in one line and ask them to tap Reconnect when they're at the Mac; never work around it or sign in another way. "
     }

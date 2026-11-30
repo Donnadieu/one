@@ -3,6 +3,29 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Backup: shared rooms and the brain's own files to GitHub too, and a verify command (0.9.156, Nov 30 2026)
+
+**Asked (Omar, Nov 30 2026).** "Complete synchronization between iCloud (or whatever we have locally) and GitHub. If
+we ever get iCloud deleted or something happens to my local computer, we always can go and load my brain anywhere in
+the world." Shared rooms to his own private copy (never shared with anyone), every file, placeholders downloaded
+first and never sent empty, `confidential/` encrypted, a verify command, a daily check, the brain's own files too.
+
+**Picked.**
+- A shared room's working copy lives in One's folder (`<support>/backup/shared/<copy>`), never in iCloud; files go
+  one way, iCloud to the working copy. It starts each send from GitHub's latest, so iCloud always wins and nothing
+  from GitHub ever reaches the room. This replaces the old mirror routine (`cofounder_room_sync.py`), which is paused
+  once this ships, so there is one writer.
+- Its copy: the one it has, else a private copy whose `one-room.json` has the same title (Co-Founder's
+  `cofounder-room`), else a new `<title>-room`. Refused when public or shared with anyone (collaborators or invites).
+- A file gone from the room leaves the latest copy (history keeps it), but never when most of the room is gone at
+  once: that is iCloud lost, the very thing the backup is for. The owner's own `confidential/` kept only on GitHub stays.
+- iCloud stand-ins (`.<name>.icloud`) and files whose contents are still in iCloud (`SF_DATALESS`) are asked for and
+  left as they are on GitHub; tried again each minute until they arrive.
+- The brain's own files back up only when the brain already has a GitHub copy (adopted, never made). Room folders not
+  linked in stay out; linked rooms point at their own latest backup, so `git clone --recursive` brings all back.
+- `verify` fetches and compares file lists and contents; files kept on the Mac on purpose and the owner-only folder
+  are counted apart. The daily check says each room over a day behind once a day, in One and on the phone.
+
 ## The main assistant knows what every bot did (0.9.155, Nov 30 2026)
 
 **Problem.** Omar changed his X profile to VCFG through the VCFG bot's own chat, and the main chat didn't know. Omar:
@@ -48,29 +71,6 @@ them, too long and a quick person is ignored. Disabling only the tapped button: 
 
 **Evidence.** Scenario `setup-taps` of the corrections check (SetupTapsCheck.swift): red on 0.9.153 (five Enters
 showed five answers, a chat choice tapped five times sent twice, a failure gave no line), green with the fix.
-
-## Backup: shared rooms and the brain's own files to GitHub too, and a verify command (0.9.155, Nov 30 2026)
-
-**Asked (Omar, Nov 30 2026).** "Complete synchronization between iCloud (or whatever we have locally) and GitHub. If
-we ever get iCloud deleted or something happens to my local computer, we always can go and load my brain anywhere in
-the world." Shared rooms to his own private copy (never shared with anyone), every file, placeholders downloaded
-first and never sent empty, `confidential/` encrypted, a verify command, a daily check, the brain's own files too.
-
-**Picked.**
-- A shared room's working copy lives in One's folder (`<support>/backup/shared/<copy>`), never in iCloud; files go
-  one way, iCloud to the working copy. It starts each send from GitHub's latest, so iCloud always wins and nothing
-  from GitHub ever reaches the room. This replaces the old mirror routine (`cofounder_room_sync.py`), which is paused
-  once this ships, so there is one writer.
-- Its copy: the one it has, else a private copy whose `one-room.json` has the same title (Co-Founder's
-  `cofounder-room`), else a new `<title>-room`. Refused when public or shared with anyone (collaborators or invites).
-- A file gone from the room leaves the latest copy (history keeps it), but never when most of the room is gone at
-  once: that is iCloud lost, the very thing the backup is for. The owner's own `confidential/` kept only on GitHub stays.
-- iCloud stand-ins (`.<name>.icloud`) and files whose contents are still in iCloud (`SF_DATALESS`) are asked for and
-  left as they are on GitHub; tried again each minute until they arrive.
-- The brain's own files back up only when the brain already has a GitHub copy (adopted, never made). Room folders not
-  linked in stay out; linked rooms point at their own latest backup, so `git clone --recursive` brings all back.
-- `verify` fetches and compares file lists and contents; files kept on the Mac on purpose and the owner-only folder
-  are counted apart. The daily check says each room over a day behind once a day, in One and on the phone.
 
 ## Backup: each room to its own private GitHub copy, quiet on success (0.9.153, Nov 29 2026)
 

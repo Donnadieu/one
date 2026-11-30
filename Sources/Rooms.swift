@@ -242,7 +242,7 @@ struct ShareRoomSheet: View {
                 }
                 Text("Your personal and private rooms can't be shared. Nothing from your other rooms goes in without your OK.").font(.caption)
                     .foregroundStyle(.secondary)
-                if let error { Text(error).foregroundStyle(.red).font(.callout) }
+                if let error { Text(error).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true) }
                 HStack {
                     Spacer()
                     Button("Cancel") { close() }.buttonStyle(.bordered)

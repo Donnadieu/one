@@ -281,7 +281,9 @@ extension RoutinesPanel {
             }
             .starCalm(pad: 3, feather: 12, floor: 0.15)
             if removeAsk == "group:" + g.id { clearAsk(g) }
-            if let note, sel == nil { Text(note).font(.system(size: 10.5)).foregroundStyle(WorldLook.cream.opacity(0.6)) }
+            if let note, sel == nil {
+                Text(note).font(.system(size: 10.5)).foregroundStyle(WorldLook.cream.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+            }
             column(g, now: now)
         }
     }

@@ -200,7 +200,7 @@ the same change as the file.
 | RoutinesCheck.swift | check | `One --test-routines`: which look each routine state gets; only a real failure is orange; finished leaves the dial; Run again's engine commands |
 | World.swift | UI | the orb (`Presence`), floating tiles, `WorldCanvas` |
 | Connections.swift | UI + bridge | Connections world, Calendar/Mail bridge (`One --cal/--mail`), the "Something else…" brief (goal first, per the shipped `connect-goal-first` skill); what's connected is read off the main thread and kept (`ConnectionsWorld.Status`, `prefetch`), never per frame |
-| StatusNote.swift | UI | status and instruction lines on a card: Connections' words while copying Chrome, the pop-up's size (`ConnectionsWorld.panel`), and `fitProbe`, where a line landed, read by `--test-status-fit` |
+| StatusNote.swift | UI | status and instruction lines on a card: Connections' words while copying Chrome, the pop-up's size (`ConnectionsWorld.panel`), `Text.statusNote` (the warm line on a soft box, wraps, never "…") and `FitProbe`, where a line landed, read by `--test-status-fit` |
 | ConnectionsCheck.swift | dev only | `One --test-connections-open [rounds] [png dir]` (from a test copy): opens Connections as the toolbar sheet in a test window and fails if any frame after the slide takes over 25 ms |
 | Rooms.swift | UI | rooms sheet (`RoomsView`), share-a-room sheet, note panel |
 | RoomMap.swift | UI | `RoomMap`: reads the brain's notes and lays out the map |

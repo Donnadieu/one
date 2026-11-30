@@ -372,7 +372,7 @@ struct ConnectionsWorld: View {
                     }.scaleEffect(k * (shown || fixedT != nil || reduceMotion ? 1 : 0.96)).frame(width: geo.size.width, height: geo.size.height)
                         .opacity(shown || fixedT != nil ? 1 : 0)
                 }
-                detail(sel).frame(height: 120).padding(.bottom, 22)
+                detail(sel).frame(minHeight: 120).fixedSize(horizontal: false, vertical: true).padding(.bottom, 22)  // grows with its note
             }
         }.backupPopup($picked, m: m).preferredColorScheme(.dark)
             .task { if fixedT == nil { await reload() } }
@@ -424,7 +424,7 @@ struct ConnectionsWorld: View {
         if id == "Browser" && with == "Chrome" {
             note = ConnectionsWorld.chromeCopying
             Task { @MainActor in
-                note = await MyChrome.connect()
+                note = ConnectionsWorld.onCard(await MyChrome.connect())
                 if note != nil { return }
                 close()
                 await m.send(
@@ -588,8 +588,7 @@ struct ConnectionsWorld: View {
                         WorldLook.cream.opacity(0.5))
                 }
                 if let note {
-                    Text(note).font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xE8B48A)).multilineTextAlignment(.center).frame(maxWidth: 440)
-                        .fitProbe("connections-note", size: 12.5)
+                    Text(note).statusNote(probe: "connections-note").frame(maxWidth: 460)
                 }
             }
         } else {

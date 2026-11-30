@@ -14,7 +14,7 @@ enum StatusFitCheck {
     /// One's window: the usual one (Ready for you open, 830 wide) and the smallest it gets (RootView's minimum).
     static let windows: [(String, CGSize)] = [("usual", CGSize(width: 830, height: 680)), ("smallest", CGSize(width: 560, height: 680))]
     /// The lines that card shows: while copying, and when the Mac said no to Chrome's saved logins.
-    static var lines: [(String, String)] { [("copying", ConnectionsWorld.chromeCopying), ("keychain", ChromeCheck.keychainHelp)] }
+    static var lines: [(String, String)] { [("copying", ConnectionsWorld.chromeCopying), ("keychain", ConnectionsWorld.chromeKeychainOnCard)] }
 
     static func scene(_ text: String, window: CGSize) -> some View {
         ZStack {
@@ -38,8 +38,9 @@ enum StatusFitCheck {
     /// How tall `text` is with every line showing, at that width and size.
     static func whole(_ text: String, size: CGFloat, width: CGFloat) -> (height: CGFloat, line: CGFloat) {
         let all = NSHostingView(
-            rootView: Text(text).font(.system(size: size)).multilineTextAlignment(.center).frame(width: width).fixedSize(
-                horizontal: false, vertical: true))
+            rootView: Text(text).font(.system(size: size)).multilineTextAlignment(.center).lineSpacing(StatusNoteLook.spacing).frame(width: width)
+                .fixedSize(
+                    horizontal: false, vertical: true))
         let one = NSHostingView(rootView: Text("Ag").font(.system(size: size)).fixedSize())
         return (all.fittingSize.height, max(one.fittingSize.height, 1))
     }

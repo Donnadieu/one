@@ -137,6 +137,7 @@ enum BrowserCheck {
 
         BrowserGuardCheck.run(expect)
         humanCheck(expect)
+        BrowserRestartsCheck.run(expect)
 
         print(fails.isEmpty ? "browser ok" : "browser FAILED: \(fails.count)")
         return fails.isEmpty ? 0 : 1

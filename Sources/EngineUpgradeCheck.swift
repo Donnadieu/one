@@ -7,6 +7,19 @@ import Foundation
 /// Before Dec 2026 nothing ever moved an installed engine (One vs Hermes audit, fix 1), so this failed.
 enum EngineUpgradeCheck {
     nonisolated(unsafe) static var failures = 0
+
+    /// `--engine-upgrade-test`: like --install-test, the engine home stays `hermes` (not the self-test one), so the move
+    /// is the real one. CI only, from a test copy, into ONE_SUPPORT_DIR (fresh-install.yml installs an older pin there).
+    static func fromCommandLine() -> Never {
+        let env = ProcessInfo.processInfo.environment
+        guard env["ONE_SUPPORT_DIR"] != nil, !TestWorld.isProduction(Env.support), env["GITHUB_ACTIONS"] == "true",
+            Bundle.main.bundleIdentifier != TestWorld.productionID
+        else {
+            print("refusing: --engine-upgrade-test runs in CI only, from a test copy, with ONE_SUPPORT_DIR set to a scratch folder")
+            exit(2)
+        }
+        Entry.runHeadless { exit(await EngineUpgradeCheck.run()) }
+    }
     static func check(_ what: String, _ ok: Bool) {
         print(ok ? "  ok  \(what)" : "  FAIL \(what)")
         if !ok { failures += 1 }

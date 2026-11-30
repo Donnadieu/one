@@ -67,6 +67,13 @@ extension HelperStress {
         check("a tap in a new screen's first moment does nothing", mine("Quick") == 0 && m.step == .nameAssistant)
 
         // 5. A step that fails unlocks with a plain line, and trying again works.
+        let st = Env.support.appendingPathComponent("setup-taps-starter")  // a test copy has no starter inside
+        try? fm.createDirectory(at: st.appendingPathComponent("templates/room"), withIntermediateDirectories: true)
+        try? "<!-- add-room adds one row per room above this line -->\n".write(
+            to: st.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
+        try? "# {{ROOM_TITLE}}\n".write(to: st.appendingPathComponent("templates/room/AGENTS.md"), atomically: true, encoding: .utf8)
+        Brain.standInStarter = st
+        defer { Brain.standInStarter = nil }
         let root = Brain.root
         try? fm.removeItem(at: root)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)

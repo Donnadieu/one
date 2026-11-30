@@ -90,7 +90,9 @@ enum Brain {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return Env.selfTest ? Env.support.appendingPathComponent("selftest-brain") : docs.appendingPathComponent("My Brain")
     }
-    static var starter: URL? { Bundle.main.url(forResource: "brain-starter", withExtension: nil) }
+    static var starter: URL? { standInStarter ?? Bundle.main.url(forResource: "brain-starter", withExtension: nil) }
+    /// Checks only (SetupTapsCheck): a stand-in starter where a test copy has none inside.
+    nonisolated(unsafe) static var standInStarter: URL?
     static var exists: Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent("AGENTS.md").path) }
     static var rooms: [RoomKind] {
         RoomKind.allCases.filter { FileManager.default.fileExists(atPath: root.appendingPathComponent($0.folder).path) }

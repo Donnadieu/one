@@ -15,6 +15,10 @@ protocol BackupHost: Sendable {
     func parse(_ remote: String) -> (owner: String, name: String)?
     /// The git settings and environment that sign in as `owner` (nil when this Mac isn't signed in as them).
     func access(_ owner: String) -> (config: [String], env: [String: String])?
+    /// Everyone but `owner` who can see the copy (people added or invited to it); nil when GitHub can't be asked.
+    func others(_ owner: String, _ name: String) -> [String]?
+    /// One file of the copy's latest version (nil when it has none).
+    func file(_ owner: String, _ name: String, _ path: String) -> Data?
 }
 
 enum BackupVisibility: Equatable {
@@ -53,6 +57,20 @@ struct RealGitHub: BackupHost {
         // Only gh's helper, with this account's sign-in: never the Mac's other saved GitHub passwords or accounts.
         return (["-c", "credential.helper=", "-c", "credential.helper=!'\(gh)' auth git-credential"], ["GH_TOKEN": t])
     }
+    func others(_ owner: String, _ name: String) -> [String]? {
+        guard let t = token(owner) else { return nil }
+        let c = BackupGit.gh(["api", "repos/\(owner)/\(name)/collaborators", "--paginate", "--jq", ".[].login"], token: t)
+        let i = BackupGit.gh(["api", "repos/\(owner)/\(name)/invitations", "--paginate", "--jq", ".[].invitee.login"], token: t)
+        guard c.code == 0, i.code == 0 else { return nil }
+        let all = (c.out + "\n" + i.out).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        return Array(Set(all.filter { !$0.isEmpty && $0.lowercased() != owner.lowercased() })).sorted()
+    }
+    func file(_ owner: String, _ name: String, _ path: String) -> Data? {
+        guard let t = token(owner) else { return nil }
+        let r = BackupGit.gh(["api", "repos/\(owner)/\(name)/contents/\(path)", "--jq", ".content"], token: t)
+        guard r.code == 0 else { return nil }
+        return Data(base64Encoded: r.out.replacingOccurrences(of: "\n", with: "").trimmingCharacters(in: .whitespaces))
+    }
 }
 
 struct StandInGitHub: BackupHost {
@@ -83,5 +101,17 @@ struct StandInGitHub: BackupHost {
     func access(_ owner: String) -> (config: [String], env: [String: String])? {
         // Offline: every address of the stand-in is sent to a name that can't exist, so git fails the way it does with no internet.
         offline ? (["-c", "url.https://github.invalid/.insteadOf=file://\(dir.path)/"], [:]) : ([], [:])
+    }
+    /// A `<name>.collaborators` file next to a copy: the people it's shared with, one a line.
+    func others(_ owner: String, _ name: String) -> [String]? {
+        if offline { return nil }
+        let f = dir.appendingPathComponent(owner).appendingPathComponent("\(name).collaborators")
+        let t = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
+        return t.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != owner }
+    }
+    func file(_ owner: String, _ name: String, _ path: String) -> Data? {
+        if offline { return nil }
+        let r = BackupGit.run(["show", "HEAD:\(path)"], in: bare(owner, name))
+        return r.code == 0 ? Data(r.out.utf8) : nil
     }
 }

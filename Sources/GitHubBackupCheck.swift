@@ -255,6 +255,8 @@ enum GitHubBackupCheck {
         }
         check("kept off: any other binary file over a few MB", GitHubBackup.tooBig("x.bin", size: mb6, head: Data([0, 1, 2, 0])))
 
+        _ = GitHubSyncCheck.run(fake: fake, me: me, start: t)
+
         print(fails == 0 ? "github backup ok" : "github backup: \(fails) failed")
         return fails == 0 ? 0 : 1
     }

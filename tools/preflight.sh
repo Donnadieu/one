@@ -447,6 +447,7 @@ rm -f "$SUP/guard/allow/preflight-probe.json"
 
 part 3 "No browser window without their yes"
 check "visible launches blocked (open -a, AppleScript, no --headless), logged, one window per yes" /usr/bin/python3 tools/browser-guard-check.py
+check "a bot's or helper's routine edits, posts, messages, installs and room changes are noted; reading and its own scratch aren't" /usr/bin/python3 tools/activity-check.py
 check "no hand-made restart or reinstall of One while it's open or a routine is at work; One --update allowed" /usr/bin/python3 tools/restart-guard-check.py
 # The real engine LOADS the browser guard: runs in .github/workflows/fresh-install.yml
 # (tools/browser-guard-engine-check.sh). Until PER-33 it was named only here, behind `[ $CI = 0 ]`,

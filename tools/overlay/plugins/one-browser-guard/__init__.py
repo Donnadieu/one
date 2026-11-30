@@ -797,16 +797,26 @@ def restart_log(line: str) -> None:
         pass
 
 
-try:
-    from . import tabs as TABS  # tabs.py: which conversation opened or used each hidden-browser tab (One closes them)
-except Exception:  # loaded as a plain file (tools/browser-guard-check.py), or an old copy without tabs.py
-    import importlib.util as _ilu
-    _spec = _ilu.spec_from_file_location("one_browser_guard_tabs", Path(__file__).with_name("tabs.py"))
-    TABS = _ilu.module_from_spec(_spec)
+def _sibling(name: str, fallback: Any) -> Any:
+    """tabs.py, words.py, activity.py next to this file, also loaded as a plain file (tools/*-check.py). One that won't
+    load never costs the guard itself: only what it adds is missing."""
     try:
-        _spec.loader.exec_module(TABS)
-    except Exception:  # never cost the guard itself: no tab notes, nothing else changes
-        TABS = type("NoTabs", (), {"safely": staticmethod(lambda fn, log=None: lambda **kw: None), "before": None, "after": None, "session_end": None})
+        import importlib
+        return importlib.import_module(f".{name}", __package__)
+    except Exception:
+        try:
+            import importlib.util as u
+            spec = u.spec_from_file_location(f"one_browser_guard_{name}", Path(__file__).with_name(f"{name}.py"))
+            mod = u.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+        except Exception:
+            return fallback
+
+
+TABS = _sibling("tabs", type("NoTabs", (), {"safely": staticmethod(lambda fn, log=None: lambda **kw: None), "before": None, "after": None, "session_end": None}))
+WORDS = _sibling("words", None)  # words.py: One's own buttons in place of screens One doesn't have, in tool results
+ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
 
 
 def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
@@ -851,43 +861,13 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
         return None
 
 
-# --- One's own words for the engine's tool messages -------------------------------------------------------------
-# The engine's tools were written for another app: they tell the model to send people to "Desktop → Settings →
-# Passwords & Logins", "Settings → Credential Vault", `hermes vault add` or "the desktop Settings → Browser section".
-# One has none of those, and the model repeats them to the person (EK was sent hunting for a Settings screen). Every
-# tool result passes through here before the model sees it; the screens are swapped for One's real buttons.
-_ARROW = r"\s*(?:→|\\u2192|->)\s*"
-_PASSWORDS = "click Connections at the top of One, then Passwords, and connect their password manager (or sign in themselves on the site in the hidden browser)"
-SCREEN_FIXES = [
-    (re.compile(r"run `hermes vault add`(?: in a terminal)?,? or (?:use|in the desktop app open) (?:Desktop" + _ARROW + r")?Settings" + _ARROW
-                + r"(?:Passwords (?:&|\\u0026|and) Logins|Credential Vault)"), _PASSWORDS),
-    (re.compile(r"(?:Enable it in config\.yaml \(browser\.use_real_profile: true\) or )?the desktop Settings" + _ARROW + r"Browser section"),
-     "Their own Chrome is connected in Connections at the top of One (Browser, then Chrome, then Connect; One copies its sign-ins into a hidden browser)"),
-    (re.compile(r"(?:Desktop" + _ARROW + r")?Settings" + _ARROW + r"(?:Passwords (?:&|\\u0026|and) Logins|Credential Vault)"), "Connections, then Passwords"),
-    (re.compile(r"(?:Desktop" + _ARROW + r")?Settings" + _ARROW + r"Browser"), "Connections, then Browser"),
-    (re.compile(r"`hermes vault add`"), "Connections, then Passwords"),
-]
-
-
-def one_words(text: str) -> str:
-    """The same message with One's real buttons in place of screens One doesn't have."""
-    for rx, to in SCREEN_FIXES:
-        text = rx.sub(to, text)
-    return text
-
-
-def on_transform_tool_result(tool_name: str = "", result: Any = None, **_: Any):
-    try:
-        if not isinstance(result, str) or ("Settings" not in result and "hermes vault" not in result):
-            return None
-        fixed = one_words(result)
-        return fixed if fixed != result else None
-    except Exception as e:  # never break a tool result because the rewrite failed
-        log(f"screen-words error on {tool_name}: {e}")
-        return None
+def on_transform_tool_result(**kw: Any):
+    return WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
 
 
 on_post_tool_call = TABS.safely(TABS.after, log)
+if ACTIVITY:
+    on_post_tool_call = ACTIVITY.hook(on_post_tool_call, log, change=change_tool, home=hermes_home, segments=split_segments, tokens=_tokens)
 on_session_end = TABS.safely(TABS.session_end, log)
 
 

@@ -3,6 +3,31 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## The main assistant knows what every bot did (0.9.155, Nov 30 2026)
+
+**Problem.** Omar changed his X profile to VCFG through the VCFG bot's own chat, and the main chat didn't know. Omar:
+"You are my chief of staff, so you should know what every single bot is doing at any time." Her bot note only said
+each bot's state and where its room lines were; nothing told her what a bot had changed.
+
+**Picked.**
+- One log of actions (`<support>/activity/log.jsonl`: time, who, what, where, link), fed two ways: the bot's or
+  helper's own `[did: what | where | link]` lines (hidden, taken out of its reply), and what the engine plugin saw it
+  do (`one-browser-guard/activity.py`: routines added, changed, paused or removed; posts, messages, pushes, releases,
+  installs; files changed or deleted in a room). What a browser click did can't be read from a tool call, so the
+  helper's own line is the main way in; the plugin is the backstop for the clear-cut tools.
+- Every line she hasn't seen goes in her next turn's note, "Bots since you last looked", at most 10 with "and N more".
+  A good morning or status report gets one line per bot from the log and its room's tagged lines.
+- A private room's bot (Personal, Nyx) is a headline everywhere outside its room, the log included; the detail is
+  written only to its own room's memory, tagged with the bot.
+- Cheap: the same thing again in a day is dropped (seen again: counted on its line), and a said line about something
+  the plugin already saw takes that line over instead of adding one. A bot's own room notes add nothing.
+
+**Rejected.** Telling her every bot's whole chat each turn (costly, and private rooms would leak). Only the plugin
+(misses the browser, which is how the X profile was changed). Only the bot's own line (misses a bot that forgets).
+
+**Evidence.** BotActivityCheck (part of `--test-helpers`) and tools/activity-check.py, red on the stubs first
+(PR #183), green with the fix.
+
 ## Setup takes one answer per step (0.9.154, Nov 29 2026)
 
 **Problem.** A friend setting One up tapped an option that didn't answer at once, kept tapping, and on the next

@@ -97,6 +97,7 @@ enum BotActivityCheck {
             Activity.all().contains { $0.what.contains("launch thread") && $0.link?.contains("status/1") == true })
 
         print("5. at most 10 lines a turn, then \"and N more\"")
+        m.heardInThread(a.id, "yes, send all 14")  // OK'd in its chat: ordinary lines, so the cap applies (BotYes.swift)
         m.update(a.id) { $0.reply = (1...14).map { "[did: sent email \($0) to a lead | Gmail]" }.joined(separator: "\n") }
         m.noteActivity(a.id)
         let n5 = m.activityNews()

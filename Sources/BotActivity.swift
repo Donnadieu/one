@@ -223,12 +223,13 @@ enum Activity {
         let place = l.place.isEmpty || l.what.localizedCaseInsensitiveContains(l.place) ? "" : " · \(l.place)"
         let link = l.link.map { " · \($0)" } ?? ""
         let times = (l.times ?? 1) > 1 ? " (\(l.times ?? 1) times)" : ""
-        return "- \(time(l.at)) · \(l.who)\(at): \(l.what)\(place)\(link)\(times)"
+        return "- \(time(l.at)) · \(l.who)\(at): \(l.what)\(place)\(link)\(times)" + yesText(l)
     }
-    /// One row per line, a private room's lines as one headline per room; the newest `cap`, then "and N more".
+    /// Flagged lines first, each on its own and never cut (BotYes.swift); then one row per line, a private room's
+    /// lines as one headline per room; the newest `cap`, then "and N more".
     static func rows(_ lines: [Line], cap: Int = cap) -> [String] {
         var out: [(Date, String)] = []
-        for l in lines where !l.priv { out.append((l.at, row(l))) }
+        for l in lines where !l.priv && l.noYes != true { out.append((l.at, row(l))) }
         for room in Set(lines.filter(\.priv).compactMap(\.room)).sorted() {
             let mine = lines.filter { $0.priv && $0.room == room }
             guard let last = mine.map(\.at).max() else { continue }
@@ -242,7 +243,7 @@ enum Activity {
         out.sort { $0.0 < $1.0 }
         let shown = out.suffix(cap).map(\.1)
         let more = out.count - shown.count
-        return shown + (more > 0 ? ["- and \(more) more earlier (all of them: \(logFile.path))"] : [])
+        return flags(lines) + shown + (more > 0 ? ["- and \(more) more earlier (all of them: \(logFile.path))"] : [])
     }
 }
 
@@ -259,12 +260,15 @@ extension Model {
         update(id) { $0.reply = clean }
         let priv = h.bot.map(Bots.isPrivate) ?? false
         let lines = did.map { d in
-            priv
+            var l =
+                priv
                 ? Activity.Line(
                     at: now, room: h.bot?.room, priv: true, from: "said", helper: id.uuidString, hash: Activity.digest(d.what + "|" + d.place))
                 : Activity.Line(
                     at: now, who: h.bot?.name ?? h.title, room: h.bot?.room, kind: Activity.kind(d.what), what: d.what, place: d.place, link: d.link,
                     from: "said", helper: id.uuidString)
+            Activity.stamp(&l, kind: Activity.kind(d.what), helper: h)  // their yes in its chat, or the flag (BotYes.swift)
+            return l
         }
         let kept = Activity.add(lines, now: now)
         guard let b = h.bot else { return }
@@ -298,12 +302,14 @@ extension Model {
                 what = (s.kind == "delete" ? "deleted a file in " : "changed files in ") + name
                 place = ""  // one line a day per room, however many files; never a private room's file names
             }
-            lines.append(
+            var l =
                 priv
-                    ? Activity.Line(at: s.at, room: h.bot?.room, priv: true, from: "seen", helper: h.id.uuidString, hash: Activity.digest(what))
-                    : Activity.Line(
-                        at: s.at, who: h.bot?.name ?? h.title, room: h.bot?.room, kind: s.kind, what: what, place: place, from: "seen",
-                        helper: h.id.uuidString))
+                ? Activity.Line(at: s.at, room: h.bot?.room, priv: true, from: "seen", helper: h.id.uuidString, hash: Activity.digest(what))
+                : Activity.Line(
+                    at: s.at, who: h.bot?.name ?? h.title, room: h.bot?.room, kind: s.kind, what: what, place: place, from: "seen",
+                    helper: h.id.uuidString)
+            Activity.stamp(&l, kind: s.kind, helper: h)  // their yes in its chat, or the flag (BotYes.swift)
+            lines.append(l)
         }
         Activity.add(lines)
     }
@@ -318,8 +324,8 @@ extension Model {
         let who = userName.isEmpty ? "their" : userName + "'s"
         return
             "\n\n(One app note, not from the user: Bots since you last looked: what your bots and helpers did outside their own notes since your last turn. "
-            + "You're \(who) chief of staff: know this without being told, and bring it up when it matters to what they ask. A private room's bot is a headline only; never ask for its detail.\n"
-            + Activity.rows(fresh).joined(separator: "\n") + ")"
+            + "You're \(who) chief of staff: know this without being told, and bring it up when it matters to what they ask. A private room's bot is a headline only; never ask for its detail. "
+            + Activity.flagNote + Activity.rows(fresh).joined(separator: "\n") + ")"
     }
 
     /// A good morning or status report: one line per bot from the log (the last day) and its room's tagged lines.
@@ -357,6 +363,7 @@ extension Model {
             let body = parts.compactMap { $0 }.joined(separator: " · ")
             rows.append("- \(b.name) (\(b.room) room): " + (body.isEmpty ? "nothing new since yesterday." : body))
         }
+        rows += Activity.flags(log.filter { $0.room != nil })  // a bot's action with no yes: on a line of its own (BotYes.swift)
         let helpers = log.filter { $0.room == nil && !$0.priv }
         if !helpers.isEmpty { rows += ["Helpers (not bots), the last day:"] + Activity.rows(helpers) }
         guard !rows.isEmpty else { return "" }

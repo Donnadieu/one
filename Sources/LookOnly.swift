@@ -51,10 +51,14 @@ enum LookOnly {
 
     /// The helper itself, in its first prompt.
     static func helperNote(_ user: String) -> String {
-        "\n\n(One app note, not from the user: LOOK ONLY. You were sent only to look and report. One blocks this helper from "
+        let who = user.isEmpty ? "them" : user
+        return "\n\n(One app note, not from the user: LOOK ONLY. You were sent only to look and report. One blocks this helper from "
             + "saving or pushing code (git commit, push, tag, merge), releases, pull requests, installing apps and posting. Don't "
-            + "look for a way around it. If something should change, say exactly what you would do and why, and ask "
-            + "\(user.isEmpty ? "them" : user), ending with [choices: Do it | Not now]. Their answer in this thread lets you go ahead.)"
+            + "look for a way around it. Changing anything outside through the browser, email or an app (a form, a timesheet, an email "
+            + "or message, an account, a site) is out of bounds too, even though One can't block it: do it only after \(who) says yes to "
+            + "that exact thing in this thread. If something should change, say exactly what you would do and why, and ask \(who), ending "
+            + "with [choices: Do it | Not now]. Their answer in this thread lets you go ahead. One puts their words next to what you did for "
+            + "\(who)'s assistant, and anything you change outside with no yes from \(who) is flagged to them at once.)"
     }
 }
 

@@ -42,12 +42,14 @@ enum BotYesCheck {
         func flags(_ s: String) -> [String] { lines(s).filter { $0.hasPrefix("No yes from Omar found:") } }
 
         print("1. a Look only helper he said yes to in its own chat: his words ride on its line")
-        m.heardInThread(sheet.id, "yes, fix them in Basecamp", at: now.addingTimeInterval(-300))
+        m.talkedTo(sheet.id, "yes, fix them in Basecamp")  // the way typing in its chat goes (ModelChat.sendNow)
+        let said = Activity.heardAll().last?.at ?? now
         m.update(sheet.id) { $0.reply = "Fixed.\n[did: added 17 entries to the ConstructEase timesheet | Basecamp]" }
         m.noteActivity(sheet.id, now: now)
         let l1 = Activity.all().first { $0.what.contains("17 entries") }
         check("the log line carries his exact words as its yes", l1?.yes == "yes, fix them in Basecamp")
-        check("with the time he said them", l1?.yesAt.map { abs($0.timeIntervalSince(now.addingTimeInterval(-300))) < 1 } == true)
+        check("with the time he said them", l1?.yesAt.map { abs($0.timeIntervalSince(said)) < 1 } == true)
+        check("still known as Look only after his message lifted the guard", l1?.lookOnly == true)
         check("and it isn't flagged", l1?.noYes != true)
         let n1 = m.activityNews()
         check(

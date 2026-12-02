@@ -56,6 +56,7 @@ final class Model: ObservableObject {
     @AppStorage("userName") var userName = ""
     @AppStorage("interviewOffered") var interviewOffered = false
     @Published var roomInvites: [URL] = []
+    @Published var soulAsk: Souls.Missing? = nil  // a bot or room AI with no soul: one item, once (Souls.swift)
     var clashes: [String] = []
 
     /// `--reset` (devs only): clears ONLY onboarding/setup so the next launch runs the welcome flow again.
@@ -94,6 +95,7 @@ final class Model: ObservableObject {
         }
         reviveRoutines()
         tendRoutineCare()  // a failed routine gets a fixer; a missing sign-in gets ONE needs-you item (RoutineCareTend.swift)
+        tendSouls()  // the recipe in each room, bots' routines with their soul, one "needs a soul" item a day at most
     }
 
     /// A routine the engine switched off for good after a cut-off run (RoutineRevive): turn it back on, and say so.

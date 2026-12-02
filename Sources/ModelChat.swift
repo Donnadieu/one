@@ -348,7 +348,7 @@ extension Model {
         var out = ""
         if t.contains("room") {
             out +=
-                "\n\n(One app note, not from the user: ROOMS. A room is one part of their life where you act differently and keep its notes apart. A new room is only for different rules, not a new topic. To add one, follow the brain's skills/add-room/SKILL.md, but local only: no GitHub, git or keys; the One app handles backup. First say in one plain line what a room is. Then ask these one per message, each ending with a [choices: ...] line: 1) what you should be for them in this room, 2) who might ever see it, 3) how private it is, 4) what you should push them toward. Then show the room in a short summary: its name, your job there, who might see it, how private it is, what you push toward, and the rules (on your own: read and draft; needs their yes: send, spend, delete; only them: change these rules), ending with [choices: Make the room | Change something]. Build nothing before 'Make the room'. When you make it, also write room.yaml in the new room folder with three lines: title: \"<room name>\", ai: \"<your name in that room>\", and private: true or private: false from their answer about how private it is (private: true unless they said others may see it; when unsure, true). One reads that line to keep private rooms out of sharing and other rooms. If it's only a topic, say which room and folder it fits in instead. After making it, offer a short get-to-know-you for that room, run from its skills/setup/SKILL.md, with Skip and That's enough for now on every question.)"
+                Souls.roomsNote  // the room flow, ending with the room AI's soul (Souls.swift)
         }
         if t.contains("welcome interview") || t.contains("get to know me") {
             out +=
@@ -416,7 +416,7 @@ extension Model {
             return
         }
         guard var c = compose(text) else { return }
-        if !hidden { c.engine += blockedYes(text, helper: nil) + botReport(text) }  // a good morning: the bots' lines
+        if !hidden { c.engine += blockedYes(text, helper: nil) + botReport(text) + soulGoalReport(text) }  // a good morning: the bots' lines
         if !hidden { c.engine += folderHeard(text) + RoutineCare.weekNote(text) }  // a typed "yes" to the folder ask (no card tap needed)
         if !hidden && FrictionLog.matches(text) { FrictionLog.add(text, context: bubbles.last { !$0.fromMe }?.text ?? "") }
         if !hidden { BrowserGuard.heard(text, after: bubbles.last { !$0.fromMe }?.text ?? "") }

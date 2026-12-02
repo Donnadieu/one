@@ -220,6 +220,8 @@ check "one helper at a time on a repo's main (engine): which commands count (a p
 mkdir -p "$T/rt"; check "every repo job gets its own copy, also a repo named by name (Forge Desktop, Donnadieu/one, the One repo; never an everyday 'one'); the orb says whose turn it is on main" bash -c "ONE_SUPPORT_DIR=$T/rt $TBIN --test-repo-turns | tee $T/rt/out.txt | grep -q '^repo turns ok'"
 grep "✗" "$T/rt/out.txt" 2>/dev/null | sed 's/^/    /'
 check "the main-queue plugin bundled" test -f "$APP/Contents/Resources/one-main-queue/__init__.py"
+check "a bot's routine runs with its soul (engine plugin): the soul then the gate on its first turn, found by the engine's admission, its id or its prompt; nothing for a chat, a later turn, a routine with no soul or a broken map; a long soul cut" /usr/bin/python3 tools/souls-check.py
+check "the souls plugin bundled" test -f "$APP/Contents/Resources/one-souls/__init__.py"
 check "the after-job review is held at 5 recipes a day and 1 per recipe; the person, helpers and the nightly review never are" /usr/bin/python3 tools/learning-cap-check.py
 # The real engine and the learning cap: runs in .github/workflows/fresh-install.yml (tools/learning-cap-engine-check.sh).
 

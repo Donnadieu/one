@@ -1,0 +1,6 @@
+name: one-souls
+version: "1.0.0"
+description: "One: a bot's routine runs with the bot's soul (its SOUL.md), and the gate line after it: policy.yaml and asking before sending, spending, posting or deleting always win."
+author: "One (Donnadieu/one)"
+provides_hooks:
+  - pre_llm_call

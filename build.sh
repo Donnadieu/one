@@ -101,6 +101,8 @@ mkdir -p "$APP/Contents/Resources/one-missed-messages"
 cp tools/overlay/plugins/one-missed-messages/__init__.py tools/overlay/plugins/one-missed-messages/plugin.yaml "$APP/Contents/Resources/one-missed-messages/"
 mkdir -p "$APP/Contents/Resources/one-restart-replay"
 cp tools/overlay/plugins/one-restart-replay/__init__.py tools/overlay/plugins/one-restart-replay/plugin.yaml "$APP/Contents/Resources/one-restart-replay/"
+mkdir -p "$APP/Contents/Resources/one-souls"
+cp tools/overlay/plugins/one-souls/__init__.py tools/overlay/plugins/one-souls/plugin.yaml "$APP/Contents/Resources/one-souls/"
 mkdir -p "$APP/Contents/Resources/one-phone-tags"
 cp tools/overlay/plugins/one-phone-tags/*.py tools/overlay/plugins/one-phone-tags/plugin.yaml "$APP/Contents/Resources/one-phone-tags/"
 # The keeper: macOS runs One --keeper every minute and it opens One again if it ended without being asked to

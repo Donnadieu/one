@@ -9,7 +9,7 @@ enum BotsRender {
     static let names =
         [
             "bots-home", "bots-collapsed", "bots-make", "bots-keep", "bots-chat", "bots-first", "bots-routines", "bots-asks", "bots-asks-home",
-            "routine-ask",
+            "routine-ask", "soul-ask",
         ]
         + BotsManageRender.names + ChatTodayRender.names
 
@@ -102,11 +102,13 @@ enum BotsRender {
 
     @MainActor static func home(_ name: String, _ dir: String) -> AnyView {
         let m = Model.shared
-        HomeView.stillBottom = name != "bots-chat" && name != "bots-asks" && name != "routine-ask"  // the chat under the orb, not the top
+        // The chat under the orb, not the top.
+        HomeView.stillBottom = name != "bots-chat" && name != "bots-asks" && name != "routine-ask" && name != "soul-ask"
         m.thinking = false
         m.working = nil
         m.goals = [:]
         m.humanSteps = []
+        m.soulAsk = nil
         m.openHelper = nil
         let v = HomeRender.scene(4)
         let f = bots(dir)
@@ -170,6 +172,9 @@ enum BotsRender {
             let id = RoutineCare.askID(b, n: 1)
             RoutineCareRun.cards = [String(id.dropLast(1)): (RoutineCare.title(b), RoutineCare.detail(b, byID: [:]))]
             m.humanSteps = [HumanStepAsk(id: id, site: "x.com", kind: "sign_in", line: RoutineCare.title(b), port: 9224, target: "t", url: "")]
+        case "soul-ask":
+            // A bot with no soul: the one "needs a soul" item at the top of home (SoulsModel.swift).
+            m.soulAsk = Souls.Missing(id: "/r/soul", who: "Growth bot", kind: "bot", room: "Co-Founder", isPrivate: false, isShared: true)
         default:
             break
         }

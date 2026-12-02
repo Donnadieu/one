@@ -350,7 +350,7 @@ extension Model {
 
     /// A finished reply's bot lines: [bot: …] makes, then edits, archives, restores, and deletes behind the gate.
     func botLines(_ text: String, typed: String) -> String {
-        let t = BotTags.read(makeBots(from: text))
+        let t = BotTags.read(soulLines(makeBots(from: text)))  // bots first, then their souls (SoulsModel.swift)
         var full = t.said
         var misses: [String] = []
         func each(_ names: [String], _ act: (UUID) -> Void) {

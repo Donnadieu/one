@@ -3,6 +3,30 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Every bot and every room's AI has a soul (0.9.157, Dec 1 2026)
+
+Omar: "every agent and every room will need to have a soul." A soul (`SOUL.md`) says what a bot or room AI owns, the
+goal it answers to (with a date), where it comes from, and what it does alone, asks first and never does.
+
+**Picked: One reads it; the gate is said after it.** A bot's sits next to its `bot.md`; a room AI's at `<room>/SOUL.md`,
+next to the room's AGENTS.md (one name everywhere; `brain/soul.md` was the other option). It goes into a bot's rules
+once per conversation (NoteCache), into its routines' runs (engine plugin `one-souls`: routines run in the gateway under
+`local-…` ids, so the plugin finds the job by the engine's admission or its stored prompt), and into a room AI's prompt
+once per conversation, then one line. Cut at 4,000 characters. `Souls.gate` follows every soul: policy.yaml and asking
+before sending, spending, posting or deleting win.
+
+**Picked: the flows end in a tag line and One writes the file** (`[bot-soul: …]`, `[room-soul: …]`), so the shape is
+the same every time and a check can prove it. A rebuild keeps the old one as `SOUL.before-<date>.md`.
+
+**Picked: one "needs a soul" item a day at most, each bot or room AI once ever, never Nyx** (unless `soulNyx`), only on
+this Mac's screen. More than that reads as nagging.
+
+**Rejected: shipping the course kit's soul-builder.** Its license forbids it (see "Never bundle the Next Badge Kit");
+One ships its own recipe in its own words, and never overwrites a room's own copy.
+
+**Guard.** `SoulsCheck` (in `--test-helpers`) and `tools/souls-check.py` (preflight). Red on the checks-only commit
+(run 46800719217), green with the change.
+
 ## Backup: shared rooms and the brain's own files to GitHub too, and a verify command (0.9.156, Nov 30 2026)
 
 **Asked (Omar, Nov 30 2026).** "Complete synchronization between iCloud (or whatever we have locally) and GitHub. If

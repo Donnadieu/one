@@ -49,7 +49,6 @@ def blocked(cmd, tool="terminal", sid=LOOK):
 
 
 # What "Check Forge compound loop" did on Nov 4 while told to change nothing ("Saving to GitHub…").
-check("red-first probe: this commit is red on purpose", False)
 check("git commit is blocked", blocked('cd ~/Repos/forge && git add -A && git commit -m "fix loop"'))
 check("git push is blocked", blocked("git -C ~/Repos/forge push origin main"))
 check("git tag (making one) is blocked", blocked("git tag -s v1.2.0 -m release"))

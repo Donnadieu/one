@@ -92,8 +92,10 @@ enum BrowserCheck {
         expect(MyChrome.ask("Browser", "Arc")?.contains("isn't built yet") == true, "Arc: told plainly it isn't built, with what works")
         let op = MyChrome.ask("Passwords", "1Password") ?? ""
         expect(
-            op.contains("Integrate with 1Password CLI") && op.contains("op vault list"), "1Password: the real steps (CLI, desktop integration, test)")
+            op.contains("Integrate with 1Password CLI") && op.contains("--check-connections"),
+            "1Password: the real steps (CLI, desktop integration, One's check)")
         expect(Env.vars()["OP_CONFIG_DIR"]?.hasPrefix(Env.support.path) == true, "1Password's op gets a settings folder inside the lock")
+        ConnectionCheckCheck.run(expect)  // Connected only after a real check passes (EK, Dec 2 2026)
         let soul = Persona.soul(assistant: "Ava", user: "EK")
         expect(
             soul.contains("--connect-chrome") && soul.contains("Connecting your Chrome now.") && !soul.contains("pick Chrome and tap Connect"),

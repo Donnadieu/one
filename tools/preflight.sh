@@ -213,6 +213,15 @@ cp "$T/stallovl/engine/cron/scheduler.py" "$T/stallovl/once.py"
 ONE_SUPPORT_DIR="$T/stallovl" "$BIN" --apply-overlay >/dev/null
 check "second run changes nothing" cmp "$T/stallovl/once.py" "$T/stallovl/engine/cron/scheduler.py"
 check "the hooked scheduler still parses" /usr/bin/python3 -c "import ast; ast.parse(open('$T/stallovl/engine/cron/scheduler.py').read())"
+check "the 1Password overlay bundled (with Connections' status read)" test -f "$APP/Contents/Resources/one_op_app.py" -a -f "$APP/Contents/Resources/one_vault_status.py"
+mkdir -p "$T/opovl/engine/agent/vault_backends"
+cp tests/fixtures/vault_onepassword_pristine.py "$T/opovl/engine/agent/vault_backends/onepassword.py"
+check "the 1Password overlay hooks a clean engine's 1Password backend (pinned Hermes)" bash -c "ONE_SUPPORT_DIR=$T/opovl $BIN --apply-overlay | grep -q '1password overlay ok'"
+check "and copies the module and the status read next to it" bash -c "cmp tools/overlay/agent/vault_backends/one_op_app.py $T/opovl/engine/agent/vault_backends/one_op_app.py && cmp tools/overlay/agent/vault_backends/one_vault_status.py $T/opovl/engine/agent/vault_backends/one_vault_status.py"
+cp "$T/opovl/engine/agent/vault_backends/onepassword.py" "$T/opovl/once.py"
+ONE_SUPPORT_DIR="$T/opovl" "$BIN" --apply-overlay >/dev/null
+check "second run changes nothing" cmp "$T/opovl/once.py" "$T/opovl/engine/agent/vault_backends/onepassword.py"
+check "1Password through the app's own integration (EK's Mac, Dec 2): unlocked when the app answers, its logins read with no session, OP_BIOMETRIC_UNLOCK_ENABLED passed on, Hermes's own lock otherwise; the status read for op and bw" /usr/bin/python3 tools/op-app-check.py "$T/opovl/engine" tests/fixtures/vault_onepassword_pristine.py
 check "a routine's quiet reply (Nov 25, 27): cut off at 4 min, the same turn again once the AI answers, with its work; never a Stop, a restart, a limit or a wall" /usr/bin/python3 tools/routine-stall-logic-check.py
 # The real engine with a stand-in model: tools/routine-stall-check.sh in .github/workflows/fresh-install.yml.
 check "the stop plugin bundled" test -f "$APP/Contents/Resources/one-stop/__init__.py"

@@ -173,6 +173,7 @@ enum BugReports {
         var req = URLRequest(url: relay, timeoutInterval: 30)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("One/\(BugFacts.version) (bug button)", forHTTPHeaderField: "User-Agent")  // Cloudflare refuses some default ones
         req.httpBody = body
         guard let (data, res) = try? await URLSession.shared.data(for: req), let http = res as? HTTPURLResponse else {
             return .failed("I couldn't reach One's makers. Check the internet and tap Send again.")

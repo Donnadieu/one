@@ -32,6 +32,12 @@ enum Activity {
         var helper: String?  // the helper's id
         var paired: Bool?  // a said and a seen line about the same thing: one line
         var hash: String?  // a private line's detail, hashed: tells repeats apart without keeping the words
+        var yes: String?  // beyond reading and drafting: the person's words in its own chat that OK'd it (BotYes.swift)
+        var yesAt: Date?  // when they said them
+        var via: String?  // said through the assistant ([tell-helper: …]): her name
+        var noYes: Bool?  // beyond reading and drafting with no yes found: flagged on a line of its own
+        var lookOnly: Bool?  // its job said "Look only:": an outside change with no yes is out of bounds
+        var job: String?  // a flagged line: the start of its job, so she can tell whether the job itself asked for it
     }
     static var dir: URL { Env.support.appendingPathComponent("activity", isDirectory: true) }
     static var logFile: URL { dir.appendingPathComponent("log.jsonl") }

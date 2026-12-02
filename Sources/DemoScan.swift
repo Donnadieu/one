@@ -1,0 +1,189 @@
+import Foundation
+import Vision
+
+// MARK: - `One --demo-check`: none of the owner's own things in One Demo (files, settings, screenshots)
+
+/// Fails when any of the owner's own words or paths shows up in One Demo: his name, his businesses, his partner's,
+/// his assistant's and rooms' names, his emails, phone numbers, addresses and handles, or a path into his home,
+/// brain or iCloud rooms. Looks at every file in the demo's folder (the engine and voice programs excepted, they are
+/// a copy of the programs, not anyone's data), the demo's own settings, and, with `--images <folder>`, the words
+/// in every screenshot (read with the Mac's own text recognition).
+///
+/// The words come from three places, so the list stays right as his life changes:
+/// - `builtIn`: the ones already public in this repo.
+/// - his real setup, read only: One's settings (his and his assistant's names), owner.yaml, and every email, phone
+///   number and handle in his One memory (USER.md, MEMORY.md).
+/// - a private list he keeps outside the repo: `~/Library/Application Support/One/demo-check-terms.txt`, one per line
+///   (addresses, phone numbers, other names). It never ships (the repo is public), his One never reads it, and the
+///   demo's engine can't (the real home is shut).
+enum DemoScan {
+    struct Finding: Equatable {
+        let term: String
+        let place: String
+        let snippet: String
+    }
+    struct Report {
+        var findings: [Finding] = []
+        var files = 0
+        var images = 0
+        var terms = 0
+        var skipped: [String] = []
+        var ok: Bool { findings.isEmpty }
+    }
+
+    /// Already public in this repo, so they may be named here.
+    static let builtIn = [
+        "Omar", "Donnadieu", "Andela", "VCFG", "Forge", "Erika", "Danny", "EK", "ConstructEase", "Iris", "Hestia", "Nyx", "Ajax",
+        "Argo", "Elias",
+    ]
+    /// Folders in the demo that hold programs, not anyone's data: a clone of the engine, the voice, their libraries.
+    static let programDirs = [
+        "Library/Application Support/One/engine", "Library/Application Support/One/voice", "Library/Application Support/One/hermes/installs",
+        "Library/Application Support/One/hermes/cache", "Library/Application Support/One/hermes/node", "Library/Application Support/One/tools-venv",
+        ".cache", "Library/Caches",
+    ]
+    static var privateList: URL { Demo.realSupport.appendingPathComponent("demo-check-terms.txt") }
+
+    // MARK: The words
+
+    /// Every term to look for: built in, the private list and what his real setup says. Read only.
+    static func terms(
+        realSupport: URL = Demo.realSupport, realHome: String = Demo.realHome, privateFile: URL = DemoScan.privateList, extra: [String] = []
+    ) -> [String] {
+        var t = builtIn + extra
+        if let s = try? String(contentsOf: privateFile, encoding: .utf8) {
+            t += s.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        }
+        for key in ["userName", "assistantName"] {
+            if let v = CFPreferencesCopyAppValue(key as CFString, TestWorld.productionID as CFString) as? String, v.count >= 2 { t.append(v) }
+        }
+        var texts: [String] = []
+        for f in ["hermes/memories/USER.md", "hermes/memories/MEMORY.md"] {
+            if let s = try? String(contentsOf: realSupport.appendingPathComponent(f), encoding: .utf8) { texts.append(s) }
+        }
+        let owner = URL(fileURLWithPath: realHome).appendingPathComponent("Documents/My Brain/owner.yaml")
+        if let s = try? String(contentsOf: owner, encoding: .utf8) {
+            texts.append(s)
+            for l in s.split(whereSeparator: \.isNewline) where l.hasPrefix("name:") || l.hasPrefix("assistant:") {
+                let v = l.split(separator: ":", maxSplits: 1).last.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) } ?? ""
+                if v.count >= 2 { t.append(v) }
+            }
+        }
+        for s in texts { t += harvest(s) }
+        t.append(NSUserName())  // the Mac account's short name shows up in every path into his home
+        var seen = Set<String>()
+        return t.filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Emails, phone numbers and @handles in a text.
+    static func harvest(_ s: String) -> [String] {
+        let pats = [
+            #"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, #"\+?1?[ .(-]*\d{3}[ .)-]*\d{3}[ .-]*\d{4}"#, #"(?<![\w.])@[A-Za-z0-9_]{3,15}\b"#,
+        ]
+        var out: [String] = []
+        for p in pats {
+            guard let re = try? NSRegularExpression(pattern: p) else { continue }
+            for m in re.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+                if let r = Range(m.range, in: s) { out.append(String(s[r])) }
+            }
+        }
+        return out
+    }
+
+    /// A term's digits when it's a phone number (the last 10), else nil.
+    static func phone(_ t: String) -> String? {
+        let d = t.filter(\.isNumber)
+        guard d.count >= 10, t.allSatisfy({ $0.isNumber || " +-.()".contains($0) }) else { return nil }
+        return String(d.suffix(10))
+    }
+
+    /// Where `term` appears in `text`: whole words, any case; a short all-caps one (EK) only in capitals.
+    static func matches(_ term: String, in text: String) -> [String] {
+        if let p = phone(term) {
+            var out: [String] = []
+            guard let re = try? NSRegularExpression(pattern: #"\+?1?[ .(-]*\d{3}[ .)-]*\d{3}[ .-]*\d{4}"#) else { return [] }
+            for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let r = Range(m.range, in: text) else { continue }
+                if String(text[r].filter(\.isNumber).suffix(10)) == p { out.append(snippet(text, r)) }
+            }
+            return out
+        }
+        let strict = term.count <= 3 && term == term.uppercased()
+        let esc = NSRegularExpression.escapedPattern(for: term)
+        let edgeL = term.first.map { $0.isLetter || $0.isNumber } == true ? #"(?<![A-Za-z0-9])"# : ""
+        let edgeR = term.last.map { $0.isLetter || $0.isNumber } == true ? #"(?![A-Za-z0-9])"# : ""
+        guard let re = try? NSRegularExpression(pattern: edgeL + esc + edgeR, options: strict ? [] : [.caseInsensitive]) else { return [] }
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { m in
+            Range(m.range, in: text).map { snippet(text, $0) }
+        }
+    }
+    static func snippet(_ s: String, _ r: Range<String.Index>) -> String {
+        let a = s.index(r.lowerBound, offsetBy: -40, limitedBy: s.startIndex) ?? s.startIndex
+        let b = s.index(r.upperBound, offsetBy: 40, limitedBy: s.endIndex) ?? s.endIndex
+        return String(s[a..<b]).replacingOccurrences(of: "\n", with: " ")
+    }
+
+    /// Paths into the owner's own things: his home (but the shared Python runtimes), brain, iCloud rooms.
+    static func pathFindings(_ text: String, realHome: String, allowed: [String]) -> [String] {
+        var t = text.replacingOccurrences(of: Demo.brain.path, with: "<Sam's brain>").replacingOccurrences(of: Demo.root.path, with: "<demo>")
+        for a in allowed.sorted(by: { $0.count > $1.count }) { t = t.replacingOccurrences(of: a, with: "<program>") }
+        var out: [String] = []
+        for p in [realHome + "/", "com~apple~CloudDocs/One Rooms", "/Documents/My Brain"] {
+            var from = t.startIndex
+            while let r = t.range(of: p, range: from..<t.endIndex) {
+                out.append(snippet(t, r))
+                from = r.upperBound
+            }
+        }
+        return out
+    }
+
+    // MARK: Looking
+
+    /// The whole check. `root`: the demo's folder; `prefs`: its settings as text; `images`: screenshots to read.
+    /// Not built yet: finds nothing (the check that needs it fails first, test-first).
+    static func scan(root: URL, prefs: String, images: URL?, terms: [String], realHome: String = Demo.realHome) -> Report {
+        Report()
+    }
+
+    /// The words in a picture, read on this Mac (Vision's accurate text recognition).
+    static func read(_ u: URL) -> String {
+        guard let src = CGImageSourceCreateWithURL(u as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return "" }
+        let req = VNRecognizeTextRequest()
+        req.recognitionLevel = .accurate
+        req.usesLanguageCorrection = false
+        try? VNImageRequestHandler(cgImage: img).perform([req])
+        return (req.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+
+    /// One Demo's own settings, as text (only its own domain, never the Mac's global one).
+    static func prefsText(_ id: String = Demo.bundleID) -> String {
+        let keys = (CFPreferencesCopyKeyList(id as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]) ?? []
+        var out = ""
+        for k in keys {
+            let v = CFPreferencesCopyAppValue(k as CFString, id as CFString)
+            if let d = v as? Data {
+                out += "\(k) = \(String(decoding: d, as: UTF8.self))\n"
+            } else {
+                out += "\(k) = \(v.map { "\($0)" } ?? "")\n"
+            }
+        }
+        return out
+    }
+
+    /// `One --demo-check [--images <folder>]`: prints what it found and returns 0 only when nothing was.
+    static func cli(_ args: [String]) -> Int32 {
+        let images = args.firstIndex(of: "--images").flatMap { $0 + 1 < args.count ? URL(fileURLWithPath: args[$0 + 1]) : nil }
+        let t = terms()
+        let rep = scan(root: Demo.root, prefs: prefsText(), images: images, terms: t)
+        for f in rep.findings.prefix(60) { print("✗ \(f.term) in \(f.place): …\(f.snippet)…") }
+        if rep.findings.count > 60 { print("… and \(rep.findings.count - 60) more") }
+        let what = "\(rep.files) files, \(rep.images) screenshots, \(rep.terms) words and paths of yours"
+        if rep.ok {
+            print("demo check ok: none of your things in One Demo (\(what); programs skipped: \(rep.skipped.count) folders)")
+            return 0
+        }
+        print("demo check FAILED: \(rep.findings.count) of your things in One Demo (\(what))")
+        return 1
+    }
+}

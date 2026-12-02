@@ -10,6 +10,7 @@
 - [design/bots.md](design/bots.md): bots, a helper you keep (B · Moons, built in 0.9.123): research, the two directions, as built, open questions
 - [design-docs/ai-picker-extras.md](design-docs/ai-picker-extras.md): design for "Other AIs" (bring your own
   key) in Switch AI and the thinking level under the brain pills
+- [DEMO.md](DEMO.md): One Demo, a copy of One to show other people with none of the owner's things: how to make, open and check it
 - [RELIABILITY.md](RELIABILITY.md): reliability targets and what enforces each one
 - [SECURITY.md](SECURITY.md): secrets handling, the folder lock, trust boundaries, open findings
 - `tools/doc-drift-check.py`: CI check that a PR touching sandbox/updater/secrets/browser-guard code

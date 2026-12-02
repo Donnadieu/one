@@ -168,6 +168,50 @@ enum HandoffsCheck {
         let real = Handoffs.load().first
         check("its turn starting on it marks it picked up (engine ready: \(m.isReady))", real?.picked != nil && woke(cto).isEmpty)
         m.paused = true
+
+        print("9. a helper hands work to a bot: it arrives with a receipt, or Iris is told; never lost (Omar, Dec 2)")
+        // Seen in 0.9.158: the "Watch Ashe's video" helper wrote [tell-helper: GM VCFG | …]; nothing reached GM VCFG.
+        m.followUps = []
+        try? fm.removeItem(at: Handoffs.dir)
+        _ = m.activityNews()
+        var ashe = Helper(title: "Watch Ashe's video", task: "Watch the video and pull out ideas", sid: "s-ashe", state: "done", line: "")
+        ashe.seen = true
+        var flights = Helper(title: "Flights", task: "Find a flight", sid: "s-flights", state: "working", line: "")
+        flights.seen = true
+        m.helpers += [ashe, flights]
+        let idea = "Ashe's video: open every cohort email with the one-job promise"
+        m.update(ashe.id) { $0.reply = "Watched it. Three ideas below.\n[tell-helper: GM VCFG | \(idea)]" }
+        m.noteActivity(ashe.id, now: t0)
+        let wa = woke(gm)
+        check("a helper's [tell-helper: GM VCFG | …] reaches GM VCFG's chat", wa.count == 1 && wa.first?.c.engine.contains(idea) == true)
+        check("from the helper, by name", wa.first?.c.display.contains("Watch Ashe's video") == true)
+        check("the helper's words say filed, not picked up yet", reply(ashe).contains("filed, not picked up yet") && reply(ashe).contains("GM VCFG"))
+        check("its line never shows", !reply(ashe).contains("[tell-helper") && !reply(ashe).contains("[handoff"))
+        check("Iris: the helper filed it for GM VCFG", m.activityNews().contains("Watch Ashe's video"))
+        m.handoffTaken(wa.first?.c.engine ?? "", now: t0.addingTimeInterval(120))
+        check("picked up: the receipt lands in the helper's own chat", chat(ashe).contains("picked up \(Activity.time(t0.addingTimeInterval(120)))"))
+        m.followUps = []
+        m.update(ashe.id) { $0.reply = "[handoff: GM VCFG | Draft email 2 around the same promise]" }
+        m.noteActivity(ashe.id, now: t0)
+        check("a helper's [handoff: …] line goes the same way", woke(gm).count == 1)
+        check("helpers are told how to hand work to a bot", Helpers.helperNote.contains("[handoff:"))
+
+        print("10. a helper's line to someone who can't take it: not delivered, said plainly, flagged to Iris")
+        m.followUps = []
+        _ = m.activityNews()
+        m.update(ashe.id) { $0.reply = "Done.\n[tell-helper: Flights | Look at Quebec too]" }
+        m.noteActivity(ashe.id, now: t0)
+        check("nothing goes into another helper's chat", m.followUps.isEmpty)
+        check("the helper is told plainly it wasn't delivered", reply(ashe).contains("Not delivered") && reply(ashe).contains("Flights"))
+        let nd = m.activityNews()
+        check(
+            "Iris gets a flagged \"not delivered\" line with the message, to pass on",
+            nd.contains("⚑") && nd.contains("not delivered") && nd.contains("Look at Quebec too"))
+        m.update(ashe.id) { $0.reply = "[tell-helper: all | I'm done]" }
+        m.noteActivity(ashe.id, now: t0)
+        check(
+            "\"all\" from a helper isn't sent either, and is flagged",
+            m.followUps.isEmpty && reply(ashe).contains("Not delivered") && m.activityNews().contains("⚑"))
         try? fm.removeItem(at: base)
         try? fm.removeItem(at: Handoffs.dir)
     }

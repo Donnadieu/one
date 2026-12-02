@@ -142,16 +142,25 @@ enum ConnectionsSwitchCheck {
             w.makeKeyAndOrderFront(nil)
             pump(0.3)
         }
-        for t: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-            if let e = NSEvent.mouseEvent(
-                with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseUp ? 0 : 1)
-            {
-                NSApp.sendEvent(e)
+        let before = seen
+        let hit = w.contentView?.superview?.hitTest(p).map { "\(type(of: $0))" } ?? "nothing"
+        print(
+            "   click \(id) at \(Int(p.x)),\(Int(p.y)) in a \(Int(w.frame.width))x\(Int(w.frame.height)) window (stage \(ConnectionsWorld.stage.integral), key \(w.isKeyWindow), active \(NSApp.isActive), lands on \(hit))"
+        )
+        // Straight to the window first; if nothing moved, once more through the app's event queue.
+        for (n, way) in ["sent", "queued"].enumerated() where n == 0 || seen == before {
+            for t: NSEvent.EventType in [.mouseMoved, .leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(
+                    with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: t == .mouseMoved ? 0 : 1, pressure: t == .leftMouseDown ? 1 : 0)
+                {
+                    if n == 0 { NSApp.sendEvent(e) } else { NSApp.postEvent(e, atStart: false) }
+                }
+                pump(0.1)
             }
-            pump(0.1)
+            pump(0.8)
+            if seen != before { print("   …answered (\(way))") }
         }
-        pump(0.8)
     }
 
     /// The live window as drawn, saved as a picture; nil when nothing could be drawn.

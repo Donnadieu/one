@@ -427,8 +427,7 @@ fi
 part 2 "Connections: every icon opens, one after another (EK, Dec 2 2026)"
 if true; then  # a real window on the CI runner's own screen
   mkdir -p "$T/cs"
-  check "Email, Passwords, Calendar, Email again, then every icon in turn: each real click opens it, a way picked for one never carries over, the picture after each switch shows it" bash -c "ONE_SUPPORT_DIR=$T/cs perl -e 'alarm 120; exec @ARGV' $TBIN --test-connections-switch > $T/cs/out.txt 2>&1; grep -q '^connections switch: all checks passed' $T/cs/out.txt || { grep -E '✗|refusing' $T/cs/out.txt; tail -3 $T/cs/out.txt; exit 1; }"
-  grep "✗" "$T/cs/out.txt" 2>/dev/null | sed 's/^/    /'
+  check "Email, Passwords, Calendar, Email again, then every icon in turn: each real click opens it, a way picked for one never carries over, the picture after each switch shows it" bash -c "ONE_SUPPORT_DIR=$T/cs perl -e 'alarm 120; exec @ARGV' $TBIN --test-connections-switch > $T/cs/out.txt 2>&1; grep -q '^connections switch: all checks passed' $T/cs/out.txt || { grep -E '✗|refusing|   click|answered' $T/cs/out.txt; tail -3 $T/cs/out.txt; exit 1; }"
 fi
 
 part 3 "Earlier messages"

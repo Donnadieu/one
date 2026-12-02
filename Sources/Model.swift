@@ -96,6 +96,7 @@ final class Model: ObservableObject {
         reviveRoutines()
         tendRoutineCare()  // a failed routine gets a fixer; a missing sign-in gets ONE needs-you item (RoutineCareTend.swift)
         tendSouls()  // the recipe in each room, bots' routines with their soul, one "needs a soul" item a day at most
+        tendHandoffs()  // new request-board rows wake the bot they name; a handoff not picked up gets one flag (HandoffsModel.swift)
     }
 
     /// A routine the engine switched off for good after a cut-off run (RoutineRevive): turn it back on, and say so.

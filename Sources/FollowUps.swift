@@ -109,6 +109,7 @@ extension Model {
                     break
                 }
                 self.setState(f.id, .sent)
+                self.handoffTaken(f.engine)  // a handoff it carries is picked up now (HandoffsModel.swift)
             }
             self.steeringNow = false
         }
@@ -166,6 +167,7 @@ extension Model {
             $0.toldState = nil  // asked something new: its next finish gets its own notice
             HelperTrail.took(batch.map(\.engine).joined(separator: "\n\n"), into: &$0, start: true)
         }
+        handoffTaken(batch.map(\.engine).joined(separator: "\n\n"))  // its turn starts on it: picked up (HandoffsModel.swift)
         Task { @MainActor in
             await self.runHelper(id, batch.map(\.engine).joined(separator: "\n\n"), images: batch.flatMap(\.c.images))
         }

@@ -247,6 +247,7 @@ extension Model {
     /// A helper's or bot's turn ended: what One saw it do, then its own [did: …] lines (taken out of its reply).
     func noteActivity(_ id: UUID, now: Date = Date()) {
         takeSeen()
+        takeHandoffs(id, now: now)  // its [handoff: …] lines wake the other bot (HandoffsModel.swift)
         guard let h = helpers.first(where: { $0.id == id }) else { return }
         let (clean, did) = Activity.said(h.reply)
         guard !did.isEmpty else { return }

@@ -27,7 +27,7 @@ extension Model {
                     }
                     let u = URL(fileURLWithPath: room.path, isDirectory: true)
                     let ai = fields.last { $0.0 == "ai" }?.1 ?? RoomYaml.read(u)?.ai ?? room.name
-                    Souls.write(Souls.text(ai, fields, owner: userName), to: Souls.room(u))
+                    Souls.write(Souls.text(ai, fields, owner: userName), to: Souls.room(u, ai: ai))
                     Helpers.log("wrote the soul of the \(room.name) room's AI")
                 }
             }
@@ -112,7 +112,7 @@ extension Model {
             )
         }
         for f in rooms where Souls.nyxToo || !Souls.isNyx(f.url) {
-            guard let g = due(Souls.room(f.url)) else { continue }
+            guard let g = due(Souls.room(f.url, ai: f.ai)) else { continue }
             let who = (f.ai ?? "").isEmpty ? "The \(f.title) room's AI" : f.ai!
             rows.append(
                 f.isPrivate

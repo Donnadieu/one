@@ -18,7 +18,7 @@ engine's own home, and writes Sam's made-up state. Then open One Demo once and s
 
 - Open: double-click One Demo. It runs next to the real One (own bundle id, own folder, own engine).
 - Close: ⌘Q. Nothing reopens it.
-- Every open starts the same: Sam's brain, three bots, five routines, two results on Ready for you,
+- Every open starts the same: Sam's brain, four bots, five routines, two results on Ready for you,
   a draft waiting for a yes, a short chat, all dated from today. What a rehearsal added is cleared.
 
 ## What's in it
@@ -26,9 +26,10 @@ engine's own home, and writes Sam's made-up state. Then open One Demo once and s
 Sam Rivera, a product manager at Contoso (Microsoft's own made-up company). Assistant: Nova.
 
 - Rooms: Personal (private: money, the SQL course, health) and Work (the job, the next job).
-- Bots: Job finder (Work, teal, each morning), Study buddy (Personal, lilac, when asked),
-  Money check (Personal, sage, Sundays).
-- Routines: Good morning brief, Job finder's morning roles, Study buddy's quiz, Money check's Sunday
+- Bots, two for work and two for life: Meeting notes (Work, teal: decisions, action items and the
+  follow-up after each meeting), Weekly update (Work, sky: the Friday status update), Study buddy
+  (Personal, lilac: quizzes on a course), Money check (Personal, sage: Sundays, spending vs budget).
+- Routines: Good morning brief, Weekly update's Friday draft, Study buddy's quiz, Money check's Sunday
   check, Water the plants.
 - Ready for you: three laptops under $1,200, today's standup notes. Waiting for a yes: a reply to Maya.
 

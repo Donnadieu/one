@@ -61,7 +61,9 @@ enum DemoCheck {
             let rooms = RoomMap.roomFolders().map(\.lastPathComponent)
             check("Sam's brain has a Personal and a Work room", rooms == ["personal-room", "work-room"])
             let hs = (try? JSONDecoder().decode([Helper].self, from: UserDefaults.standard.data(forKey: "helpers") ?? Data())) ?? []
-            check("three bots", hs.filter { $0.bot != nil }.map(\.title) == ["Job finder", "Study buddy", "Money check"])
+            check(
+                "four bots, two for work and two for life",
+                hs.filter { $0.bot != nil }.map(\.title) == ["Meeting notes", "Weekly update", "Study buddy", "Money check"])
             check("a draft waiting for a yes", hs.contains { $0.state == "needsYes" && $0.reply.contains("[choices: Yes, send it") })
             let shelf = (try? JSONDecoder().decode([ShelfItem].self, from: UserDefaults.standard.data(forKey: "shelf") ?? Data())) ?? []
             check(

@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - One Demo's made-up state, written fresh each time it opens, and its own engine
 
-/// One Demo opens the same way every time: Sam's brain, three bots, five routines, three finished helpers (one
+/// One Demo opens the same way every time: Sam's brain, four bots (two for work, two for life), five routines, three finished helpers (one
 /// waiting for a yes) and a short chat, dated from today. Anything from the last run (a rehearsal) is cleared
 /// first, inside the demo's own folder only. The engine, its Claude sign-in and the voice are kept.
 enum DemoSeed {
@@ -106,7 +106,7 @@ enum DemoSeed {
             h.log = s.log
             h.reply = s.log.last.map { $0.components(separatedBy: "\n\n").last ?? $0 } ?? ""
             h.started = info.made
-            h.seen = i != 0  // Job finder has something new this morning
+            h.seen = i != 0  // Meeting notes has something new
             return h
         }
     }

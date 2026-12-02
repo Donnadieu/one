@@ -110,7 +110,9 @@ enum DemoSetup {
             return 1
         }
         DemoSeed.fresh()
-        print("One Demo is ready: \(DemoText.fullName)'s made-up brain, 3 bots, \(DemoText.routines.count) routines, 3 finished helpers.")
+        print(
+            "One Demo is ready: \(DemoText.fullName)'s made-up brain, \(DemoText.bots.count) bots, \(DemoText.routines.count) routines, 3 finished helpers."
+        )
         return 0
     }
 

@@ -39,7 +39,7 @@ enum DemoText {
         # Sam's brain map
 
         - [Personal room](personal-room/brain/life.md): home, money, learning
-        - [Work room](work-room/brain/jobs.md): the Contoso job, the next job
+        - [Work room](work-room/brain/jobs.md): the Contoso job, the team, wins
 
         """
 
@@ -115,7 +115,7 @@ enum DemoText {
         | Job | Hours | What's due | Who I owe | Note |
         |---|---|---|---|---|
         | Contoso, product manager (mobile app) | full time | checklist launch Thu, sprint review Fri | Maya (my manager): launch notes | [standup](../notes/standup.md) |
-        | Next job (looking, quietly) | evenings | 2 applications this week | | Job finder bot checks each morning |
+        | The team | | sprint review Fri | Leo (design), Priya (engineering lead) | Meeting notes bot after each meeting; Weekly update bot on Fridays |
 
         ## Wins to remember
         - Cut onboarding drop-off from 41% to 29% with the new checklist (test, Oct).
@@ -157,7 +157,7 @@ enum DemoText {
         # \(y)
 
         - Checklist designs signed off with Leo.
-        - [Job finder] 3 new product manager roles saved: two remote, one hybrid.
+        - [Meeting notes] Sprint planning: 3 decisions, 5 action items (2 are Sam's). Follow-up drafted.
 
         # \(t)
 
@@ -232,13 +232,22 @@ enum DemoText {
     }
     static let bots: [BotSeed] = [
         BotSeed(
-            name: "Job finder", color: "teal", room: "work", job: "Find product manager roles that fit me and save the best three each morning",
-            uses: ["Browser", "Files"], checkIn: "morning",
+            name: "Meeting notes", color: "teal", room: "work",
+            job: "After each meeting, turn my notes into decisions and action items, and draft the follow-up",
+            uses: ["Files", "Email drafts"], checkIn: "incoming",
             log: [
-                "Morning check done. 3 new roles saved: a remote mobile app PM role, a hybrid growth PM role and a remote onboarding PM role. None asks for more than 5 years.",
-                "**You:** Skip anything that needs relocation\n\nGot it. I'll leave out roles that ask you to move.",
+                "Sprint planning is done: 3 decisions, 5 action items (2 are yours: the push copy and the release note). The follow-up to the team is drafted and waiting for your yes.",
+                "**You:** Make the action items a checklist\n\nDone. Each one has an owner and a date, and yours are at the top.",
             ],
-            rules: ["Remote or hybrid only, no relocation", "Product manager, mobile or growth", "Never apply without a yes"]),
+            rules: ["Decisions first, then action items with an owner and a date", "Never send the follow-up without a yes"]),
+        BotSeed(
+            name: "Weekly update", color: "sky", room: "work",
+            job: "Every Friday at 3 PM, draft my weekly status update for the team from my work room",
+            uses: ["Files", "Email drafts"], checkIn: "morning",
+            log: [
+                "Last Friday's update: shipped the checklist designs, onboarding drop-off down to 29%, one risk (the push copy). Sent after your yes."
+            ],
+            rules: ["Five lines at most: shipped, numbers, next, risks, asks", "Never send without a yes"]),
         BotSeed(
             name: "Study buddy", color: "lilac", room: "personal", job: "Quiz me on my SQL course and keep track of what I miss",
             uses: ["Files"], checkIn: "asked",
@@ -267,8 +276,8 @@ enum DemoText {
             id: "d3m0a1b2c3d4", name: "Good morning brief", line: "Weekdays 7:30 AM: today across both rooms, what's due and what needs Sam.",
             expr: "30 7 * * 1-5", prompt: "Give Sam a short good morning brief from both rooms.", hour: 7, minute: 30),
         RoutineSeed(
-            id: "d3m0b2c3d4e5", name: "Job finder: morning roles", line: "Every day at 8 AM: saves the 3 best new product manager roles.",
-            expr: "0 8 * * *", prompt: "Look for new product manager roles that fit Sam's rules and save the best three.", hour: 8, minute: 0),
+            id: "d3m0b2c3d4e5", name: "Weekly update: Friday draft", line: "Fridays at 3 PM: drafts the team status update for Sam's yes.",
+            expr: "0 15 * * 5", prompt: "Draft Sam's weekly status update from the work room and wait for a yes.", hour: 15, minute: 0),
         RoutineSeed(
             id: "d3m0c3d4e5f6", name: "Study buddy: tonight's quiz", line: "Weekdays 7:30 PM: a 5-question SQL quiz.",
             expr: "30 19 * * 1-5", prompt: "Quiz Sam with 5 questions on this week's SQL topic.", hour: 19, minute: 30),

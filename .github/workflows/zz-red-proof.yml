@@ -20,4 +20,4 @@ jobs:
         run: ./build.sh 2>&1 | grep -E " error:|compiled in"
       - name: Red first
         env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
-        run: tools/red-first.sh 1199e66c059fb2119deec96ba4fba141487748b5
+        run: tools/red-first.sh 20412b0730379edda0680c82ed0ffc48bc9db220

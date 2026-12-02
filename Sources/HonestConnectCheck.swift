@@ -32,13 +32,13 @@ extension HelperStress {
         let keys = ["googleConnected", "mailConnected", "mailWith", "googleAccounts", MacCalendar.offKey]
         func clean() {
             keys.forEach { d.removeObject(forKey: $0) }
-            for u in [ConnectionCheck.file, HermesGoogle.tokens, HermesGoogle.defaultToken, ConnectionsWorld.customFile] {
+            for u in [MailCalendarCheck.file, HermesGoogle.tokens, HermesGoogle.defaultToken, ConnectionsWorld.customFile] {
                 try? fm.removeItem(at: u)
             }
         }
         clean()
         let f = HonestFake()
-        var p = ConnectionCheck.Probes()
+        var p = MailCalendarCheck.Probes()
         p.macCalendar = { f.calendar }
         p.perAccount = { true }
         p.google = { e in f.account(e) }
@@ -49,8 +49,8 @@ extension HelperStress {
         p.resetCalendar = { f.resets += 1 }
         p.browserCookies = { f.cookies }
         p.mailAccounts = { nil }  // Mail isn't running: never opened for a check
-        ConnectionCheck.probes = p
-        defer { ConnectionCheck.probes = .init() }
+        MailCalendarCheck.probes = p
+        defer { MailCalendarCheck.probes = .init() }
         func token(_ e: String) {
             try? fm.createDirectory(at: HermesGoogle.tokens, withIntermediateDirectories: true)
             try? Data(#"{"refresh_token": "stand-in"}"#.utf8).write(to: HermesGoogle.token(e))
@@ -81,7 +81,7 @@ extension HelperStress {
         // 1. Saved labels alone are never Connected (the old flags said so with nothing behind them).
         d.set(true, forKey: "googleConnected")
         d.set(true, forKey: "mailConnected")
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("labels alone: Email isn't Connected (\(on()))", !on().contains("Email"))
         check("labels alone: Calendar isn't Connected", !on().contains("Calendar"))
         check("and the assistant isn't told they are", !Bridge.note.contains("google-workspace") && !Bridge.note.contains("through the Mail app"))
@@ -89,20 +89,20 @@ extension HelperStress {
 
         // 2. Mac Calendar: no permission → not connected; permission and a readable calendar → connected.
         f.calendar = .noPermission
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("Mac Calendar without permission isn't Connected", !on().contains("Calendar"))
         f.calendar = .noCalendars
         check("permission but no calendar it can read isn't Connected", !on().contains("Calendar"))
         f.calendar = .ok(2)
         check("permission and 2 readable calendars is Connected", on().contains("Calendar"))
         check(
-            "and says it's the Mac's Calendar (\(ConnectionCheck.label("Calendar") ?? "nil"))",
-            ConnectionCheck.label("Calendar")?.contains("Mac Calendar") == true)
+            "and says it's the Mac's Calendar (\(MailCalendarCheck.label("Calendar") ?? "nil"))",
+            MailCalendarCheck.label("Calendar")?.contains("Mac Calendar") == true)
 
         // 3. Disconnect turns it off, and it stays off (Ek: "when I click disconnect it still says connected").
-        await ConnectionCheck.disconnect("Calendar")
+        await MailCalendarCheck.disconnect("Calendar")
         check("Disconnect: Calendar is off", !on().contains("Calendar"))
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("and stays off after the next check, though the Mac still allows it", !on().contains("Calendar"))
         check("One gave the Mac's calendar permission back (\(f.resets))", f.resets == 1)
         check("the assistant isn't told Calendar is connected", !Bridge.note.contains("CALENDAR is connected"))
@@ -115,6 +115,8 @@ extension HelperStress {
         f.calendar = .noPermission
 
         // 4. Google for Calendar, and Gmail, start Google's own sign-in: never the Mac's Calendar or Mail apps.
+        f.calendarAsks = 0  // step 3's Mac Calendar connect asked once; count only from here
+        f.opened = 0
         let r = ConnectFlow.route
         check("Calendar › Google → Google sign-in", r("Calendar", "Google", true) == .google)
         check(
@@ -128,8 +130,8 @@ extension HelperStress {
             "never the Mac's Calendar or Internet Accounts (\(f.calendarAsks) asks, \(f.opened) opened)", f.calendarAsks == 0 && f.opened == 0)
         check("one Google sign-in covers Gmail and Calendar (\(cal), \(on()))", on().contains("Calendar") && on().contains("Email"))
         check(
-            "the screen says Google, with the account (\(ConnectionCheck.label("Email") ?? "nil"))",
-            ConnectionCheck.label("Email").map { $0.contains("Google") && $0.contains(ek) } == true)
+            "the screen says Google, with the account (\(MailCalendarCheck.label("Email") ?? "nil"))",
+            MailCalendarCheck.label("Email").map { $0.contains("Google") && $0.contains(ek) } == true)
         check("the assistant is told to use Hermes's Google skill for it", Bridge.note.contains("google-workspace") && Bridge.note.contains(ek))
         f.signIns = 0
         _ = await flow().run("Email", "Gmail") { _ in }
@@ -158,21 +160,24 @@ extension HelperStress {
         check("a revoked token: Email isn't Connected (\(on()))", !on().contains("Email"))
         check("nor Calendar", !on().contains("Calendar"))
         check(
-            "the screen says why and the one fix (\(ConnectionCheck.problem("Email") ?? "nil"))",
-            ConnectionCheck.problem("Email").map { $0.contains("Google") && $0.contains("Connect Gmail") } == true)
+            "the screen says why and the one fix (\(MailCalendarCheck.problem("Email") ?? "nil"))",
+            MailCalendarCheck.problem("Email").map { $0.contains("Google") && $0.contains("Connect Gmail") } == true)
+        check(
+            "the shared check's answer for Email is not ok, with that line",
+            MailCalendarCheck.result("Email", deep: false).map { !$0.ok && $0.line.contains("Connect Gmail") } == true)
         await m.tendConnections()
         let said = m.bubbles.filter { $0.text.contains("Gmail") && $0.text.contains("Connect") }.count - said0
         check("One says so once in the chat, not on every check (\(said))", said == 1)
 
         // 7. Disconnect Google removes the token One holds (Hermes's own --revoke), and the check then says off.
         f.google[ek] = .init(email: ek, gmail: .ok, calendar: .ok)
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("back on once Google says the token works", on().contains("Email"))
         let before = m.bubbles.count
-        await ConnectionCheck.disconnect("Email")
+        await MailCalendarCheck.disconnect("Email")
         check("Disconnect asks Hermes to revoke that account (\(f.revoked))", f.revoked == [ek])
         check("its token file is gone", !fm.fileExists(atPath: HermesGoogle.token(ek).path))
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("Email is off and stays off (\(on()))", !on().contains("Email") && !on().contains("Calendar"))
         await m.tendConnections()
         check("a Disconnect isn't announced as a failure", m.bubbles.count == before)
@@ -184,17 +189,17 @@ extension HelperStress {
         try? Data(custom.utf8).write(to: ConnectionsWorld.customFile)
         let later = Date().addingTimeInterval(30 * 86400).timeIntervalSince1970
         f.cookies = [["name": "SID", "domain": ".google.com", "expires": later]]
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("browser Gmail with live Google cookies is Connected (experimental)", on().contains("Email"))
         f.cookies = [["name": "SID", "domain": ".google.com", "expires": Date().addingTimeInterval(-3600).timeIntervalSince1970]]
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("expired cookies: not Connected", !on().contains("Email"))
         check(
-            "and it says so plainly (\(ConnectionCheck.problem("Email") ?? "nil"))",
-            ConnectionCheck.problem("Email").map { $0.contains("expired") && $0.contains("Connect Gmail") } == true)
+            "and it says so plainly (\(MailCalendarCheck.problem("Email") ?? "nil"))",
+            MailCalendarCheck.problem("Email").map { $0.contains("expired") && $0.contains("Connect Gmail") } == true)
         check("the assistant is told too, so it never fails silently", Bridge.note.contains("expired"))
         f.cookies = nil
-        await ConnectionCheck.run()
+        await MailCalendarCheck.run()
         check("a browser that isn't answering changes nothing (still not Connected)", !on().contains("Email"))
         clean()
     }

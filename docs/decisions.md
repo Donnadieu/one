@@ -17,7 +17,7 @@ the Mac's Calendar. Root cause upstream: the old rule "Email/Calendar = the Mac'
 - Use Hermes, don't rebuild it (Omar, Dec 2 2026). Reused from Hermes's google-workspace skill: the token files, the
   key, the scope list, the Gmail check (`google_api.py gmail labels`: the inbox's label list), the Calendar check
   (`setup.py --check-live`: one calendar listed) and Disconnect (`setup.py --revoke`), run in the engine's Python.
-  Built in One: the verdict store and the screen (`ConnectionCheck.swift`), the browser step of signing in (a local
+  Built in One: the verdict store and the screen (`MailCalendarCheck.swift`), the browser step of signing in (a local
   port instead of pasting a broken `localhost:1` address), and the Mac Calendar check (Hermes has no Mac Calendar
   tool; the engine can't reach EventKit inside the folder lock, so One's `--cal` bridge stays).
 - One verdict per source, on only after a real check; a label alone never counts. Mac Calendar = the Mac's

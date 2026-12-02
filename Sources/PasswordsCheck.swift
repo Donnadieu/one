@@ -13,11 +13,9 @@ enum PasswordsCheck {
     /// Hermes's status row for one backend; a check swaps it for a made-up one.
     nonisolated(unsafe) static var status: (_ backend: String, _ read: Bool) -> [String: Any]? = hermesStatus
 
-    /// The registered probe: nil when no password manager is picked in Connections.
+    /// The registered probe: nil when no password manager is picked in Connections (or a KeePass file set in the engine).
     static func probe(_ deep: Bool) -> ConnectionCheck.Result? {
-        guard let w = UserDefaults.standard.string(forKey: "passwordsWith")?.trimmingCharacters(in: .whitespaces), !w.isEmpty else {
-            return nil
-        }
+        guard let w = FrontPage.passwordSource(UserDefaults.standard.string(forKey: "passwordsWith"), FrontPage.config()) else { return nil }
         return check(w, deep: deep)
     }
 

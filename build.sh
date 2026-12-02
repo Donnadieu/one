@@ -27,7 +27,7 @@ if [ -n "$LOCK" ]; then echo $$ > "$LOCK/pid"; trap 'rm -rf "$LOCK"' EXIT; fi
 # in <dir>. CI saves that folder between runs, so a pull request only recompiles the files it changed (and what
 # depends on them): seconds instead of about two minutes. File contents are hashed, so a fresh checkout's new file
 # times don't count as changes.
-# ONE_OPT_CACHE=<dir> (CI's smooth check): optimized like a release, but per file instead of whole-module, so it can
+# ONE_OPT_CACHE=<dir> (the smooth check in CI): optimized like a release, but per file instead of whole-module, so it can
 # be incremental the same way: a pull request recompiles only what it changed instead of 9 to 12 minutes from scratch.
 # Per-file optimizing inlines less across files than a release does, so it can only be as fast or slower: a speed
 # budget it meets, the release meets too.

@@ -138,7 +138,10 @@ struct BotsColumn: View {
         let path: String
         let isPrivate: Bool
         let bots: [Helper]
+        var president: Helper? = nil
     }
+    static func groups(_ bots: [Helper], presidents: [Helper]) -> [Group] { groups(bots) }
+    static func heading(_ g: Group) -> String { g.name.uppercased() }
     /// Bots by room, in the order their rooms first appear.
     static func groups(_ bots: [Helper]) -> [Group] {
         var order: [String] = []

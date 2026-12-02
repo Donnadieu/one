@@ -24,6 +24,7 @@ struct BotInfo: Codable, Equatable {
     var archived: Date? = nil  // put away: off the left, kept, its routines paused (BotsManage.swift)
     var paused: [String]? = nil  // the routines archiving paused, turned back on by restore
     var was: [String]? = nil  // its earlier names: room lines tagged with them are still its (BotRoom.swift)
+    var president: Bool? = nil  // the room's own AI (Presidents.swift): its heading on the left, never a moon
 }
 
 enum Bots {

@@ -15,8 +15,8 @@ import UniformTypeIdentifiers
 enum Bridge {
     static var exe: String { Bundle.main.executablePath ?? "/Applications/One.app/Contents/MacOS/One" }
     static let store = EKEventStore()
-    static var calendarOK: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-    static func askCalendar() async -> Bool { (try? await store.requestFullAccessToEvents()) ?? false }
+    static var calendarOK: Bool { !Demo.on && EKEventStore.authorizationStatus(for: .event) == .fullAccess }  // never in One Demo
+    static func askCalendar() async -> Bool { Demo.on ? false : ((try? await store.requestFullAccessToEvents()) ?? false) }
     /// Calendars from a real account (Google, iCloud, Outlook…), not only the empty one on this Mac.
     static var calendarAccounts: Int {
         let st = EKEventStore()
@@ -29,9 +29,9 @@ enum Bridge {
     }
     static let accountsPage = URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")!
     static var mailAccounts: Int {
-        let r = applescript("tell application \"System Events\" to (name of processes) contains \"Mail\"")
+        let r = Demo.on ? nil : applescript("tell application \"System Events\" to (name of processes) contains \"Mail\"")
         _ = r
-        return Int(applescript("tell application \"Mail\" to count of accounts") ?? "") ?? 0
+        return Demo.on ? 0 : Int(applescript("tell application \"Mail\" to count of accounts") ?? "") ?? 0
     }
     @discardableResult static func applescript(_ src: String) -> String? {
         var err: NSDictionary?
@@ -66,7 +66,7 @@ enum Bridge {
 
     /// Handles "--cal" / "--mail" command lines. Returns an exit code, or nil if this isn't a bridge call.
     static func run(_ a: [String]) -> Int32? {
-        if let code = FolderApprovals.bridge(a) ?? BrainSearch.cli(a) { return code }  // `--search` too (BrainSearch.swift)
+        if let code = FolderApprovals.bridge(a) ?? BrainSearch.cli(a) ?? Demo.refuseBridge(a) { return code }  // `--search` too (BrainSearch.swift)
         guard let k = a.firstIndex(where: { $0 == "--cal" || $0 == "--mail" }) else { return nil }
         let rest = Array(a[(k + 1)...])
         let cmd = rest.first ?? "help"

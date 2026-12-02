@@ -154,5 +154,6 @@ enum TestWorld {
 
 extension Env {
     /// The person's own One, opened by them: the only mode that may move or drop their files and cards.
-    static var production: Bool { !selfTest && !commandLine && Bundle.main.bundleIdentifier == TestWorld.productionID }
+    /// One Demo opened by a person counts too: it keeps its own chat and shelf, in its own folder (Demo.swift).
+    static var production: Bool { !selfTest && !commandLine && (Bundle.main.bundleIdentifier == TestWorld.productionID || Demo.on) }
 }

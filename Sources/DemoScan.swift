@@ -39,7 +39,8 @@ enum DemoScan {
     /// Folders in the demo that hold programs, not anyone's data: a clone of the engine, the voice, their libraries.
     static let programDirs = [
         "Library/Application Support/One/engine", "Library/Application Support/One/voice", "Library/Application Support/One/hermes/installs",
-        "Library/Application Support/One/hermes/cache", "Library/Application Support/One/hermes/node", "Library/Application Support/One/tools-venv",
+        "Library/Application Support/One/hermes/cache", "Library/Application Support/One/hermes/node", "Library/Application Support/One/hermes/tools",
+        "Library/Application Support/One/tools-venv",
         ".cache", "Library/Caches",
     ]
     static var privateList: URL { Demo.realSupport.appendingPathComponent("demo-check-terms.txt") }
@@ -141,9 +142,79 @@ enum DemoScan {
     // MARK: Looking
 
     /// The whole check. `root`: the demo's folder; `prefs`: its settings as text; `images`: screenshots to read.
-    /// Not built yet: finds nothing (the check that needs it fails first, test-first).
     static func scan(root: URL, prefs: String, images: URL?, terms: [String], realHome: String = Demo.realHome) -> Report {
-        Report()
+        var rep = Report()
+        rep.terms = terms.count
+        // Programs, and One's own public names (its bundle id), are not his data.
+        let allowed = Demo.runtimes + [Demo.realSupport.path + "/engine", "ai.forjado.one"]
+        func look(_ raw: String, _ place: String, paths: Bool) {
+            // The shared program paths carry the account name; they are programs, not his data.
+            var text = raw
+            if paths { for a in allowed.sorted(by: { $0.count > $1.count }) { text = text.replacingOccurrences(of: a, with: "<program>") } }
+            for term in terms {
+                for s in matches(term, in: text).prefix(3) { rep.findings.append(Finding(term: term, place: place, snippet: s)) }
+            }
+            if paths {
+                for s in pathFindings(text, realHome: realHome, allowed: allowed).prefix(3) {
+                    rep.findings.append(Finding(term: "a path into the owner's home", place: place, snippet: s))
+                }
+            }
+        }
+        let fm = FileManager.default
+        let skip = programDirs.map { root.appendingPathComponent("home").appendingPathComponent($0).standardizedFileURL.path }
+        if let e = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) {
+            for case let u as URL in e {
+                let p = u.standardizedFileURL.path
+                if skip.contains(where: { p == $0 || p.hasPrefix($0 + "/") }) || u.lastPathComponent == "node_modules"
+                    || u.lastPathComponent == ".git"
+                {
+                    if skip.contains(p) || u.lastPathComponent == "node_modules" || u.lastPathComponent == ".git" { rep.skipped.append(p) }
+                    e.skipDescendants()
+                    continue
+                }
+                guard (try? u.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+                if let img = images, p.hasPrefix(img.standardizedFileURL.path + "/") { continue }  // screenshots are read below
+                guard let h = try? FileHandle(forReadingFrom: u) else { continue }
+                let d = (try? h.read(upToCount: 64 << 20)) ?? Data()
+                try? h.close()
+                rep.files += 1
+                look(text(d, ext: u.pathExtension.lowercased()), "file \(p)", paths: true)
+            }
+        }
+        look(prefs, "One Demo's settings", paths: true)
+        if let img = images {
+            let pics = ((try? fm.contentsOfDirectory(at: img, includingPropertiesForKeys: nil)) ?? []).filter {
+                ["png", "jpg", "jpeg"].contains($0.pathExtension.lowercased())
+            }.sorted { $0.path < $1.path }
+            for u in pics {
+                rep.images += 1
+                let words = read(u)
+                look(words, "screenshot \(u.lastPathComponent)", paths: false)
+                for s in matches(NSUserName(), in: words) where !terms.contains(NSUserName()) {
+                    rep.findings.append(Finding(term: NSUserName(), place: "screenshot \(u.lastPathComponent)", snippet: s))
+                }
+            }
+        }
+        return rep
+    }
+
+    /// A file's words. Text as it is; a database (the engine's conversations) as its runs of readable characters;
+    /// any other binary (sounds, pictures) has no words to read here.
+    static func text(_ d: Data, ext: String) -> String {
+        guard d.prefix(8192).contains(0) else { return String(decoding: d, as: UTF8.self) }
+        guard ["db", "sqlite", "sqlite3", "db-wal", "db-journal"].contains(ext) else { return "" }
+        var out = [UInt8]()
+        var run = [UInt8]()
+        for b in d {
+            if (b >= 0x20 && b < 0x7f) || b == 0x0a || b >= 0x80 {
+                run.append(b)
+            } else {
+                if run.count >= 6 { out += run + [0x0a] }
+                run.removeAll(keepingCapacity: true)
+            }
+        }
+        if run.count >= 6 { out += run }
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// The words in a picture, read on this Mac (Vision's accurate text recognition).

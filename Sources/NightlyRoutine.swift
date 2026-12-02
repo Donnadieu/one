@@ -99,6 +99,7 @@ enum NightlyRoutine {
     /// Makes the routine once and keeps its script and words current. Before every engine start (`ensureEngine`).
     /// Returns what it did, for the log and the checks.
     @discardableResult static func ensure() async -> String {
+        if Demo.on { return "not in One Demo" }  // the demo's routines are Sam's five, nothing else
         Improve.ensureSettings()
         writeScript()
         let all = jobs()

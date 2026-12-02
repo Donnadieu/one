@@ -3,6 +3,11 @@ import Foundation
 // MARK: - Routines that fix themselves: the words (RoutineCare.swift)
 
 extension RoutineCare {
+    /// Who the fixer waits on: the person's own name (it said "Omar" to everyone, and in One Demo it must say Sam).
+    static var owner: String {
+        let n = UserDefaults.standard.string(forKey: "userName") ?? ""
+        return n.isEmpty ? "the owner" : n
+    }
 
     static func siteName(_ site: String) -> String {
         let s = site.lowercased()
@@ -83,11 +88,11 @@ extension RoutineCare {
             + "3. If it's fixed, make up the missed run once: `hermes cron run \(j.id)` in the background (terminal background=true, "
             + "notify=true, output to a log file; it runs the whole job), within its daily limits, never repeating what already "
             + "went out, and not when its next run is less than an hour away.\n"
-            + "4. If only Omar can fix it (a sign-in, a code, a robot check, a yes), don't ask him yourself: run "
+            + "4. If only \(owner) can fix it (a sign-in, a code, a robot check, a yes), don't ask him yourself: run "
             + "`One --routine-care block \(j.id) --site <site> --kind <sign_in|code|check|approve|yes> --why \"<one plain line>\"`. "
             + "One shows him one needs-you item with Show me the window, tells his phone, reminds him, and catches the routine up "
             + "once it's done. Then stop.\n"
-            + "5. Answer in two short lines: the cause, and what you did (fixed and caught up, waiting on Omar, or couldn't fix and why)."
+            + "5. Answer in two short lines: the cause, and what you did (fixed and caught up, waiting on \(owner), or couldn't fix and why)."
         if let b = blocker {
             t += "\nOne already put up a needs-you item for this: \(b.why). If you get it working without him, the item clears by itself."
         }
@@ -124,7 +129,7 @@ extension RoutineCare {
         let what =
             c == "AI signed out"
             ? "the AI account the routines run on has no sign-in. Check it with `hermes auth list` and `hermes auth refresh`; "
-                + "if it needs Omar to sign in again, run `One --routine-care block <job id> --site claude.ai --kind sign_in --why "
+                + "if it needs \(owner) to sign in again, run `One --routine-care block <job id> --site claude.ai --kind sign_in --why "
                 + "\"<one plain line>\"` for each routine, then stop"
             : "the network was down (a host couldn't be found or reached). Check it's back (`curl -sI https://github.com`), "
                 + "waiting 2 minutes between tries for up to 30 minutes"
@@ -138,7 +143,7 @@ extension RoutineCare {
             + "2. Once it's fixed, make up each missed run once: `hermes cron run <job id>` in the background (terminal background=true, "
             + "notify=true, output to a log file), one at a time, skipping a routine whose next run already worked or is less than an "
             + "hour away, within its daily limits, never repeating what already went out.\n"
-            + "3. Answer in two short lines: the cause, and what you did (fixed and caught up, waiting on Omar, or couldn't fix and why)."
+            + "3. Answer in two short lines: the cause, and what you did (fixed and caught up, waiting on \(owner), or couldn't fix and why)."
     }
 
     /// What the fixer already on a cause is told when one more routine fails from it.

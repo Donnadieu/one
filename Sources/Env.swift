@@ -23,8 +23,10 @@ enum Env {
     static var support: URL {
         // A test never gets the real folder: ONE_SUPPORT_DIR, or the scratch folder TestWorld.enter() made.
         let base = ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"].map { URL(fileURLWithPath: $0) } ?? (selfTest ? TestWorld.scratch : nil)
+        // One Demo never uses the owner's One folder, even if it somehow kept the real home (Demo.swift).
         let u =
             base
+            ?? (Demo.on ? Demo.support : nil)
             ?? appSupportOne
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
@@ -58,6 +60,10 @@ enum Env {
         var e = ProcessInfo.processInfo.environment
         let h = NSHomeDirectory()
         e["PATH"] = "\(engineDir.path)/.hermes/bin:\(h)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        if Demo.on {  // only what the demo's engine needs; no ssh agent, tokens or the owner's name (Demo.swift)
+            e = Demo.engineVars(e)
+            e["PATH"] = Demo.path(engine: engineDir)
+        }
         e["HERMES_HOME"] = hermesHome.path
         e["PYTHONUNBUFFERED"] = "1"
         e["NO_COLOR"] = "1"
@@ -155,6 +161,7 @@ enum Access {
     }
     /// Everything in the home folder is closed except the engine itself, the brain and the folders the user approved.
     static func profile() -> String {
+        if Demo.on { return Demo.profile() }  // One Demo: its own folder only, the owner's home shut (Demo.swift)
         let h = NSHomeDirectory()
         func q(_ p: String) -> String {
             "(subpath \"" + p.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\")"

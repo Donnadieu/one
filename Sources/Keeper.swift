@@ -213,7 +213,7 @@ enum Keeper {
 
     /// At launch of the person's real One: keep it open from now on, and make sure the background job is on.
     static func started() {
-        guard Env.production else { return }
+        guard Env.production, !Demo.on else { return }  // One Demo: quit means quit, nothing reopens it
         var s = load()
         s.want = true
         s.app = Bundle.main.bundlePath
@@ -234,7 +234,7 @@ enum Keeper {
 
     /// One is quitting. A quit the person asked for turns the keeper off until One is opened again.
     static func quitting() {
-        guard Env.production else { return }
+        guard Env.production, !Demo.on else { return }
         var s = load()
         let off = poweringOffAt.map { Date().timeIntervalSince($0) < powerOffWindow } ?? false
         s.want = wantAfterQuit(restarting: restarting, poweringOff: off)
@@ -280,6 +280,7 @@ enum Keeper {
 
     /// Turns the background job on (once; macOS shows "One added a background item" the first time).
     static func register() {
+        if Demo.on { return }
         let svc = SMAppService.agent(plistName: plist)
         guard svc.status != .enabled else { return }
         do {

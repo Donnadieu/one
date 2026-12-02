@@ -104,7 +104,7 @@ part 1 "One Demo: a copy to show other people, with none of the owner's things (
 # Its own bundle id (ai.forjado.one.demo), a scratch demo folder, no ONE_SUPPORT_DIR: the check plants the owner's
 # brain note, One memory, a Keychain item and a hidden browser on 9223, and the demo must reach none of them.
 DAPP=$(tools/test-copy.sh demo "$T/demoapp"); mkdir -p "$T/demo"
-check "One Demo opens in its own folder; Sam's made-up brain, bots, routines and chat; the owner's brain, memory, Keychain and hidden browser out of reach; the safety scan catches a planted name, phone, path and screenshot" bash -c "env -u ONE_SUPPORT_DIR ONE_DEMO_ROOT=$T/demo/root $DAPP/Contents/MacOS/One --test-demo | tee $T/demo/out.txt | grep -q '^demo ok'"
+check "One Demo opens in its own folder; Sam's made-up brain, bots, routines and chat; the owner's brain, memory, Keychain and hidden browser out of reach; the safety scan catches a planted name, phone, path and screenshot" bash -c "env -u ONE_SUPPORT_DIR ONE_DEMO_ROOT=$T/demo/root $DAPP/Contents/MacOS/One --test-demo > $T/demo/out.txt 2>&1; grep -E '✗|FAILED|found|refusing' $T/demo/out.txt | tail -5; grep -q '^demo ok' $T/demo/out.txt"
 check "tools/demo-app.sh makes One Demo from the build: its own id and name, no keeper" bash -c "tools/demo-app.sh $T/demo/made >/dev/null && [ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' '$T/demo/made/One Demo.app/Contents/Info.plist')\" = ai.forjado.one.demo ] && [ ! -e '$T/demo/made/One Demo.app/Contents/Library/LaunchAgents' ]"
 
 part 1 "KeePass overlay"

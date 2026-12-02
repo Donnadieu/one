@@ -184,7 +184,7 @@ extension Model {
     }
 
     func runHelper(_ id: UUID, _ text: String, images: [String]) async {
-        guard let sid = helpers.first(where: { $0.id == id })?.sid else { return }
+        guard case let (sid, text)? = await conversation(id, text) else { return }  // One Demo's made-up ones get a real one (ModelDemo)
         helperLive.remove(id)
         learnHelperStart(id)
         syncLookOnly(id)  // a look-only helper's conversation (new after a restart or Start again) keeps its mark

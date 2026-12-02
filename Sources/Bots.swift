@@ -209,6 +209,7 @@ enum Bots {
 
     /// Every turn of a bot's own conversation.
     static func rules(_ b: BotInfo, user: String) -> String {
+        if b.president == true { return Presidents.rules(b, user: user) }  // the room's own AI (Presidents.swift)
         let who = user.isEmpty ? "them" : user
         return """
 
@@ -317,6 +318,6 @@ extension Model {
         let away = archivedBots.compactMap(\.bot?.name)
         let archived = away.isEmpty ? "" : "\nArchived (off the left, kept; [restore-bot: …] brings one back): " + away.joined(separator: ", ")
         return "\n\n(One app note, not from the user: their bots right now. Don't repeat a bot's result; tap its orb on the left to see it.\n"
-            + lines.joined(separator: "\n") + archived + ")"
+            + lines.joined(separator: "\n") + archived + presidentNews() + ")"
     }
 }

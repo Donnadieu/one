@@ -324,7 +324,7 @@ extension Model {
         let log = Activity.all().filter { now.timeIntervalSince($0.at) < 86400 }
         let yesterday = Bots.today(now.addingTimeInterval(-86400))
         var rows: [String] = []
-        for h in bots {
+        for h in bots + presidents {
             guard let b = h.bot else { continue }
             let mine = log.filter { $0.helper == h.id.uuidString }
             let notes = BotRoom.lines(b, now: now, notes: false).filter { $0.day >= yesterday && !$0.text.contains("] Did: ") }

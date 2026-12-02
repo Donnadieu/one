@@ -35,7 +35,7 @@ extension Model {
     /// The bot a handoff names: an active bot (any room) by its exact name, never the sender itself.
     func handoffReceiver(_ name: String, not sender: UUID?) -> Helper? {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return bots.first { $0.id != sender && $0.title.lowercased() == n }
+        return (bots + presidents).first { $0.id != sender && $0.title.lowercased() == n }
     }
 
     /// Files one handoff and wakes the receiver in its own chat with the job (nothing of the sender's room goes with it).

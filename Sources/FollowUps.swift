@@ -158,7 +158,8 @@ extension Model {
     }
 
     func nextUpForHelper(_ id: UUID) {
-        guard !paused, isReady, let h = helpers.first(where: { $0.id == id }), h.state != "working", !asleep(h), h.sid != nil else { return }
+        guard !paused, isReady, let h = helpers.first(where: { $0.id == id }), h.state != "working", !asleep(h) else { return }
+        guard h.sid != nil else { return presidentSession(id) }  // a president's chat opens on first use (Presidents.swift)
         let batch = leadingWaiting(helper: id)
         guard !batch.isEmpty else { return }
         followUps.removeAll { f in batch.contains { $0.id == f.id } }

@@ -1,0 +1,23 @@
+name: red-proof-probe
+# TEMPORARY scratch branch, never merged: proves tools/red-first.sh on a real runner.
+on:
+  push:
+    branches: [helper/tests-under-3-minutes-3e90-redproof]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1); sudo xcode-select -s "$X"
+      - name: Build the head
+        env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
+        run: ./build.sh 2>&1 | grep -E " error:|compiled in"
+      - name: Red first
+        env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
+        run: tools/red-first.sh 1199e66c059fb2119deec96ba4fba141487748b5

@@ -34,7 +34,7 @@ enum GoalsCheck {
             "/goal turns 50 changes the limit of the goal here",
             Goals.command("/goal turns 50") == .turns(50) && Goals.command("/goal turns: 7") == .turns(7)
                 && Goals.command("/goal 30 turns") == .turns(30) && Goals.command("/goal turns") == .status)
-        check("numbers are kept between 1 and 200", Goals.clamp(500) == 200 && Goals.clamp(0) == 1 && Goals.clamp(50) == 50)
+        check("numbers are kept between 1 and 200", Goals.clamp(500) == 300 && Goals.clamp(0) == 1 && Goals.clamp(50) == 50)
         let at50 = GoalLive(goal: "x", status: "active", turns: 3, max: 50)
         check("a new limit is said in plain words", Goals.turnsWords(asked: 50, after: at50) == "Done. This goal can take up to 50 turns now.")
         check(

@@ -4,62 +4,79 @@
 # A commit that adds a check before its fix carries a trailer naming that check:
 #     Red-first: --test-connections-switch
 #     Red-first: tools/restart-wait-check.sh --no-build
-# For every such commit between the pull request's base and its head, this builds THAT commit (incremental, from the
-# compiled files the run already has), runs the named check there and requires it to FAIL, then runs it on the head and
-# requires it to PASS. Push the check and the fix together: one run proves both, no `-red` branch, no second wait.
-#   A value starting with tools/ (or python3 tools/) runs as a command in that commit's tree, already built: give a
+# For every such commit between the pull request's base and its head, this builds THAT commit, runs the named check
+# there and requires it to FAIL, then builds the head again and requires the check to PASS. Push the check and the fix
+# together: one run proves both, no `-red` branch, no second wait.
+#   A value starting with tools/ (or python3 tools/) runs as a command in the tree, already built: give a
 #   script --no-build.
 #   Anything else is handed to One itself: <test copy>/One <value>, with its own scratch folder.
 # A check that can't run (it doesn't exist yet, the commit doesn't compile, the test refuses) is not a red proof.
+# It switches THIS checkout to each red commit and back, so the build stays incremental: the compiled files are keyed
+# by their paths, and a second checkout elsewhere compiled everything again (2 minutes). CI's checkout is throwaway.
 #   tools/red-first.sh <base sha>
 set -u
-cd "$(dirname "$0")/.." || exit 1
+# Switching the checkout rewrites this very file, and bash reads a script as it runs: run from a copy.
+if [ -z "${RED_FIRST_ROOT:-}" ]; then
+  cd "$(dirname "$0")/.." || exit 1
+  D=$(mktemp -d "${TMPDIR:-/tmp}/one-red-first-sh.XXXXXX"); cp tools/red-first.sh tools/ci-only.sh "$D/"
+  RED_FIRST_ROOT=$PWD exec bash "$D/red-first.sh" "$@"
+fi
+cd "$RED_FIRST_ROOT" || exit 1
 BASE=${1:?base sha}
-ROOT=$PWD
+HEAD_SHA=$(git rev-parse HEAD)
 W=$(mktemp -d "${TMPDIR:-/tmp}/one-red-first.XXXXXX")
-trap 'git -C "$ROOT" worktree remove --force "$W/tree" >/dev/null 2>&1; rm -rf "$W"' EXIT
-fails=0; found=0
-# One check run: $1 = tree, $2 = the trailer's value, $3 = scratch name. Its output in $W/<name>.txt, its exit code back.
+# shellcheck disable=SC2329  # the EXIT trap calls it
+back() { git checkout -q --detach -f "$HEAD_SHA" >/dev/null 2>&1; rm -rf "$W" "$(dirname "$0")"; }
+trap back EXIT
+fails=0
+build() { ./build.sh > "$W/build.txt" 2>&1 || { grep " error:" "$W/build.txt" | head -5 | sed 's/^/      /'; return 1; }; }
+# One check run in this checkout: $1 = the trailer's value, $2 = scratch name. Output in $W/<name>.txt, exit code back.
 run_check() {
-  local tree=$1 what=$2 name=$3 app
+  local what=$1 name=$2 app
   mkdir -p "$W/$name"
   if [[ $what == tools/* || $what == "python3 tools/"* ]]; then
-    (cd "$tree" && ONE_SUPPORT_DIR="$W/$name" perl -e 'alarm 240; exec @ARGV' bash -c "$what") > "$W/$name.txt" 2>&1
+    ONE_SUPPORT_DIR="$W/$name" perl -e 'alarm 240; exec @ARGV' bash -c "$what" > "$W/$name.txt" 2>&1
   else
-    app=$(cd "$tree" && tools/test-copy.sh "red-first-$name" "$W/$name-app.noindex") || return 99
+    app=$(tools/test-copy.sh "red-first-$name" "$W/$name-app.noindex") || return 99
     # shellcheck disable=SC2086  # the trailer's value is the arguments, split on spaces on purpose
     ONE_SUPPORT_DIR="$W/$name" perl -e 'alarm 240; exec @ARGV' "$app/Contents/MacOS/One" $what > "$W/$name.txt" 2>&1
   fi
 }
-for c in $(git rev-list --reverse "$BASE..HEAD"); do
-  while IFS= read -r what; do
-    [ -n "$what" ] || continue
-    found=$((found + 1)); short=$(git rev-parse --short "$c")
-    echo "Red first: '$what' on $short ($(git log -1 --format=%s "$c" | cut -c1-80))"
-    git worktree remove --force "$W/tree" >/dev/null 2>&1
-    git worktree add -q --detach "$W/tree" "$c" || { echo "  ✗ couldn't check out $short"; fails=$((fails + 1)); continue; }
-    # Its own copy of the compiled files, so the run's cache keeps the head's.
-    rm -rf "$W/cache"; [ -n "${ONE_BUILD_CACHE:-}" ] && [ -d "$ONE_BUILD_CACHE" ] && cp -cR "$ONE_BUILD_CACHE" "$W/cache" 2>/dev/null
-    if ! (cd "$W/tree" && ONE_BUILD_CACHE="$W/cache" ./build.sh > "$W/build.txt" 2>&1); then
-      echo "  ✗ $short doesn't build, so its check can't be shown failing:"; grep " error:" "$W/build.txt" | head -5 | sed 's/^/      /'
-      fails=$((fails + 1)); continue
-    fi
-    run_check "$W/tree" "$what" red; rc=$?
-    if [ $rc = 0 ]; then
-      echo "  ✗ it PASSED on $short, before the fix: it doesn't catch the bug"; tail -5 "$W/red.txt" | sed 's/^/      /'
-      fails=$((fails + 1)); continue
-    fi
-    if [ $rc = 99 ] || grep -qE '^refusing:|unknown (option|mode)|No such file' "$W/red.txt"; then
-      echo "  ✗ it didn't run on $short (exit $rc), so its failing proves nothing:"; tail -5 "$W/red.txt" | sed 's/^/      /'
-      fails=$((fails + 1)); continue
-    fi
-    echo "  ✓ red on $short, as it should be (exit $rc):"; grep -E "✗|FAIL" "$W/red.txt" | head -5 | sed 's/^/      /'
-    run_check "$ROOT" "$what" green; rc=$?
-    if [ $rc = 0 ]; then echo "  ✓ green on the head"; else
-      echo "  ✗ still red on the head (exit $rc):"; tail -8 "$W/green.txt" | sed 's/^/      /'; fails=$((fails + 1))
-    fi
-  done < <(git log -1 --format='%(trailers:key=Red-first,valueonly,separator=%x0A)' "$c")
-done
-[ $found = 0 ] && { echo "No Red-first: trailer in this pull request's commits (nothing to prove here)."; exit 0; }
+# Every (commit, check) first, read before the checkout moves.
+for c in $(git rev-list --reverse "$BASE..$HEAD_SHA"); do
+  git log -1 --format='%(trailers:key=Red-first,valueonly,separator=%x0A)' "$c" | while IFS= read -r what; do
+    [ -n "$what" ] && printf '%s\t%s\n' "$c" "$what"
+  done
+done > "$W/list.tsv"
+[ -s "$W/list.tsv" ] || { echo "No Red-first: trailer in this pull request's commits (nothing to prove here)."; exit 0; }
+found=$(wc -l < "$W/list.tsv" | tr -d ' ')
+n=0
+while IFS=$'\t' read -r c what; do
+  n=$((n + 1)); short=$(git rev-parse --short "$c")
+  echo "Red first: '$what' on $short ($(git log -1 --format=%s "$c" | cut -c1-80))"
+  git checkout -q --detach -f "$c" || { echo "  ✗ couldn't check out $short"; fails=$((fails + 1)); continue; }
+  if ! build; then echo "  ✗ $short doesn't build, so its check can't be shown failing"; fails=$((fails + 1)); continue; fi
+  run_check "$what" "red$n"; rc=$?
+  if [ $rc = 0 ]; then
+    echo "  ✗ it PASSED on $short, before the fix: it doesn't catch the bug"; tail -5 "$W/red$n.txt" | sed 's/^/      /'
+    fails=$((fails + 1))
+  elif [ $rc = 99 ] || grep -qE '^refusing:|unknown (option|mode)|No such file|command not found' "$W/red$n.txt"; then
+    echo "  ✗ it didn't run on $short (exit $rc), so its failing proves nothing:"; tail -5 "$W/red$n.txt" | sed 's/^/      /'
+    fails=$((fails + 1))
+  else
+    echo "  ✓ red on $short, as it should be (exit $rc):"; grep -E "✗|FAIL" "$W/red$n.txt" | head -5 | sed 's/^/      /'
+    echo "$what" >> "$W/green.list"
+  fi
+done < "$W/list.tsv"
+# Back to the head, built again (incremental), and each check that was red must pass there.
+if ! { git checkout -q --detach -f "$HEAD_SHA" && build; }; then echo "  ✗ the head doesn't build again"; exit 1; fi
+n=0
+while IFS= read -r what; do
+  n=$((n + 1))
+  run_check "$what" "green$n"; rc=$?
+  if [ $rc = 0 ]; then echo "  ✓ '$what' is green on the head"; else
+    echo "  ✗ '$what' is still red on the head (exit $rc):"; tail -8 "$W/green$n.txt" | sed 's/^/      /'; fails=$((fails + 1))
+  fi
+done < <(cat "$W/green.list" 2>/dev/null)
 [ $fails = 0 ] && echo "red-first ok ($found)" || echo "red-first FAILED ($fails of $found)"
 exit $((fails > 0))

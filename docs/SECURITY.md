@@ -38,7 +38,7 @@ boundaries today, not an aspirational version of them.
   decided by Hermes's own scripts (`google_api.py gmail labels`,
   `setup.py --check-live`), which print label names and status lines, never
   a token; One keeps only on/off, the account address and a plain line in
-  `Support/connections-check.json`. Disconnect runs Hermes's
+  `Support/mail-calendar-check.json`. Disconnect runs Hermes's
   `setup.py --revoke` (revokes the token with Google, deletes it) for every
   account One holds, then deletes One's own copies under `google_tokens/`.
   A token copied from another Hermes on the same Mac shares that grant, so

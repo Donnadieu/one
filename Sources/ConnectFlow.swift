@@ -134,14 +134,14 @@ struct ConnectFlow {
             return .failed(
                 "Google sign-in didn't finish, so \(what) isn't connected. Tap Connect \(id == "Calendar" ? "Google" : "Gmail") to try again.")
         }
-        // Connected only once Hermes's own check reads it with the new token (ConnectionCheck.swift), never on the sign-in alone.
+        // Connected only once Hermes's own check reads it with the new token (MailCalendarCheck.swift), never on the sign-in alone.
         note("Signed in as \(r.email). Checking with Google that \(what) works…")
-        let v = await ConnectionCheck.run()
+        let v = await MailCalendarCheck.run()
         let gm = v["gmail"]?.on == true
         let gc = v["google-calendar"]?.on == true
         guard id == "Calendar" ? gc : gm else {
             return .failed(
-                ConnectionCheck.problem(id) ?? "Signed in as \(r.email), but Google didn't let One read \(what). Tap Connect to try again.")
+                MailCalendarCheck.problem(id) ?? "Signed in as \(r.email), but Google didn't let One read \(what). Tap Connect to try again.")
         }
         let read =
             r.subject.map { "Newest message: \u{201C}\($0)\u{201D}." } ?? (gm ? "Your inbox is empty, so there was no message to read yet." : "")
@@ -184,7 +184,7 @@ struct ConnectFlow {
         let d = UserDefaults.standard
         d.set(true, forKey: "mailConnected")
         d.set(with, forKey: "mailWith")
-        ConnectionCheck.record(
+        MailCalendarCheck.record(
             "mac-mail", .init(on: true, line: "\(MailProvider.title(with)) through Mac Mail (\(a.who))", tile: "Email", chip: with, who: [a.who]))
         let read =
             subject.map { "A message there: \u{201C}\($0)\u{201D}." }
@@ -199,7 +199,7 @@ struct ConnectFlow {
         }
         let mac = with == "Mac Calendar"
         let what = mac ? with : (MailProvider.google(with) ? "Google" : MailProvider.accountsLabel(with)) + " Calendar"
-        if with == "Mac Calendar", case .ok(let n) = ConnectionCheck.probes.macCalendar() {
+        if with == "Mac Calendar", case .ok(let n) = MailCalendarCheck.probes.macCalendar() {
             return .connected("Connected: Mac Calendar (\(n) calendar\(n == 1 ? "" : "s")). I can see them now.")
         }
         if await calendarAccounts() > 0 { return .connected("Connected: your calendars on this Mac. I can see them now.") }

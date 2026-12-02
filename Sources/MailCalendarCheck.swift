@@ -14,7 +14,8 @@ import Foundation
 // - A browser Gmail built together ("Something else…"): the hidden browser's Google sign-in cookies.
 // Disconnect removes what One holds (Hermes's sign-out for Google, the Mac's permission for Calendar) and stays off.
 // A source that worked and then stops is said once in the chat, with one fix (`Model.tendConnections`).
-// Shared shape for every connector: a verdict is on only after a check passed; its line says what or why.
+// A verdict is on only after a check passed; its line says what, or why and the one fix. `result(_:deep:)` gives a
+// tile's answer in the shape of the shared connection check, so Email and Calendar plug into it with one line.
 
 /// The Mac's own Calendar, as One reads it with EventKit (the engine can't reach it inside the folder lock).
 enum MacCalendar {
@@ -45,7 +46,7 @@ enum MacCalendar {
     }
 }
 
-enum ConnectionCheck {
+enum MailCalendarCheck {
     struct Verdict: Codable, Equatable, Sendable {
         var on: Bool
         var line: String  // on: what's connected; off: why, and the one fix
@@ -76,7 +77,7 @@ enum ConnectionCheck {
         }
     }
     nonisolated(unsafe) static var probes = Probes()
-    static var file: URL { Env.support.appendingPathComponent("connections-check.json") }
+    static var file: URL { Env.support.appendingPathComponent("mail-calendar-check.json") }
 
     static func stored() -> [String: Verdict] {
         guard let d = try? Data(contentsOf: file) else { return [:] }
@@ -243,6 +244,26 @@ enum ConnectionCheck {
         v.values.filter { $0.tile == tile && $0.on }.map(\.chip)
     }
 
+    // MARK: For the shared connection check
+    /// One tile's answer in the shape of the shared "Connected only after a real check" (being built for Passwords
+    /// at the same time, Dec 2 2026): nil = nothing set up; else ok and one plain line with its fix. `deep` runs every
+    /// check now (Hermes's Google check takes about a second per account); otherwise the last one is read. Once that
+    /// lands, Email and Calendar plug in with one line each:
+    /// `ConnectionCheck.register("Email") { MailCalendarCheck.result("Email", deep: $0).map { .init(ok: $0.ok, line: $0.line) } }`
+    static func result(_ tile: String, deep: Bool) -> (ok: Bool, line: String)? {
+        if deep {
+            let done = DispatchSemaphore(value: 0)
+            Task.detached {
+                await run()
+                done.signal()
+            }
+            done.wait()
+        }
+        let v = verdicts()
+        if let l = label(tile, v) { return (true, "\(tile) is connected: \(l).") }
+        return problem(tile, v).map { (false, $0) }
+    }
+
     // MARK: Disconnect
 
     /// Disconnects a tile's sources (or only the chip they picked), removing what One holds, and checks again.
@@ -276,8 +297,8 @@ extension Model {
     /// Every 15 minutes (and on demand): the real check again. A source that worked and stopped is said once, with
     /// its one fix, in the chat and on the orb. Never for something they disconnected.
     func tendConnections() async {
-        await ConnectionCheck.run()
-        var v = ConnectionCheck.stored()
+        await MailCalendarCheck.run()
+        var v = MailCalendarCheck.stored()
         let due = v.keys.sorted().filter { k in v[k].map { !$0.on && $0.broke && !$0.told && !$0.byYou } ?? false }
         guard !due.isEmpty else { return }
         var lines = due.compactMap { v[$0]?.line }
@@ -288,7 +309,7 @@ extension Model {
                 ]
         }
         for k in due { v[k]?.told = true }
-        ConnectionCheck.save(v)
+        MailCalendarCheck.save(v)
         for line in lines {
             bubbles.append(Bubble(fromMe: false, text: line))
             Floater.shared.note(line)

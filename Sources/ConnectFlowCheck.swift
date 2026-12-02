@@ -28,17 +28,17 @@ extension HelperStress {
         let keys = ["googleConnected", "mailConnected", "mailWith", "googleAccounts"]
         func clean() {
             keys.forEach { d.removeObject(forKey: $0) }
-            for u in [ConnectionCheck.file, HermesGoogle.tokens, HermesGoogle.defaultToken] { try? FileManager.default.removeItem(at: u) }
+            for u in [MailCalendarCheck.file, HermesGoogle.tokens, HermesGoogle.defaultToken] { try? FileManager.default.removeItem(at: u) }
         }
         clean()
         // Hermes's own Google check, as a stand-in: a token on file reads Gmail and Calendar (HonestConnectCheck.swift).
-        var probes = ConnectionCheck.Probes()
+        var probes = MailCalendarCheck.Probes()
         probes.perAccount = { true }
         probes.google = { e in .init(email: e, gmail: .ok, calendar: .ok) }
         probes.mailAccounts = { nil }
         probes.macCalendar = { .noPermission }
-        ConnectionCheck.probes = probes
-        defer { ConnectionCheck.probes = .init() }
+        MailCalendarCheck.probes = probes
+        defer { MailCalendarCheck.probes = .init() }
         let gmail = MailAccount(name: "Google", kind: "imap", server: "imap.gmail.com", emails: ["ek.sample@gmail.com"])
         let icloud = MailAccount(name: "iCloud", kind: "iCloud", server: "p42-imap.mail.me.com", emails: ["ek.sample@icloud.com"])
         let outlook = MailAccount(name: "Outlook", kind: "imap", server: "outlook.office365.com", emails: ["ek.sample@outlook.com"])

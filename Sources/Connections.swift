@@ -217,11 +217,11 @@ enum Bridge {
     static let mailHelp = "Mail commands: accounts, list [n], read ID, search WORDS, draft TO SUBJECT BODY (opens a draft; never sends)"
 
     /// Told to the assistant every turn, so it knows what's connected and how to use it. Only what a real check
-    /// found (ConnectionCheck.swift), never a saved label.
+    /// found (MailCalendarCheck.swift), never a saved label.
     static var note: String {
         var parts: [String] = []
         let fake = FakeMail.path != nil  // a test inbox: nothing else from this Mac
-        let v = fake ? [:] : ConnectionCheck.stored()
+        let v = fake ? [:] : MailCalendarCheck.stored()
         if calendarOK && !MacCalendar.off && !fake {
             parts.append(
                 "CALENDAR is connected: run `\(exe) --cal list 7` (next 7 days), `--cal add \"title\" 2026-10-24T15:00 2026-10-24T16:00`, `--cal remove ID`, `--cal calendars`. Before adding, check for clashes and say them. Adding to their own calendar is fine on your own; inviting other people needs their yes."
@@ -313,9 +313,9 @@ struct ConnectionsWorld: View {
     nonisolated static func connected() -> [String] {
         var c = ["Files", "Web"] + BackupCard.connectedIDs
         if MyChrome.connected { c.append("Browser") }  // only their Chrome's copy: another hidden browser must leave Connect tappable
-        // Email and Calendar only after a real check (ConnectionCheck.swift); a browser Gmail built together too.
-        for x in custom() where !c.contains(x.id) && !ConnectionCheck.browserGoogle(x) { c.append(x.id) }
-        for t in ConnectionCheck.onTiles() where !c.contains(t) { c.append(t) }
+        // Email and Calendar only after a real check (MailCalendarCheck.swift); a browser Gmail built together too.
+        for x in custom() where !c.contains(x.id) && !MailCalendarCheck.browserGoogle(x) { c.append(x.id) }
+        for t in MailCalendarCheck.onTiles() where !c.contains(t) { c.append(t) }
         if UserDefaults.standard.string(forKey: "passwordsWith") != nil { c.append("Passwords") }
         return c
     }
@@ -388,7 +388,7 @@ struct ConnectionsWorld: View {
             .task {
                 guard fixedT == nil else { return }
                 await reload()
-                await ConnectionCheck.refresh(fresh: 60)  // a real check when it opens, at most once a minute
+                await MailCalendarCheck.refresh(fresh: 60)  // a real check when it opens, at most once a minute
                 await reload()
             }
     }
@@ -455,7 +455,7 @@ struct ConnectionsWorld: View {
         switch await ConnectFlow().run(id, with, note: { note = $0 }) {
         case .connected(let line):
             m.markConnected(id)
-            if MailProvider.google(with) { ConnectionCheck.onTiles().forEach { m.markConnected($0) } }  // one Google sign-in, both
+            if MailProvider.google(with) { MailCalendarCheck.onTiles().forEach { m.markConnected($0) } }  // one Google sign-in, both
             note = line
             Task { await reload() }
             Task { _ = await Speaker.shared.sayNow(line) }
@@ -468,10 +468,10 @@ struct ConnectionsWorld: View {
     }
     func disconnect(_ id: String) {
         let d = UserDefaults.standard
-        if id == "Email" || id == "Calendar" {  // removes what One holds; the check then says off (ConnectionCheck)
-            let only = option.flatMap { ConnectionCheck.chips(id).contains($0) ? $0 : nil }
+        if id == "Email" || id == "Calendar" {  // removes what One holds; the check then says off (MailCalendarCheck)
+            let only = option.flatMap { MailCalendarCheck.chips(id).contains($0) ? $0 : nil }
             Task {
-                await ConnectionCheck.disconnect(id, only: only)
+                await MailCalendarCheck.disconnect(id, only: only)
                 option = nil
                 picked = nil
                 await reload()
@@ -501,7 +501,7 @@ struct ConnectionsWorld: View {
             VStack(spacing: 12) {
                 let opts = options(n.id)
                 let mine = now.custom.first { $0.id == n.id }
-                let checked = ConnectionCheck.chips(n.id)  // only what a real check found
+                let checked = MailCalendarCheck.chips(n.id)  // only what a real check found
                 if !opts.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(opts, id: \.self) { o in
@@ -543,7 +543,7 @@ struct ConnectionsWorld: View {
                     }
                 case "on":
                     HStack(spacing: 18) {
-                        if let l = ConnectionCheck.label(n.id) {
+                        if let l = MailCalendarCheck.label(n.id) {
                             Label("Connected · \(l)", systemImage: "checkmark").font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(Color(hex: 0xBFE3CC)).lineLimit(2)
                         } else if let mine {
@@ -573,7 +573,7 @@ struct ConnectionsWorld: View {
                     Text("Not built yet. Tap Something else… to try building it together (experimental).").font(.system(size: 13)).foregroundStyle(
                         WorldLook.cream.opacity(0.5))
                 }
-                if let note = note ?? (state(n.id) == "off" ? ConnectionCheck.problem(n.id) : nil) {
+                if let note = note ?? (state(n.id) == "off" ? MailCalendarCheck.problem(n.id) : nil) {
                     Text(note).font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xE8B48A)).multilineTextAlignment(.center).frame(maxWidth: 440)
                 }
             }

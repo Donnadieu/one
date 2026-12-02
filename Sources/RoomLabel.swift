@@ -104,7 +104,8 @@ enum RoomLabel {
         guard let k = args.firstIndex(of: "--room-label") else { return 2 }
         let rest = Array(args[(k + 1)...])
         if rest.isEmpty {
-            for r in Bots.rooms() {
+            var seen = Set<String>()
+            for r in Bots.rooms() where seen.insert(r.path).inserted {  // a shared room can be listed twice
                 let u = URL(fileURLWithPath: r.path, isDirectory: true)
                 print("\(r.name): \(of(u) ?? "(shows its name)")")
             }

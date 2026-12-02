@@ -13,9 +13,12 @@ enum HandoffsCheck {
         let fm = FileManager.default
         let keepHelpers = m.helpers
         let keepFollowUps = m.followUps
+        let keepPaused = m.paused
+        m.paused = true  // held in each bot's line of messages, so the checks can read it before a turn takes it
         defer {
             m.helpers = keepHelpers
             m.followUps = keepFollowUps
+            m.paused = keepPaused
         }
         let base = Env.support.appendingPathComponent("handoffs-check", isDirectory: true)
         try? fm.removeItem(at: base)
@@ -153,6 +156,18 @@ enum HandoffsCheck {
         m.noteActivity(gm.id, now: t0)
         check("the sender is told there's no bot called that", reply(gm).contains("no bot called Zeus"))
         check("and Iris gets a flagged line at once", m.activityNews().contains("⚑"))
+
+        print("8. the real path: when CTO VCFG's turn takes the message, the handoff is picked up")
+        m.followUps = []
+        try? fm.removeItem(at: Handoffs.dir)
+        m.update(gm.id) { $0.reply = "[handoff: CTO VCFG | Recheck the apply page]" }
+        m.noteActivity(gm.id)
+        check("held while One is paused: filed, not picked up", Handoffs.load().first?.picked == nil && woke(cto).count == 1)
+        m.paused = false
+        m.nextUpForHelper(cto.id)
+        let real = Handoffs.load().first
+        check("its turn starting on it marks it picked up (engine ready: \(m.isReady))", real?.picked != nil && woke(cto).isEmpty)
+        m.paused = true
         try? fm.removeItem(at: base)
         try? fm.removeItem(at: Handoffs.dir)
     }

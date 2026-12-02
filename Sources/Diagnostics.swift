@@ -14,6 +14,7 @@ enum Diagnostics {
         RepoTurnsCheck.main(args)  // `--test-repo-turns` (RepoQueue.swift)
         PhoneHandoffCheck.main(args)  // `--test-phone-handoff`
         Pulse.cli(args)  // `--crash-line <pid>`: the one-line crash summary Pulse logs after a crash
+        RoomLabel.cli(args)  // `--room-label ["<room>" "<label>" | "<room>" --clear]` (RoomLabel.swift)
         LinkGuard.cli(args)  // `--link-guard [--dry-run]`, `--test-link-guard`, `--test-rooms-privacy`, `--render-share-rooms`
     }
 }

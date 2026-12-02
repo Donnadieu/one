@@ -150,7 +150,7 @@ struct BotsColumn: View {
         }
         return order.compactMap { p in
             guard let hs = by[p], let b = hs.first?.bot else { return nil }
-            return Group(name: b.room, path: p, isPrivate: Bots.isPrivateSoon(b), bots: hs)
+            return Group(name: Bots.roomShown(b), path: p, isPrivate: Bots.isPrivateSoon(b), bots: hs)
         }
     }
 
@@ -385,7 +385,7 @@ struct KeepBotCard: View {
                             HStack(spacing: 4) {
                                 if room == r.path { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
                                 if r.isPrivate { Image(systemName: "lock.fill").font(.system(size: 8)) }
-                                Text(r.name).font(.system(size: 12))
+                                Text(RoomLabel.soon(r.path) ?? r.name).font(.system(size: 12))
                             }
                             .padding(.horizontal, 9).frame(height: 24)
                             .overlay(Capsule().strokeBorder(WorldLook.cream.opacity(room == r.path ? 0.7 : 0.18)))

@@ -9,7 +9,7 @@ enum BotsRender {
     static let names =
         [
             "bots-home", "bots-collapsed", "bots-make", "bots-keep", "bots-chat", "bots-first", "bots-routines", "bots-asks", "bots-asks-home",
-            "routine-ask",
+            "routine-ask", "bots-roles",
         ]
         + BotsManageRender.names + ChatTodayRender.names
 
@@ -29,6 +29,7 @@ enum BotsRender {
         UserDefaults.standard.set(name == "bots-collapsed", forKey: "botsCollapsed")
         defer { UserDefaults.standard.removeObject(forKey: "botsCollapsed") }
         HelperCard.stillKeeping = false
+        roles = name == "bots-roles"
         if name == "bots-routines" {
             routines(dir, path)
         } else {
@@ -45,14 +46,20 @@ enum BotsRender {
         let mine: Helper
     }
 
+    /// `bots-roles`: each room shows its role on the left (room.yaml `role:`, RoomLabel.swift), in a brain of its own.
+    nonisolated(unsafe) static var roles = false
+    static let rolesByFolder = ["co-founder-room": "President of Ventures", "work-room": "President of Work", "personal-room": "President of Life"]
+
     /// Three rooms (Co-Founder and Work open, Personal private) and four bots with a few days of memory each.
     @MainActor static func bots(_ dir: String) -> Fake {
-        let root = URL(fileURLWithPath: dir).appendingPathComponent("render-brain", isDirectory: true)
+        let root = URL(fileURLWithPath: dir).appendingPathComponent(roles ? "render-brain-roles" : "render-brain", isDirectory: true)
         func room(_ folder: String, _ title: String, open: Bool) -> URL {
             let u = root.appendingPathComponent(folder, isDirectory: true)
             try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
-            if open {
-                try? "title: \"\(title)\"\nprivate: false\n".write(to: u.appendingPathComponent("room.yaml"), atomically: true, encoding: .utf8)
+            let role = roles ? rolesByFolder[folder].map { "role: \"\($0)\"\n" } : nil
+            if open || role != nil {
+                try? "title: \"\(title)\"\n\(role ?? "")private: \(!open)\n".write(
+                    to: u.appendingPathComponent("room.yaml"), atomically: true, encoding: .utf8)
             }
             return u
         }

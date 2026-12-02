@@ -329,7 +329,7 @@ extension Model {
             let notes = BotRoom.lines(b, now: now, notes: false).filter { $0.day >= yesterday && !$0.text.contains("] Did: ") }
             if Bots.isPrivate(b) {
                 rows.append(
-                    "- A bot in the private room \(b.room): \(mine.count) thing\(mine.count == 1 ? "" : "s") done outside its notes, \(notes.count) new note\(notes.count == 1 ? "" : "s") (headline only)."
+                    "- A bot in the private room \(Bots.roomShown(b)): \(mine.count) thing\(mine.count == 1 ? "" : "s") done outside its notes, \(notes.count) new note\(notes.count == 1 ? "" : "s") (headline only)."
                 )
                 continue
             }
@@ -349,7 +349,7 @@ extension Model {
                 did.isEmpty ? nil : "did: " + did.joined(separator: "; "), wrote.isEmpty ? nil : "its room says: " + wrote.joined(separator: "; "),
             ]
             let body = parts.compactMap { $0 }.joined(separator: " · ")
-            rows.append("- \(b.name) (\(b.room) room): " + (body.isEmpty ? "nothing new since yesterday." : body))
+            rows.append("- \(b.name) (\(Bots.roomWords(b))): " + (body.isEmpty ? "nothing new since yesterday." : body))
         }
         let helpers = log.filter { $0.room == nil && !$0.priv }
         if !helpers.isEmpty { rows += ["Helpers (not bots), the last day:"] + Activity.rows(helpers) }

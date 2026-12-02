@@ -62,15 +62,21 @@ enum Bots {
         let s = folder.hasSuffix("-room") ? String(folder.dropLast(5)) : folder
         return s.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
-    /// A room named loosely ("co-founder", "Work room", "work-room"): its name or folder, any case.
-    static func room(named n: String, in all: [Room]) -> Room? {
-        func key(_ s: String) -> String {
-            var k = s.lowercased().replacingOccurrences(of: "-", with: " ").trimmingCharacters(in: .whitespaces)
-            if k.hasSuffix(" room") { k = String(k.dropLast(5)) }
-            return k.replacingOccurrences(of: " ", with: "")
-        }
+    /// A room named loosely ("co-founder", "Work room", "work-room"): its name or folder, any case; then what it's
+    /// shown as ("President of Ventures", RoomLabel.swift), so either one works in a [bot: …] line.
+    static func room(named n: String, in all: [Room], labels: Bool = true) -> Room? {
+        let key = RoomLabel.key
         let want = key(n)
-        return all.first { key($0.name) == want || key(URL(fileURLWithPath: $0.path).lastPathComponent) == want }
+        if let r = all.first(where: { key($0.name) == want || key(URL(fileURLWithPath: $0.path).lastPathComponent) == want }) { return r }
+        guard labels else { return nil }
+        return all.first { RoomLabel.of(URL(fileURLWithPath: $0.path, isDirectory: true)).map(key) == want }
+    }
+    /// What the room is shown as (its role, RoomLabel.swift), else its name.
+    static func roomShown(_ b: BotInfo) -> String { RoomLabel.soon(b.roomPath) ?? b.room }
+    /// For the assistant: "President of Ventures (the Co-Founder room)", or "Co-Founder room".
+    static func roomWords(_ b: BotInfo) -> String {
+        let named = b.room.lowercased().hasSuffix(" room") ? b.room : b.room + " room"
+        return RoomLabel.soon(b.roomPath).map { "\($0) (the \(named))" } ?? named
     }
     static func isPrivate(_ b: BotInfo) -> Bool {
         !Shared.paths.contains(b.roomPath) && RoomPrivacy.isPrivate(URL(fileURLWithPath: b.roomPath, isDirectory: true))
@@ -297,13 +303,15 @@ extension Model {
         guard helpers.contains(where: { $0.bot != nil }) else { return "" }
         let lines = bots.compactMap { h -> String? in
             guard let b = h.bot else { return nil }
-            if Bots.isPrivate(b) { return "- A bot in the private room \(b.room) (\(h.state == "working" ? "working" : "resting")): headline only." }
+            if Bots.isPrivate(b) {
+                return "- A bot in the private room \(Bots.roomShown(b)) (\(h.state == "working" ? "working" : "resting")): headline only."
+            }
             let state =
                 h.state == "working"
                 ? "working (\(h.line))" : h.state == "needsYes" ? "waiting for \(userName)'s yes" : h.waiting ? "has something new" : "resting"
             let uses = b.uses.isEmpty ? "nothing named" : b.uses.joined(separator: ", ")
             return
-                "- \(b.name) (\(b.room) room, \(b.color), job: \(b.job); uses: \(uses); checks in: \(b.checkIn)): \(state). What it did is in its room's lines tagged \(BotRoom.tag(b)); how it works is in \(Bots.memory(b).path)."
+                "- \(b.name) (\(Bots.roomWords(b)), \(b.color), job: \(b.job); uses: \(uses); checks in: \(b.checkIn)): \(state). What it did is in its room's lines tagged \(BotRoom.tag(b)); how it works is in \(Bots.memory(b).path)."
         }
         let away = archivedBots.compactMap(\.bot?.name)
         let archived = away.isEmpty ? "" : "\nArchived (off the left, kept; [restore-bot: …] brings one back): " + away.joined(separator: ", ")

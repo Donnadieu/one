@@ -13,6 +13,7 @@ struct RoomYaml: Equatable {
     var title: String?
     var ai: String?
     var isPrivate: Bool?
+    var role: String? = nil  // what One shows for the room (RoomLabel.swift); its title stays its name
 
     static let comment =
         "# private: true = never offered for sharing, never in cross-room search, the front page, the morning brief or the global recipe list (One checks this in code)."

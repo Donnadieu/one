@@ -145,7 +145,7 @@ enum FrontPage {
         var head = ["The user's name is \(user). They call their assistant \(assistant)."]
         // Connected only while One's check passes (ConnectionCheck.swift); nil = an old caller, as before.
         let picked = passwordSource(passwordsWith, cfg)
-        let src = picked  // RED: the old behavior
+        let src = passwordsCheck.map { $0.ok } ?? true ? picked : nil
         let missing = notConnected(wanted, live: live + (src == nil ? [] : ["Passwords"]), folders: folders)
         if !missing.isEmpty {
             head.append(

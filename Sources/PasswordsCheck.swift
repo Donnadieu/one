@@ -33,7 +33,6 @@ enum PasswordsCheck {
     static func verdict(_ with: String, _ row: [String: Any], deep: Bool) -> ConnectionCheck.Result {
         typealias R = ConnectionCheck.Result
         typealias F = ConnectionCheck.Fix
-        if with != "" { return R(ok: true, line: "\(with) is connected.") }  // RED: the old behavior, picked = connected
         let installed = row["installed"] as? Bool ?? false
         let unlocked = row["unlocked"] as? Bool ?? false
         let items = row["items"] as? Int

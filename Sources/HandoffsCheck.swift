@@ -268,6 +268,9 @@ enum HandoffsCheck {
         print("12. a handoff to Iris (or the chief of staff) lands in her chat, flagged, with the whole job")
         m.followUps = []
         _ = m.activityNews()
+        let keepName = m.assistantName
+        m.assistantName = "Nova"  // a test copy has no name of its own
+        defer { m.assistantName = keepName }
         let iris = m.assistantName
         let job = "Please pass this to Hephaestus: the board row for PR #195 isn't mine.\nSecond line: it's a One app fix, so it's Technology's."
         m.update(gm.id) { $0.reply = "Sending it back.\n[handoff: \(iris) | \(job)]" }

@@ -19,7 +19,9 @@ extension Model {
         var status: [String] = []
         for a in asks {
             said = Handoffs.honest(said, to: a.to)
-            if let to = handoffReceiver(a.to, not: id) {
+            if isChief(a.to) {
+                status.append(handoffToChief(from: h, job: a.job, due: Handoffs.due(a.due), now: now))
+            } else if let to = handoffReceiver(a.to, not: id) {
                 let ho = fileHandoff(from: h, name: h.title, to: to, job: a.job, due: Handoffs.due(a.due), via: "line", now: now)
                 status.append(Handoffs.receipt(ho))
             } else {
@@ -28,11 +30,63 @@ extension Model {
                 let why = helper ? "\(a.to) isn't a bot; only bots and presidents take a handoff" : "there's no bot called \(a.to)"
                 status.append("Not delivered: \(why). \(assistantName) will see it and can pass it on.")
                 Activity.add([handoffFlag(from: h, to: a.to, job: a.job, made: now, why: why, now: now, delivered: false)], now: now)
+                var ho = Handoff(
+                    id: Handoffs.newID(), from: h.title, fromHelper: id.uuidString, fromRoom: h.bot?.room,
+                    fromPrivate: h.bot.map(Bots.isPrivate) ?? false,
+                    to: a.to, toHelper: "", job: a.job, due: Handoffs.due(a.due), made: now)
+                ho.failed = why
+                ho.flagged = now
+                var all = Handoffs.load()
+                all.append(ho)
+                Handoffs.save(all, now: now)  // kept whole, like every handoff
                 Helpers.log("\(h.title): a line for \(a.to) not delivered (\(why))")
             }
         }
         let tail = status.map { "↳ " + $0 }.joined(separator: "\n")
         update(id) { $0.reply = said.isEmpty ? tail : said + "\n\n" + tail }
+    }
+
+    /// The main assistant by her name, or "chief of staff" (Omar, Dec 2 2026: "There's no bot called Iris").
+    func isChief(_ name: String) -> Bool {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'“”‘’"))).lowercased()
+        let owner = userName.lowercased()
+        let words = [
+            assistantName.lowercased(), "chief of staff", "the chief of staff", "your chief of staff", "the main assistant",
+            "\(owner)'s chief of staff",
+        ]
+        return !n.isEmpty && words.contains(n)
+    }
+    /// A handoff to the main assistant: kept whole, picked up at once, a flagged line with the whole job in her next note
+    /// and in her chat. A private room's bot: a headline only there (the job is in its own chat). Returns the sender's line.
+    func handoffToChief(from h: Helper, job: String, due: Date?, now: Date) -> String {
+        let priv = h.bot.map(Bots.isPrivate) ?? false
+        var ho = Handoff(
+            id: Handoffs.newID(), from: h.title, fromHelper: h.id.uuidString, fromRoom: h.bot?.room, fromPrivate: priv, to: assistantName,
+            toHelper: "main", job: job, due: due, made: now)
+        ho.picked = now
+        var all = Handoffs.load()
+        all.append(ho)
+        Handoffs.save(all, now: now)
+        if priv {
+            Activity.add(
+                [
+                    Activity.Line(
+                        at: now, who: "A private room's bot", room: Bots.roomShown(h.bot!), kind: "handoff",
+                        what: "⚑ handed you a job; it's in that bot's chat on the left (a private room: not shown here)", from: "said")
+                ], now: now)
+            enqueue(.line(bubble: nil, spoken: "A bot in a private room handed you something. It's in its chat on the left."))
+        } else {
+            Activity.add(
+                [
+                    Activity.Line(
+                        at: now, who: h.title, room: h.bot?.room, kind: "handoff", what: "⚑ handed you this; act on it or raise it: \(job)",
+                        from: "said",
+                        helper: h.id.uuidString)
+                ], now: now)
+            enqueue(.line(bubble: "**⚑ \(h.title) handed you this**\n\n\(job)", spoken: "\(h.title) handed you something."))
+        }
+        Helpers.log("handoff \(ho.id): \(h.title) → \(assistantName)")
+        return "Delivered to \(assistantName) at \(Activity.time(now)); it's flagged in the main chat."
     }
 
     /// The bot a handoff names: an active bot (any room) by its exact name, never the sender itself.
@@ -108,12 +162,12 @@ extension Model {
             what =
                 priv
                 ? "⚑ its message for \(to) was not delivered (\(why)); \(ask)"
-                : "⚑ its message for \(to) was not delivered (\(why)): \(Handoffs.short(job)), \(Activity.time(made)); pass it on with [tell-helper: \(to) | …] or \(ask)"
+                : "⚑ its message for \(to) was not delivered (\(why)): \(job) (\(Activity.time(made))); pass it on with [tell-helper: \(to) | …] or \(ask)"
         } else {
             what =
                 priv
                 ? "⚑ its handoff to \(to) is not picked up (\(why)), filed \(Activity.time(made)); \(ask)"
-                : "⚑ handoff to \(to) not picked up (\(why)): \(Handoffs.short(job)), filed \(Activity.time(made)); \(ask)"
+                : "⚑ handoff to \(to) not picked up (\(why)), filed \(Activity.time(made)); \(ask): \(job)"
         }
         return Activity.Line(at: now, who: who, room: priv ? nil : sender?.bot?.room, kind: "handoff", what: what, place: "", from: "said")
     }
@@ -146,7 +200,11 @@ extension Model {
     /// Each room's `vault/requests/board.md`: a row that names a bot and wasn't there before wakes that bot.
     func readBoards(_ rooms: [URL], now: Date) {
         var st = Handoffs.boards()
-        let names = bots.map(\.title)
+        if st.routing != Handoffs.routing {  // rows are routed differently now: read every board afresh, waking nobody
+            st.boards = []
+            st.routing = Handoffs.routing
+        }
+        let names = (bots + presidents).map(\.title)
         var changed = false
         for r in rooms {
             let board = r.appendingPathComponent("vault/requests/board.md")
@@ -156,8 +214,9 @@ extension Model {
                 st.boards.append(board.path)
                 changed = true
             }
-            for row in Handoffs.rows(text) {
-                for to in Handoffs.addressed(row, names: names) {
+            let president = presidents.first { $0.bot?.roomPath == r.path }?.title
+            for row in Handoffs.rows(text) where Handoffs.open(row) {
+                for to in Handoffs.owner(row, names: names, president: president).map({ [$0] }) ?? [] {
                     let seen = Handoffs.seenKey(row, to: to)
                     let sent = Handoffs.sentKey(row, to: to)
                     guard !st.seen.contains(seen) else { continue }

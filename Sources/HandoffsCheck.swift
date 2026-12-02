@@ -212,7 +212,90 @@ enum HandoffsCheck {
         check(
             "\"all\" from a helper isn't sent either, and is flagged",
             m.followUps.isEmpty && reply(ashe).contains("Not delivered") && m.activityNews().contains("⚑"))
+        routing(check, m: m, base: base, co: co, tech: tech, gm: gm, cto: cto)
         try? fm.removeItem(at: base)
         try? fm.removeItem(at: Handoffs.dir)
+    }
+
+    /// Omar, Dec 2 2026, 12:02 PM: a Technology board row about PR #195 was handed to GM VCFG only because its text named
+    /// GM VCFG; GM VCFG's "hand it to Iris" got "There's no bot called Iris"; and a failed handoff kept only its first line.
+    @MainActor static func routing(_ check: (String, Bool) -> Void, m: Model, base: URL, co: URL, tech: URL, gm: Helper, cto: Helper) {
+        let fm = FileManager.default
+        m.followUps = []
+        try? fm.removeItem(at: Handoffs.dir)
+        _ = m.activityNews()
+        func woke(_ h: Helper) -> [FollowUp] { m.followUps.filter { $0.helper == h.id } }
+        func reply(_ h: Helper) -> String { m.helpers.first { $0.id == h.id }?.reply ?? "" }
+        var heph = Helper(title: "Hephaestus", task: "President of Technology", sid: "s-heph", state: "done", line: "")
+        heph.bot = BotInfo(
+            name: "Hephaestus", color: "amber", room: "Technology Room", roomPath: tech.path, job: "President of Technology", president: true)
+        heph.seen = true
+        m.helpers.append(heph)
+        let now = Date()
+
+        print("11. a board row goes to its owner, never to a bot its text happens to name")
+        let board = tech.appendingPathComponent("vault/requests/board.md")
+        try? fm.createDirectory(at: board.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let head = "# Request board\n\n| Date | From | What to build | By when | Status |\n|---|---|---|---|---|\n\n## Omar / Iris\n\n"
+        try? head.write(to: board, atomically: true, encoding: .utf8)
+        m.tendHandoffs(now: now, rooms: [tech], force: true)
+        let seen =
+            "| 2026-12-02 | Omar | A helper's handoff to a bot arrives with a receipt, or Iris is told it wasn't delivered (the \"Watch Ashe's video\" helper's line to GM VCFG vanished). PR https://github.com/Donnadieu/one/pull/195 | Dec 2 | building, waits for Omar (merge, release) |\n"
+        try? (head + seen).write(to: board, atomically: true, encoding: .utf8)
+        m.tendHandoffs(now: now.addingTimeInterval(60), rooms: [tech], force: true)
+        check("the Dec 2 row (it only mentions GM VCFG, someone is already building it) wakes nobody", woke(gm).isEmpty && woke(heph).isEmpty)
+        let fresh = "| 2026-12-02 | Omar | Board routing: GM VCFG's handoff to Iris failed; fix it in One | Dec 3 | new |\n"
+        try? (head + seen + fresh).write(to: board, atomically: true, encoding: .utf8)
+        m.tendHandoffs(now: now.addingTimeInterval(120), rooms: [tech], force: true)
+        check("a new One-app row with no owner goes to the board's president, Hephaestus", woke(heph).count == 1)
+        check("and never to GM VCFG, though its text names GM VCFG", woke(gm).isEmpty)
+        m.followUps = []
+        let owned = "| 2026-12-02 | GM VCFG | Recheck the kit page. Owner: CTO VCFG | Dec 3 | new |\n"
+        try? (head + seen + fresh + owned).write(to: board, atomically: true, encoding: .utf8)
+        m.tendHandoffs(now: now.addingTimeInterval(180), rooms: [tech], force: true)
+        check("an \"Owner: CTO VCFG\" row goes to CTO VCFG only", woke(cto).count == 1 && woke(heph).isEmpty && woke(gm).isEmpty)
+        m.followUps = []
+        let coBoard = co.appendingPathComponent("vault/requests/board.md")
+        try? fm.createDirectory(at: coBoard.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let coHead = "| Date | From | What | For | By when | Status |\n|---|---|---|---|---|---|\n"
+        try? coHead.write(to: coBoard, atomically: true, encoding: .utf8)
+        m.tendHandoffs(now: now.addingTimeInterval(240), rooms: [co], force: true)
+        try? (coHead + "| 2026-12-02 | Omar | Ask CTO VCFG for the deploy date | GM VCFG | Dec 3 | new |\n").write(
+            to: coBoard, atomically: true, encoding: .utf8)
+        m.tendHandoffs(now: now.addingTimeInterval(300), rooms: [co], force: true)
+        check("a board with a For column: the row goes to that bot, not the one its text names", woke(gm).count == 1 && woke(cto).isEmpty)
+
+        print("12. a handoff to Iris (or the chief of staff) lands in her chat, flagged, with the whole job")
+        m.followUps = []
+        _ = m.activityNews()
+        let keepName = m.assistantName
+        m.assistantName = "Nova"  // a test copy has no name of its own
+        defer { m.assistantName = keepName }
+        let iris = m.assistantName
+        let job = "Please pass this to Hephaestus: the board row for PR #195 isn't mine.\nSecond line: it's a One app fix, so it's Technology's."
+        m.update(gm.id) { $0.reply = "Sending it back.\n[handoff: \(iris) | \(job)]" }
+        m.noteActivity(gm.id, now: now)
+        check("\"\(iris)\" is a valid target: no \"There's no bot called\"", !reply(gm).contains("no bot called"))
+        check("the sender is told it reached \(iris)", reply(gm).contains("Delivered to \(iris)"))
+        let n = m.activityNews()
+        check(
+            "\(iris)'s next note has it flagged, with the whole job, every line",
+            n.contains("⚑") && n.contains("isn't mine") && n.contains("Second line: it's a One app fix"))
+        check(
+            "and it shows in her chat",
+            m.outbox.contains { if case .line(let b?, _) = $0 { return b.contains("Second line") } else { return false } }
+                || m.bubbles.contains { $0.text.contains("Second line") })
+        m.update(gm.id) { $0.reply = "[handoff: chief of staff | Raise the cohort price question with Omar]" }
+        m.noteActivity(gm.id, now: now)
+        check("\"chief of staff\" reaches her too", !reply(gm).contains("no bot called") && m.activityNews().contains("cohort price question"))
+
+        print("13. every handoff keeps its whole job, a failed one too")
+        let lost = "Build the thing.\nWith this second line that must survive."
+        m.update(gm.id) { $0.reply = "[handoff: Zeus | \(lost)]" }
+        m.noteActivity(gm.id, now: now)
+        let kept = Handoffs.load()
+        check("a failed handoff is kept in One's list, whole", kept.contains { $0.to == "Zeus" && $0.job == lost && $0.failed != nil })
+        check("a handoff to \(iris) is kept, whole", kept.contains { $0.to == iris && $0.job == job })
+        check("Iris's flag carries every line of it", m.activityNews().contains("With this second line that must survive"))
     }
 }

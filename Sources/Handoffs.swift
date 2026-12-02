@@ -31,6 +31,7 @@ struct Handoff: Codable, Equatable, Identifiable {
     var via = "line"  // "line" ([handoff: …]) or "board" (a request board row)
     var picked: Date?
     var flagged: Date?
+    var failed: String? = nil  // not delivered, and why (kept whole, like every handoff)
 }
 
 enum Handoffs {
@@ -38,6 +39,8 @@ enum Handoffs {
     static var file: URL { dir.appendingPathComponent("handoffs.json") }
     /// The board rows already read: `seen` (each row as it was, per bot it names) and `sent` (its first words, per bot).
     static var boardsFile: URL { dir.appendingPathComponent("boards.json") }
+    /// How rows are routed. When it changes, every board is read again as if for the first time: its rows wake nobody.
+    static let routing = 2
     /// Not picked up after this long: Iris gets a flagged line.
     static let wait: TimeInterval = 3600
 
@@ -59,6 +62,7 @@ enum Handoffs {
     }
     struct Boards: Codable {
         var boards: [String] = []  // boards read at least once (their old rows wake nobody)
+        var routing: Int? = nil
         var seen: [String] = []
         var sent: [String] = []
     }
@@ -175,16 +179,54 @@ enum Handoffs {
 
     struct Row: Equatable {
         let date, from, what, by: String
+        var owner = ""  // the board's Owner / For column, when it has one
+        var status = ""
     }
-    /// The board's rows (`| Date | From | What to build | By when | Status |`), not its header or separator lines.
+    /// The board's rows, read by its header (`| Date | From | What to build | By when | Status |`, maybe an `Owner` or
+    /// `For` column); not the header or separator lines. A board with no header reads in that order.
     static func rows(_ text: String) -> [Row] {
-        text.components(separatedBy: "\n").compactMap { raw in
+        var cols: [String: Int] = [:]
+        var out: [Row] = []
+        for raw in text.components(separatedBy: "\n") {
             let l = raw.trimmingCharacters(in: .whitespaces)
-            guard l.hasPrefix("|") else { return nil }
+            guard l.hasPrefix("|") else { continue }
             let c = l.split(separator: "|", omittingEmptySubsequences: false).dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }
-            guard c.count >= 5, !c[0].hasPrefix("---"), c[0].lowercased() != "date", !c[2].isEmpty else { return nil }
-            return Row(date: c[0], from: c[1], what: c[2], by: c[3])
+            guard !c.isEmpty, !c[0].hasPrefix("---") else { continue }
+            if c[0].lowercased() == "date" {
+                cols = [:]
+                for (k, h) in c.enumerated() {
+                    let w = h.lowercased()
+                    if w == "from" {
+                        cols["from"] = k
+                    } else if w.hasPrefix("what") {
+                        cols["what"] = k
+                    } else if w.hasPrefix("by") || w.hasPrefix("due") {
+                        cols["by"] = k
+                    } else if w.hasPrefix("status") {
+                        cols["status"] = k
+                    } else if ["owner", "for", "to", "assigned to", "who"].contains(w) {
+                        cols["owner"] = k
+                    }
+                }
+                continue
+            }
+            func at(_ key: String, _ d: Int) -> String {
+                let k = cols[key] ?? d
+                return k < c.count ? c[k] : ""
+            }
+            guard c.count >= 5, !at("what", 2).isEmpty else { continue }
+            out.append(
+                Row(
+                    date: c[0], from: at("from", 1), what: at("what", 2), by: at("by", 3), owner: cols["owner"].map { at("owner", $0) } ?? "",
+                    status: at("status", 4)))
         }
+        return out
+    }
+    /// A row still waiting for someone: status "new" (or none). Planned, building, waiting, shipped or dropped rows have
+    /// someone on them already.
+    static func open(_ r: Row) -> Bool {
+        let s = r.status.lowercased()
+        return s.isEmpty || s.hasPrefix("new")
     }
     /// The names (bots') that appear as whole words in a text, any case.
     static func named(_ text: String, names: [String]) -> [String] {
@@ -196,10 +238,25 @@ enum Handoffs {
                     != nil
         }
     }
-    /// The bots a row hands work to: named in what it asks for, not only as its sender.
-    static func addressed(_ r: Row, names: [String]) -> [String] {
+    /// Who a row is for (Omar, Dec 2 2026: never any bot its text happens to name): its Owner / For column; else an
+    /// "Owner: <name>" (or "For:", "To:", "Assigned to:") in its text; else the president of the board's room. Never
+    /// its own sender.
+    static func owner(_ r: Row, names: [String], president: String?) -> String? {
         let senders = Set(named(r.from, names: names).map { $0.lowercased() })
-        return named(r.what, names: names).filter { !senders.contains($0.lowercased()) }
+        func ok(_ n: String?) -> String? { n.flatMap { senders.contains($0.lowercased()) ? nil : $0 } }
+        if !r.owner.isEmpty { return ok(named(r.owner, names: names).first) }
+        if let m = marked(r.what, names: names) { return ok(m) }
+        return ok(president)
+    }
+    /// The name right after "Owner:", "For:", "To:" or "Assigned to:" in a text.
+    static func marked(_ text: String, names: [String]) -> String? {
+        guard let re = try? NSRegularExpression(pattern: #"(?i)\b(owner|for|to|assigned to)\s*:\s*"#) else { return nil }
+        for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let r = Range(m.range, in: text) else { continue }
+            let after = text[r.upperBound...].lowercased()
+            if let n = names.sorted(by: { $0.count > $1.count }).first(where: { after.hasPrefix($0.lowercased()) }) { return n }
+        }
+        return nil
     }
     static func seenKey(_ r: Row, to: String) -> String {
         Activity.digest([r.date, r.from, r.what, r.by].joined(separator: "|")) + "|" + to.lowercased()
@@ -217,5 +274,5 @@ enum Handoffs {
 
     /// Told to every bot on every turn (Bots.rules).
     static let rule =
-        " To hand work to another bot or a president, even in another room, end your reply with a line exactly like [handoff: <its exact name> | the whole job, with every detail they need | due: YYYY-MM-DD HH:MM]; only that job text goes to them, so never paste your room's notes into it. A row on a request board that names a bot reaches it too. Never say you handed, gave or passed work to someone until One shows \"picked up\" in your chat; until then it's \"filed, not picked up yet\"."
+        " To hand work to another bot or a president, even in another room, end your reply with a line exactly like [handoff: <its exact name> | the whole job, with every detail they need | due: YYYY-MM-DD HH:MM]; only that job text goes to them, so never paste your room's notes into it. A row on a request board reaches only the bot in its Owner (or For) column, or the one named after \"Owner:\" in it; with neither, the president of that board's room. To pass something to the chief of staff (the main assistant), hand it off to the main assistant by name or to \"chief of staff\". Never say you handed, gave or passed work to someone until One shows \"picked up\" in your chat; until then it's \"filed, not picked up yet\"."
 }

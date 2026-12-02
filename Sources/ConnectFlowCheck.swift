@@ -5,7 +5,7 @@ import Foundation
 /// to connect your Mac Mail app, not Gmail." Every Email choice went to the Mac's Mail app, and any account in Mail
 /// counted for any choice. Proven here with stand-ins for Google, Mail and Calendar (nothing real is opened, signed in
 /// or read): Gmail goes through One's own Google sign-in and never Mail; with no Google sign-in key on the Mac the
-/// assistant helps make one, still never Mail; Apple Mail only when picked; Outlook, iCloud and Yahoo each go through
+/// assistant helps make one, still never Mail; Mac Mail only when picked; Outlook, iCloud and Yahoo each go through
 /// Mail and count only their own kind of account; every one says on screen which one it's connecting and reads one
 /// message to check it worked. Red on 0.9.154.
 extension HelperStress {
@@ -26,8 +26,19 @@ extension HelperStress {
     static func gmailConnectCheck(_ m: Model) async {
         let d = UserDefaults.standard
         let keys = ["googleConnected", "mailConnected", "mailWith", "googleAccounts"]
-        func clean() { keys.forEach { d.removeObject(forKey: $0) } }
+        func clean() {
+            keys.forEach { d.removeObject(forKey: $0) }
+            for u in [ConnectionCheck.file, HermesGoogle.tokens, HermesGoogle.defaultToken] { try? FileManager.default.removeItem(at: u) }
+        }
         clean()
+        // Hermes's own Google check, as a stand-in: a token on file reads Gmail and Calendar (HonestConnectCheck.swift).
+        var probes = ConnectionCheck.Probes()
+        probes.perAccount = { true }
+        probes.google = { e in .init(email: e, gmail: .ok, calendar: .ok) }
+        probes.mailAccounts = { nil }
+        probes.macCalendar = { .noPermission }
+        ConnectionCheck.probes = probes
+        defer { ConnectionCheck.probes = .init() }
         let gmail = MailAccount(name: "Google", kind: "imap", server: "imap.gmail.com", emails: ["ek.sample@gmail.com"])
         let icloud = MailAccount(name: "iCloud", kind: "iCloud", server: "p42-imap.mail.me.com", emails: ["ek.sample@icloud.com"])
         let outlook = MailAccount(name: "Outlook", kind: "imap", server: "outlook.office365.com", emails: ["ek.sample@outlook.com"])
@@ -38,6 +49,10 @@ extension HelperStress {
             f.googleReady = { google }
             f.googleSignIn = {
                 st.signIns += 1
+                if let e = signIn?.email {  // what the real sign-in leaves: Hermes's token for that account
+                    try? FileManager.default.createDirectory(at: HermesGoogle.tokens, withIntermediateDirectories: true)
+                    try? Data("{}".utf8).write(to: HermesGoogle.token(e))
+                }
                 return signIn
             }
             f.mailAccounts = { st.look() }
@@ -68,14 +83,14 @@ extension HelperStress {
         check(
             "Gmail with no Google key → making one with the assistant, never Mail (\(r("Email", "Gmail", false)))",
             r("Email", "Gmail", false) == .googleKey)
-        check("Apple Mail → the Mail app", r("Email", "Apple Mail", true) == .mail("Apple Mail"))
+        check("Mac Mail → the Mail app", r("Email", "Mac Mail", true) == .mail("Mac Mail"))
         check("Outlook → Outlook through Mail", r("Email", "Outlook", true) == .mail("Outlook"))
         check("iCloud → iCloud through Mail", r("Email", "iCloud", true) == .mail("iCloud"))
         check("Yahoo → Yahoo through Mail", r("Email", "Yahoo", true) == .mail("Yahoo"))
         check("Something else… → built with the assistant", r("Email", "Something else…", true) == .other)
         check("Calendar › Google → Google sign-in", r("Calendar", "Google", true) == .google)
         check("Calendar › iCloud → the Mac's Calendar", r("Calendar", "iCloud", true) == .calendar("iCloud"))
-        check("Email is offered as Apple Mail too", ConnectionsWorld.how["Email"]?.contains("Apple Mail") == true)
+        check("Email is offered as Mac Mail too", ConnectionsWorld.how["Email"]?.contains("Mac Mail") == true)
 
         // 3. Picking Gmail signs in with Google and reads the newest message; Mail is never looked at or opened.
         var st = Stand()
@@ -93,7 +108,7 @@ extension HelperStress {
         } else {
             check("done: connected (\(out))", false)
         }
-        check("Gmail is on, Mail isn't", d.bool(forKey: "googleConnected") && !d.bool(forKey: "mailConnected"))
+        check("Gmail is on, Mail isn't", ConnectionsWorld.connected().contains("Email") && !d.bool(forKey: "mailConnected"))
         check(
             "the assistant is told Gmail is connected, with the account", Bridge.note.contains("Gmail") && Bridge.note.contains("ek.sample@gmail.com")
         )
@@ -108,7 +123,7 @@ extension HelperStress {
         } else {
             check("not finished → failed (\(out))", false)
         }
-        check("and nothing is on", !d.bool(forKey: "googleConnected") && !d.bool(forKey: "mailConnected") && st.opened == 0)
+        check("and nothing is on", !ConnectionsWorld.connected().contains("Email") && !d.bool(forKey: "mailConnected") && st.opened == 0)
 
         // 5. Gmail with no Google key: the assistant helps make one for Gmail itself, never Mail.
         st = Stand()
@@ -117,7 +132,7 @@ extension HelperStress {
             check(
                 "the assistant is asked to connect Gmail with Google (\(ask.prefix(80))…)",
                 ask.contains("Gmail") && ask.contains("google-workspace") && ask.contains("google_client_secret.json"))
-            check("and told not to set up Apple Mail", ask.contains("not Apple Mail"))
+            check("and told not to set up Mac Mail", ask.contains("not Mac Mail"))
         } else {
             check("no Google key → the assistant (\(out))", false)
         }
@@ -165,14 +180,14 @@ extension HelperStress {
         }
         clean()
 
-        // 9. Apple Mail, only when picked: any account in it counts, and the screen says Apple Mail.
+        // 9. Mac Mail, only when picked: any account in it counts, and the screen says Mac Mail.
         st = Stand()
         st.accounts = [[icloud]]
-        out = await flow(st).run("Email", "Apple Mail") { st.notes.append($0) }
+        out = await flow(st).run("Email", "Mac Mail") { st.notes.append($0) }
         if case .connected(let line) = out {
-            check("Apple Mail uses what's in Mail and says so (\(line))", line.contains("Apple Mail") && st.signIns == 0)
+            check("Mac Mail uses what's in Mail and says so (\(line))", line.contains("Mac Mail") && st.signIns == 0)
         } else {
-            check("Apple Mail connected (\(out))", false)
+            check("Mac Mail connected (\(out))", false)
         }
         clean()
 
@@ -181,7 +196,7 @@ extension HelperStress {
         check("a Gmail account counts for Gmail only", p("Gmail", gmail) && !p("Outlook", gmail) && !p("iCloud", gmail) && !p("Yahoo", gmail))
         check("an Outlook account counts for Outlook only", p("Outlook", outlook) && !p("Gmail", outlook) && !p("iCloud", outlook))
         check("an iCloud account counts for iCloud only", p("iCloud", icloud) && !p("Gmail", icloud) && !p("Outlook", icloud))
-        check("Apple Mail takes any of them", [gmail, icloud, outlook, yahoo].allSatisfy { p("Apple Mail", $0) })
+        check("Mac Mail takes any of them", [gmail, icloud, outlook, yahoo].allSatisfy { p("Mac Mail", $0) })
         let read = Bridge.parseAccounts("Google\timap\timap.gmail.com\tek.sample@gmail.com,ek2@gmail.com\niCloud\tiCloud\t\t\n")
         check(
             "Mail's account list is read (\(read))",

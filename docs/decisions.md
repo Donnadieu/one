@@ -3,6 +3,41 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Connections: Connected only after a real check, from Hermes; Google never goes to the Mac apps (0.9.161, Dec 2 2026)
+
+**Problem.** Ek, on their own Mac: "With calendar, I've just disconnected everything but there's still a green
+checkmark that says 'connected,' and when I click disconnect it still says connected." And: "when I click Google… I
+expect some kind of Google Auth to come up, but it just goes through my Mac calendar" (Gmail went to the Mail app the
+same way). Their ask: "There needs to be some way to validate that these connections are actually set up." Connected
+came from saved labels (`googleConnected`, `mailConnected`) and the Mac's calendar permission; Disconnect cleared the
+labels only, so the permission brought the check straight back. Calendar › Google with no Google key fell through to
+the Mac's Calendar. Root cause upstream: the old rule "Email/Calendar = the Mac's own accounts ONLY".
+
+**Picked.**
+- Use Hermes, don't rebuild it (Omar, Dec 2 2026). Reused from Hermes's google-workspace skill: the token files, the
+  key, the scope list, the Gmail check (`google_api.py gmail labels`: the inbox's label list), the Calendar check
+  (`setup.py --check-live`: one calendar listed) and Disconnect (`setup.py --revoke`), run in the engine's Python.
+  Built in One: the verdict store and the screen (`ConnectionCheck.swift`), the browser step of signing in (a local
+  port instead of pasting a broken `localhost:1` address), and the Mac Calendar check (Hermes has no Mac Calendar
+  tool; the engine can't reach EventKit inside the folder lock, so One's `--cal` bridge stays).
+- One verdict per source, on only after a real check; a label alone never counts. Mac Calendar = the Mac's
+  permission and at least one calendar One can read, and off after Disconnect (One gives the permission back with
+  `tccutil reset Calendar` and refuses `--cal` until Connect). Mac Mail is looked at only while Mail is open.
+- Calendar › Google and Gmail always start Google's own sign-in; with no key, the assistant makes one with Hermes's
+  skill. One sign-in covers both when the person allows both. Mac Calendar and Mac Mail are their own chips.
+- A source that worked and stops is said once in the chat and on the orb, with one fix; a Disconnect never is.
+- A browser Gmail built together (the hidden browser's Google cookies) shows Connected only while its Google
+  session cookie is live, and says plainly when it has expired.
+
+**Rejected.** Revoking Google on Disconnect only in One's files: Hermes's own `--revoke` is the sign-out, and a token
+left valid at Google isn't disconnected. Re-checking Google on every screen frame: Hermes's check takes about a
+second per account, so it runs when Connections opens (at most once a minute) and every 15 minutes.
+
+**Evidence.** Scenario `honest-connect` of the corrections check (HonestConnectCheck.swift): red on the check-only
+commit (0.9.160 behaviour), green with the change. Hermes's two checks were run by hand on Omar's Mac against his 8
+real Google accounts (label list read, one calendar listed, about 1 s each); a real sign-in, a real revoke and a real
+`tccutil reset` were not run.
+
 ## Connections › Email: Gmail signs in with Google; Apple Mail only when picked (0.9.161, Nov 30 2026)
 
 **Problem.** Ek, on their own Mac: "When you click to connect your Gmail via Connections, it actually follows steps to

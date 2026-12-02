@@ -97,7 +97,8 @@ check "the keeper's launch agent bundled (runs One --keeper every minute)" bash 
 check "helper sounds bundled" bash -c "test -s $APP/Contents/Resources/chime-done.mp3 && test -s $APP/Contents/Resources/chime-yes.mp3"
 check "shipped skills bundled" bash -c "[ \"\$(cd skills && find . -name SKILL.md | sort)\" = \"\$(cd $APP/Contents/Resources/skills && find . -name SKILL.md | sort)\" ] && [ -n \"\$(find skills -name SKILL.md)\" ]"
 check "shipped skill descriptions are short (60 max)" bash -c "for f in \$(find skills -name SKILL.md); do d=\$(sed -n 's/^description: *//p' \$f | head -1); [ -n \"\$d\" ] && [ \${#d} -le 60 ] || { echo \"\$f\"; exit 1; }; done"
-check "no Google secret or sign-in in the app" bash -c "! ls $APP/Contents/Resources | grep -q google"
+# The Google sign-in step (google_signin.py) ships since 0.9.161 (Connections › Gmail); a Google sign-in key never does.
+check "no Google sign-in key in the app (the sign-in script ships, no key)" bash -c "! ls $APP/Contents/Resources | grep -q google_client_secret && ls $APP/Contents/Resources | grep -qx google_signin.py"
 check "no keys or tokens bundled" bash -c "! grep -rlI -E 'BEGIN (RSA |OPENSSH )?PRIVATE KEY|sk-ant-|ghp_[A-Za-z0-9]{20}' $APP/Contents/Resources"
 
 part 1 "KeePass overlay"

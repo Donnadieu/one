@@ -372,9 +372,9 @@ struct ConnectionsWorld: View {
                     }.scaleEffect(k * (shown || fixedT != nil || reduceMotion ? 1 : 0.96)).frame(width: geo.size.width, height: geo.size.height)
                         .opacity(shown || fixedT != nil ? 1 : 0)
                 }.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ConnectionsWorld.stage = $0 }
-                detail(sel).frame(height: 120).padding(.bottom, 22)
+                detail(sel).frame(height: 120).padding(.bottom, 22).onChange(of: [picked, option]) { ConnectionsWorld.seen?(picked, option) }
             }
-        }.backupPopup($picked, m: m).preferredColorScheme(.dark).onChange(of: [picked, option]) { ConnectionsWorld.seen?(picked, option) }
+        }.backupPopup($picked, m: m).preferredColorScheme(.dark)
             .task { if fixedT == nil { await reload() } }
     }
     /// Connect: things One can do itself (Calendar on this Mac, a KeePass file) happen right here.

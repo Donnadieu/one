@@ -56,6 +56,7 @@ final class Model: ObservableObject {
     @AppStorage("userName") var userName = ""
     @AppStorage("interviewOffered") var interviewOffered = false
     @Published var roomInvites: [URL] = []
+    @Published var soulAsk: Souls.Missing? = nil  // a bot or room AI with no soul: one item, once (Souls.swift)
     var clashes: [String] = []
 
     /// `--reset` (devs only): clears ONLY onboarding/setup so the next launch runs the welcome flow again.

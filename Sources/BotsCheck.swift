@@ -63,5 +63,6 @@ enum BotsCheck {
         BotRoomCheck.run(check)  // the room is its only source of truth (BotRoom.swift)
         BotActivityCheck.run(check)  // the main assistant knows what every bot did (BotActivity.swift)
         SoulsCheck.run(check)  // every bot and room AI has a soul (Souls.swift)
+        HandoffsCheck.run(check)  // a bot hands work to another bot and it arrives (Handoffs.swift)
     }
 }

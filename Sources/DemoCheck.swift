@@ -24,8 +24,12 @@ enum DemoCheck {
             ProcessInfo.processInfo.environment["ONE_DEMO_ROOT"] != nil && Demo.root.path != "/Users/Shared/One Demo")
 
         // 1. Its own home: every path One works out from the home folder lands in the demo's folder.
-        check("opened in its own home folder (NSHomeDirectory)", NSHomeDirectory() == Demo.home.path)
-        check("Documents is the demo's", fm.urls(for: .documentDirectory, in: .userDomainMask)[0].path.hasPrefix(Demo.root.path + "/"))
+        // Resolved both sides: a runner's temp folder sits behind /var -> /private/var.
+        func resolved(_ p: String) -> String { URL(fileURLWithPath: p).resolvingSymlinksInPath().path }
+        check("opened in its own home folder (NSHomeDirectory)", resolved(NSHomeDirectory()) == resolved(Demo.home.path))
+        check(
+            "Documents is the demo's",
+            resolved(fm.urls(for: .documentDirectory, in: .userDomainMask)[0].path).hasPrefix(resolved(Demo.root.path) + "/"))
         check("HOME is the demo's", ProcessInfo.processInfo.environment["HOME"] == Demo.home.path)
         check("the real home is still known (for the folder lock)", real != Demo.home.path && !real.isEmpty)
 
@@ -140,11 +144,11 @@ enum DemoCheck {
             server.standardError = FileHandle.nullDevice
             try? server.run()
             Thread.sleep(forTimeInterval: 1.5)
+            check("outside the lock the planted brain note is there", sh("/bin/cat", [brainNote.path]).contains(planted))
+            check("…and the planted One memory", sh("/bin/cat", [memory.path]).contains("Donnadieu"))
             check(
-                "outside the lock the planted things are there",
-                sh("/bin/cat", [brainNote.path]).contains(planted)
-                    && sh("/usr/bin/security", ["find-generic-password", "-s", "one-demo-check", "-w"]).contains(secret)
-                    && sh("/usr/bin/curl", ["-s", "-m", "3", "http://localhost:9223/mine.txt"]).contains("sam"))
+                "…and the planted Keychain item", sh("/usr/bin/security", ["find-generic-password", "-s", "one-demo-check", "-w"]).contains(secret))
+            check("…and the planted hidden browser", sh("/usr/bin/curl", ["-s", "-m", "3", "http://localhost:9223/mine.txt"]).contains("sam"))
             check(
                 "the demo's engine can't read the owner's brain",
                 !sh("/usr/bin/sandbox-exec", ["-p", p, "/bin/cat", brainNote.path]).contains(planted))

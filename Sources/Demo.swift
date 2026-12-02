@@ -48,8 +48,8 @@ enum Demo {
 
     /// True when `path` is inside the demo's own folder.
     static func inside(_ path: String) -> Bool {
-        let p = URL(fileURLWithPath: path).standardizedFileURL.path
-        let r = root.standardizedFileURL.path
+        let p = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let r = root.resolvingSymlinksInPath().path
         return p == r || p.hasPrefix(r + "/")
     }
 

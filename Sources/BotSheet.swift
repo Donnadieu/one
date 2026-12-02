@@ -174,7 +174,7 @@ struct BotSheet: View {
             } else {
                 Text(b.name).font(.system(size: 22, weight: .semibold)).tracking(-0.3).padding(.top, 4)
                 HStack(spacing: 4) {
-                    Text("\(b.room) room").foregroundStyle(WorldLook.cream.opacity(0.55))
+                    Text(RoomLabel.soon(b.roomPath) ?? "\(b.room) room").foregroundStyle(WorldLook.cream.opacity(0.55))
                     if b.archived != nil {
                         Text("· Archived").foregroundStyle(WorldLook.cream.opacity(0.55))
                     } else if h.state == "needsYes" || h.state == "working" {
@@ -196,7 +196,7 @@ struct BotSheet: View {
                 row("Job") { field($job, "Its one job", lines: 2) }
                 row("May use") { useChips }
                 row("Checks in") { checkChips }
-                row("Room") { Text("\(b.room) · can't be moved yet").foregroundStyle(WorldLook.cream.opacity(0.6)) }
+                row("Room") { Text("\(Bots.roomShown(b)) · can't be moved yet").foregroundStyle(WorldLook.cream.opacity(0.6)) }
                 if let miss { Text(miss).font(.system(size: 12)).foregroundStyle(Color(hex: 0xF6B46E)).padding(.top, 6) }
             } else {
                 row("Job") { Text(b.job).fixedSize(horizontal: false, vertical: true) }

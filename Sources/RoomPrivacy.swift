@@ -13,6 +13,7 @@ struct RoomYaml: Equatable {
     var title: String?
     var ai: String?
     var isPrivate: Bool?
+    var role: String? = nil  // what One shows for the room (RoomLabel.swift); its title stays its name
 
     static let comment =
         "# private: true = never offered for sharing, never in cross-room search, the front page, the morning brief or the global recipe list (One checks this in code)."
@@ -27,6 +28,7 @@ struct RoomYaml: Equatable {
             switch key {
             case "title": y.title = v.isEmpty ? nil : v
             case "ai": y.ai = v.isEmpty ? nil : v
+            case "role": y.role = v.isEmpty ? nil : v
             case "private":
                 let b = v.lowercased()
                 y.isPrivate = ["true", "yes", "on"].contains(b) ? true : ["false", "no", "off"].contains(b) ? false : nil
@@ -54,7 +56,8 @@ struct RoomYaml: Equatable {
 
     var text: String {
         func q(_ s: String?) -> String { "\"" + (s ?? "").replacingOccurrences(of: "\"", with: "'") + "\"" }
-        return "title: \(q(title))\nai: \(q(ai))\nprivate: \(isPrivate ?? true)\n\(RoomYaml.comment)\n"
+        let r = role.map { "role: \(q($0))\n" } ?? ""
+        return "title: \(q(title))\nai: \(q(ai))\n\(r)private: \(isPrivate ?? true)\n\(RoomYaml.comment)\n"
     }
 
     /// Writes room.yaml only when the room has none. True when it wrote one.
@@ -149,6 +152,7 @@ struct RoomFacts: Sendable, Equatable {
     var ai: String?
     var isPrivate: Bool
     var isShared: Bool
+    var label: String? = nil  // what One shows for it (RoomLabel.swift); `title` stays its name
 }
 
 extension RoomPrivacy {
@@ -159,7 +163,9 @@ extension RoomPrivacy {
         let facts = rooms.map { u -> RoomFacts in
             let y = RoomYaml.read(u)
             let s = isShared(u, shared: shared)
-            return RoomFacts(url: u, title: y?.title ?? RoomMap.roomTitle(u), ai: y?.ai, isPrivate: !s && (y?.isPrivate ?? true), isShared: s)
+            return RoomFacts(
+                url: u, title: y?.title ?? RoomMap.roomTitle(u), ai: y?.ai, isPrivate: !s && (y?.isPrivate ?? true), isShared: s,
+                label: RoomLabel.of(u, shared: shared))
         }
         box.set(facts)
     }
@@ -175,6 +181,7 @@ extension RoomPrivacy {
         facts.filter { f in
             var names = [f.url.lastPathComponent, f.title]
             if let a = f.ai, !a.isEmpty { names.append(a) }
+            if let l = f.label, !l.isEmpty { names.append(l) }
             return names.contains { n in
                 n.count >= 3
                     && text.range(of: "\\b" + NSRegularExpression.escapedPattern(for: n) + "\\b", options: [.regularExpression, .caseInsensitive])

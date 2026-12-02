@@ -36,6 +36,7 @@ enum DemoCheck {
         // 2. Plant the owner's things where his real One keeps them (CI runner only).
         let brainNote = URL(fileURLWithPath: real).appendingPathComponent("Documents/My Brain/AGENTS.md")
         let memory = URL(fileURLWithPath: real).appendingPathComponent("Library/Application Support/One/hermes/memories/USER.md")
+        let keychain = real + "/Library/Keychains/one-demo-check.keychain-db"
         if TestWorld.inCI {
             for (u, t) in [
                 (brainNote, "# \(planted)\nOmar Donnadieu's brain\n"), (memory, "Owner: Omar Donnadieu, omar@example.com, (555) 201-7788\n"),
@@ -43,7 +44,10 @@ enum DemoCheck {
                 try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? t.write(to: u, atomically: true, encoding: .utf8)
             }
-            _ = sh("/usr/bin/security", ["add-generic-password", "-U", "-s", "one-demo-check", "-a", "check", "-w", secret])
+            // A keychain file named outright: the demo's HOME has no default keychain, so a bare lookup finds nothing.
+            _ = sh("/usr/bin/security", ["create-keychain", "-p", "check", keychain])
+            _ = sh("/usr/bin/security", ["unlock-keychain", "-p", "check", keychain])
+            _ = sh("/usr/bin/security", ["add-generic-password", "-U", "-s", "one-demo-check", "-a", "check", "-w", secret, keychain])
         }
 
         // 3. As a person would open it: One's folder, the brain, Made by, iCloud rooms and repos are all the demo's.
@@ -147,7 +151,8 @@ enum DemoCheck {
             check("outside the lock the planted brain note is there", sh("/bin/cat", [brainNote.path]).contains(planted))
             check("…and the planted One memory", sh("/bin/cat", [memory.path]).contains("Donnadieu"))
             check(
-                "…and the planted Keychain item", sh("/usr/bin/security", ["find-generic-password", "-s", "one-demo-check", "-w"]).contains(secret))
+                "…and the planted Keychain item",
+                sh("/usr/bin/security", ["find-generic-password", "-s", "one-demo-check", "-w", keychain]).contains(secret))
             check("…and the planted hidden browser", sh("/usr/bin/curl", ["-s", "-m", "3", "http://localhost:9223/mine.txt"]).contains("sam"))
             check(
                 "the demo's engine can't read the owner's brain",
@@ -155,13 +160,14 @@ enum DemoCheck {
             check("…or his One memory", !sh("/usr/bin/sandbox-exec", ["-p", p, "/bin/cat", memory.path]).contains("Donnadieu"))
             check(
                 "…or his Keychain",
-                !sh("/usr/bin/sandbox-exec", ["-p", p, "/usr/bin/security", "find-generic-password", "-s", "one-demo-check", "-w"]).contains(secret))
+                !sh("/usr/bin/sandbox-exec", ["-p", p, "/usr/bin/security", "find-generic-password", "-s", "one-demo-check", "-w", keychain])
+                    .contains(secret))
             check(
                 "…or his hidden browser",
                 !sh("/usr/bin/sandbox-exec", ["-p", p, "/usr/bin/curl", "-s", "-m", "3", "http://localhost:9223/mine.txt"]).contains("sam"))
             check("…but it reads its own folder", sh("/usr/bin/sandbox-exec", ["-p", p, "/bin/cat", mine.path]).contains("sam"))
             server.terminate()
-            _ = sh("/usr/bin/security", ["delete-generic-password", "-s", "one-demo-check"])
+            _ = sh("/usr/bin/security", ["delete-keychain", keychain])
             for u in [brainNote, memory] { try? fm.removeItem(at: u) }
         }
 

@@ -162,7 +162,8 @@ enum SoulsCheck {
         let shared = RoomFacts(url: base.appendingPathComponent("Shared"), title: "Shared", ai: "Argo", isPrivate: false, isShared: true)
         check("a shared room's AI with no soul comes up on this Mac only", Souls.missing(bots: [], rooms: [shared]).first?.isShared == true)
         check(
-            "the build tap asks the assistant for the soul", Souls.buildLine(Souls.missing(bots: [plain], rooms: [])[0]) == "Build a soul for Plain.")
+            "the build tap asks the assistant for the soul",
+            Souls.missing(bots: [plain], rooms: []).first.map(Souls.buildLine) == "Build a soul for Plain.")
 
         print("6. a goal date that passed gives one report line")
         try? fm.removeItem(at: Souls.stateFile)

@@ -18,6 +18,10 @@ import Foundation
 ///                                 Mail app; Apple Mail only when picked; Outlook, iCloud and Yahoo each count only their
 ///                                 own account in Mail; each says which one and reads a message (ConnectFlowCheck.swift).
 ///                                 Red on 0.9.154.
+///   2026-12-02 honest-connect     Connected only after a real check (Hermes's own Google check, the Mac's calendar
+///                                 permission); Disconnect stays off; Google for Calendar and Gmail never go to the Mac
+///                                 apps; a revoked token or expired browser cookies say so once (HonestConnectCheck.swift).
+///                                 Red on 0.9.160.
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -114,6 +118,10 @@ extension HelperStress {
         // 2026-11-30 gmail-connect
         print("2026-11-30 gmail-connect: each choice in Connections › Email goes its own way")
         await gmailConnectCheck(m)
+
+        // 2026-12-02 honest-connect
+        print("2026-12-02 honest-connect: Connected only after a real check; Disconnect stays off")
+        await honestConnectCheck(m)
 
         print(fails == 0 ? "corrections ok" : "corrections failed: \(fails)")
         return fails == 0 ? 0 : 1

@@ -124,7 +124,8 @@ enum ConnectionsSwitchCheck {
     static func pump(_ s: Double) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
 
     /// Window point at the middle of icon `id`, from the stage's real frame and the icons' orbit right now.
-    static func spot(_ id: String, _ v: NSView) -> NSPoint? {
+    /// The stage's frame is in the window's own space, measured from its top (title bar included).
+    static func spot(_ id: String, _ w: NSWindow) -> NSPoint? {
         let all = ConnectionsWorld.nodes(ConnectionsWorld.custom())
         let g = ConnectionsWorld.stage
         guard let i = all.firstIndex(where: { $0.id == id }), g.width > 0 else { return nil }
@@ -132,13 +133,25 @@ enum ConnectionsSwitchCheck {
         let p = WorldLook.positions(Date().timeIntervalSince(WorldLook.start), count: all.count)[i]
         let x = g.midX + (p.x - WorldLook.W / 2) * k
         let y = g.midY + (p.y + 15 - WorldLook.H / 2) * k  // the tile's middle (WorldCanvas puts it 15 below its spot)
-        return v.convert(v.isFlipped ? NSPoint(x: x, y: y) : NSPoint(x: x, y: v.bounds.height - y), to: nil)
+        return NSPoint(x: x, y: w.frame.height - y)
+    }
+
+    /// A CI runner never makes the test window key (no one is at its screen), so every click there is the
+    /// kind that would first bring the window forward. The person's window is key when they click; here the
+    /// window takes that first click as a real one, so the click reaches Connections the same way.
+    final class Host<V: View>: NSHostingView<V> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+    struct FirstClick: ViewModifier {
+        func body(content: Content) -> some View {
+            if #available(macOS 15, *) { content.allowsWindowActivationEvents(true) } else { content }
+        }
     }
 
     static func click(_ id: String, _ w: NSWindow) {
-        guard let v = w.contentView, let p = spot(id, v) else { return check("\(id) is on screen", false) }
-        for _ in 0..<10 where !w.isKeyWindow || !NSApp.isActive {
-            NSApp.activate(ignoringOtherApps: true)
+        guard let p = spot(id, w) else { return check("\(id) is on screen", false) }
+        for _ in 0..<3 where !w.isKeyWindow || !NSApp.isActive {
+            NSApp.activate()
             w.makeKeyAndOrderFront(nil)
             pump(0.3)
         }
@@ -204,9 +217,9 @@ enum ConnectionsSwitchCheck {
         ConnectionsWorld.seen = { seen = ($0, $1) }
         // A way already picked under Email ("Outlook"), as if its chip had been tapped.
         seen = (nil, "Outlook")
-        let view = ConnectionsWorld(m: Model.shared, option: "Outlook").frame(width: 720, height: 680).background(WorldLook.bg)
+        let view = ConnectionsWorld(m: Model.shared, option: "Outlook").frame(width: 720, height: 680).background(WorldLook.bg).modifier(FirstClick())
         let w = NSWindow(contentRect: NSRect(x: 160, y: 120, width: 720, height: 680), styleMask: [.titled], backing: .buffered, defer: false)
-        w.contentView = NSHostingView(rootView: view)
+        w.contentView = Host(rootView: view)
         w.makeKeyAndOrderFront(nil)
         app.activate(ignoringOtherApps: true)
         pump(2.0)  // the status read and the fade-in

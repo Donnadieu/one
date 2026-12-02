@@ -11,8 +11,8 @@ personal info, bots etc."). How it stays apart is in [SECURITY.md](SECURITY.md#o
     "<folder>/One Demo.app/Contents/MacOS/One" --demo-setup
 
 `--demo-setup` clones the installed engine and voice into `/Users/Shared/One Demo`, readies the
-engine's own home, and writes Sam's made-up state. Then open One Demo once and sign in to Claude
-(Switch AI › Claude): the demo has its own sign-in.
+engine's own home, and writes Sam's made-up state. No sign-in: One Demo borrows the access pass of
+the Claude sign-in your One already has (never its renewal key), so your One must be open too.
 
 ## Open and close it
 

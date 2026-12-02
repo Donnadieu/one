@@ -5,8 +5,7 @@ import Foundation
 /// The engine and the voice are programs, not anyone's data: the demo clones the owner's installed copies into its
 /// own folder (APFS clones: instant, no extra disk until changed) and points the clone's launchers at itself, so
 /// the demo's engine never runs from, or writes to, the owner's One folder. With no installed One to clone, One
-/// Demo installs its own engine the usual way on first open. Its Claude sign-in is its own (Switch AI › Claude):
-/// borrowing the owner's would rotate the login his One uses.
+/// Demo installs its own engine the usual way on first open. Its Claude is the owner's One's access pass (DemoClaude).
 enum DemoSetup {
     static var engine: URL { Env.engineDir }
     static var realEngine: URL { Demo.realSupport.appendingPathComponent("engine", isDirectory: true) }
@@ -110,6 +109,7 @@ enum DemoSetup {
             return 1
         }
         DemoSeed.fresh()
+        DemoClaude.sync()
         print(
             "One Demo is ready: \(DemoText.fullName)'s made-up brain, \(DemoText.bots.count) bots, \(DemoText.routines.count) routines, 3 finished helpers."
         )
@@ -121,5 +121,6 @@ enum DemoSetup {
         guard Demo.on, !Env.commandLine, !Env.selfTest else { return }
         if let p = ready() { print("One Demo: \(p)") }
         DemoSeed.fresh()
+        DemoClaude.keepFresh()  // the owner's One's Claude access pass, never its renewal key
     }
 }

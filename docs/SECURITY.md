@@ -205,7 +205,13 @@ Omar asked how to present One at his workplace without showing his own life. One
   One), no keeper, no iCloud copy or GitHub backup, no Telegram, no Mail or Calendar of the Mac's
   (refused before macOS would ask), no hidden browser or copy of his Chrome, no health watch (it lists
   his own programs), no Keychain from the app, no nightly review routine, no version note naming the
-  repo. Its Claude sign-in is its own: copying his would rotate the login his One uses.
+  repo.
+- **Claude, borrowed safely.** Omar asked for no sign-in of its own (Claude's Authorize step stops on a
+  robot check in a hidden browser). `DemoClaude` copies only the short-lived access pass from his One's
+  `hermes/auth.json` into the demo's, when it opens and every two minutes while open; never the renewal
+  key, which Claude swaps on each use (reusing one can end the sign-in). His One keeps renewing as
+  always; the demo never renews and never writes his file. This one read is the app's, outside the lock:
+  the demo's engine still can't read his folder.
 - **Made-up content, written fresh on every open** (`DemoSeed`), and a safety scan,
   `One Demo --demo-check [--images <folder>]` (`DemoScan`), that fails if his names, businesses,
   emails, phones, addresses, handles or a path into his home, brain or iCloud rooms show up in the

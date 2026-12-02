@@ -55,8 +55,10 @@ enum MyChrome {
 
     /// Copy their Chrome's sign-ins into `copyDir` (Hermes's own snapshot code, run outside the lock).
     /// Never while a browser has the copy open: a copy over open databases corrupts them.
+    /// One Demo never copies the owner's Chrome sign-ins: what Connect says instead (nil = it may).
+    static var refusal: String? { Demo.on ? Demo.notHere : nil }
     static func sync(profile: String? = nil) async -> String? {
-        if Demo.on { return Demo.notHere }  // never the owner's Chrome sign-ins
+        if let r = refusal { return r }
         if BrowserKeeper.alive(port), BrowserKeeper.profileInUse(port) == copyDir.path { return "the hidden browser is still open" }
         guard let src = Bundle.main.url(forResource: "one_my_chrome", withExtension: "py") else {
             return "One is missing a piece (one_my_chrome.py)."

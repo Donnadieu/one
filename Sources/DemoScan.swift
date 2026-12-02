@@ -36,11 +36,14 @@ enum DemoScan {
         "Omar", "Donnadieu", "Andela", "VCFG", "Forge", "Erika", "Danny", "EK", "ConstructEase", "Iris", "Hestia", "Nyx", "Ajax",
         "Argo", "Elias",
     ]
-    /// Folders in the demo that hold programs, not anyone's data: a clone of the engine, the voice, their libraries.
+    /// Folders in the demo that hold programs, not anyone's data: a clone of the engine, the voice, their libraries, One's
+    /// own engine plugins and the engine's bundled skills (public code that names the repo's owner), the AI model list.
     static let programDirs = [
         "Library/Application Support/One/engine", "Library/Application Support/One/voice", "Library/Application Support/One/hermes/installs",
         "Library/Application Support/One/hermes/cache", "Library/Application Support/One/hermes/node", "Library/Application Support/One/hermes/tools",
-        "Library/Application Support/One/tools-venv",
+        "Library/Application Support/One/tools-venv", "Library/Application Support/One/hermes/plugins",
+        "Library/Application Support/One/hermes/skills",
+        "Library/Application Support/One/hermes/models_dev_cache.json",
         ".cache", "Library/Caches",
     ]
     static var privateList: URL { Demo.realSupport.appendingPathComponent("demo-check-terms.txt") }
@@ -126,7 +129,9 @@ enum DemoScan {
 
     /// Paths into the owner's own things: his home (but the shared Python runtimes), brain, iCloud rooms.
     static func pathFindings(_ text: String, realHome: String, allowed: [String]) -> [String] {
+        // In One Demo, "~" is the demo's own home: "~/Documents/My Brain" in its notes is Sam's brain.
         var t = text.replacingOccurrences(of: Demo.brain.path, with: "<Sam's brain>").replacingOccurrences(of: Demo.root.path, with: "<demo>")
+            .replacingOccurrences(of: "~/Documents/My Brain", with: "<Sam's brain>")
         for a in allowed.sorted(by: { $0.count > $1.count }) { t = t.replacingOccurrences(of: a, with: "<program>") }
         var out: [String] = []
         for p in [realHome + "/", "com~apple~CloudDocs/One Rooms", "/Documents/My Brain"] {

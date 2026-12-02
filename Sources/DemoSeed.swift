@@ -4,7 +4,7 @@ import Foundation
 
 /// One Demo opens the same way every time: Sam's brain, four bots (two for work, two for life), five routines, three finished helpers (one
 /// waiting for a yes) and a short chat, dated from today. Anything from the last run (a rehearsal) is cleared
-/// first, inside the demo's own folder only. The engine, its Claude sign-in and the voice are kept.
+/// first, inside the demo's own folder only, the engine's conversations too. The engine program and the voice are kept.
 enum DemoSeed {
     static var made: URL { Demo.documents.appendingPathComponent("Made by \(DemoText.assistant)", isDirectory: true) }
     static let sidPrefix = "demo-"
@@ -25,7 +25,9 @@ enum DemoSeed {
         for u in [
             Brain.root, made, Env.support.appendingPathComponent("chat"), Env.support.appendingPathComponent("helpers"),
             hermes.appendingPathComponent("cron/jobs.json"), hermes.appendingPathComponent("cron/output"),
-            Env.support.appendingPathComponent("routines/labels.json"),
+            Env.support.appendingPathComponent("routines/labels.json"), Env.support.appendingPathComponent("history"),
+            hermes.appendingPathComponent("state.db"), hermes.appendingPathComponent("state.db-wal"), hermes.appendingPathComponent("state.db-shm"),
+            hermes.appendingPathComponent("sessions"),
         ] where Demo.inside(u.path) {
             try? fm.removeItem(at: u)
         }

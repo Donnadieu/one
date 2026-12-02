@@ -10,6 +10,7 @@ enum DemoCheck {
     static let secret = "planted-keychain-secret-7731"
 
     static func run() -> Int32 {
+        setvbuf(stdout, nil, _IOLBF, 0)  // every line out at once, so a stuck step shows where it stuck
         var fails = 0
         func check(_ name: String, _ ok: Bool) {
             print("  \(ok ? "✓" : "✗") \(name)")
@@ -160,20 +161,25 @@ enum DemoCheck {
             for u in [brainNote, memory] { try? fm.removeItem(at: u) }
         }
 
-        // 9. Nothing that reaches out as the owner.
+        // 9. Claude: the owner's access pass only, never the renewal key; the rest of the demo's file kept.
+        let realAuth = Data(#"{"credential_pool":{"anthropic":[{"access_token":"A1","refresh_token":"R1","expires_at_ms":5}]}}"#.utf8)
+        let demoAuth = Data(#"{"version":1,"providers":{"x":{}},"credential_pool":{}}"#.utf8)
+        let mergedOnce = DemoClaude.merged(real: realAuth, demo: demoAuth)
+        let m = mergedOnce.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let row = ((m?["credential_pool"] as? [String: Any])?["anthropic"] as? [[String: Any]])?.first
+        check("Claude: the access pass is copied", row?["access_token"] as? String == "A1" && row?["expires_at_ms"] as? Int == 5)
+        check(
+            "…never the renewal key", row?["refresh_token"] as? String == "" && !String(decoding: mergedOnce ?? Data(), as: UTF8.self).contains("R1"))
+        check("…the demo's other settings stay", (m?["providers"] as? [String: Any])?["x"] != nil)
+        check("…and an unchanged pass writes nothing", DemoClaude.merged(real: realAuth, demo: mergedOnce) == nil)
+
+        // 10. Nothing that reaches out as the owner.
         try? fm.createDirectory(at: Env.hermesHome, withIntermediateDirectories: true)
         try? "TELEGRAM_BOT_TOKEN=planted\n".write(to: Env.hermesHome.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
         check("no phone chat", !Messenger.configured)
         check("no Keychain from the app either", Offsite.storedKey() == nil && !Offsite.save(Data(count: 32)))
         check("no Calendar or Mail of the Mac's", !Bridge.calendarOK && Demo.refuseBridge(["One", "--cal", "list"]) == 1)
-        let chrome = Box<String?>(nil)
-        let sem = DispatchSemaphore(value: 0)
-        Task.detached {
-            chrome.v = await MyChrome.sync()
-            sem.signal()
-        }
-        sem.wait()
-        check("no Chrome sign-ins", chrome.v == Demo.notHere)
+        check("no Chrome sign-ins", MyChrome.refusal == Demo.notHere)
 
         print(fails == 0 ? "demo ok" : "demo FAILED (\(fails))")
         return fails == 0 ? 0 : 1
@@ -188,8 +194,10 @@ enum DemoCheck {
         p.standardOutput = out
         p.standardError = out
         do { try p.run() } catch { return "" }
+        let done = Date().addingTimeInterval(20)  // a program that hangs (a Keychain prompt, a lock) fails the step, not the check
+        while p.isRunning && Date() < done { Thread.sleep(forTimeInterval: 0.1) }
+        if p.isRunning { p.terminate() }
         let d = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
         return String(decoding: d, as: UTF8.self)
     }
 

@@ -14,6 +14,11 @@ import UniformTypeIdentifiers
 
 final class OneDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A test or a render prints one line at a time, even into a file or a pipe: CI's log then stamps each line
+        // with the moment it happened, so a slow check shows where its time goes (buffered, it all came at the end).
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--test") || $0.hasPrefix("--render") }) {
+            setvbuf(stdout, nil, _IOLBF, 0)
+        }
         if CommandLine.arguments.contains("--print-profile") {
             print(Access.profile())
             exit(0)

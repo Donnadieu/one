@@ -9,7 +9,9 @@
 #                                nowhere: they live in .github/workflows/fresh-install.yml now.
 #   tools/preflight.sh --quick   skip the slow helpers stress check
 #   tools/preflight.sh --part N  only the checks of part N (1..PARTS). CI runs every part side by side, each on its
-#                                own runner, so a pull request's check finishes in about 3 minutes, not 8.
+#                                own runner, so a pull request's check finishes in under 3 minutes (Omar, Dec 2
+#                                2026: a suite takes about 3 minutes, never longer; .github/workflows/preflight.yml
+#                                fails a part that runs past it, tools/suite-clock.sh).
 # Every check prints how long it took; the slowest are listed at the end (balance the parts with them).
 # Every check has a time limit (LIMIT seconds, 180 by default), so a stuck check fails instead of holding a runner for hours.
 set -u
@@ -19,12 +21,12 @@ for a in "$@"; do
   [ "$a" = --quick ] && QUICK=1; [ "$prev" = --part ] && ONLY="$a"; prev="$a"
 done
 # The parts CI runs side by side (.github/workflows/preflight.yml lists the same numbers in its matrix).
-PARTS=4
+PARTS=5
 case "$ONLY" in "" | [1-9]) ;; *) echo "--part takes 1..$PARTS"; exit 2 ;; esac
 [ -n "$ONLY" ] && [ "$ONLY" -gt $PARTS ] && { echo "--part takes 1..$PARTS"; exit 2; }
 # .noindex: Spotlight never lists the test copies as apps
 T="${TMPDIR:-/tmp}/one-preflight-$$.noindex"; mkdir -p "$T"; export T
-trap 'rm -rf "$T"; defaults delete ai.forjado.one.preflight >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-old >/dev/null 2>&1' EXIT
+trap 'rm -rf "$T"; defaults delete ai.forjado.one.preflight >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-old >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-ghb >/dev/null 2>&1' EXIT
 APP=build/app.noindex/One.app; BIN="$APP/Contents/MacOS/One"
 pass=0; fail=0; PART=1
 now() { perl -MTime::HiRes=time -e 'printf "%.1f", time'; }
@@ -55,6 +57,24 @@ check() {
     [ $rc = 142 ] && stuck
   fi
   printf '%s\t%s\t%s\n' "$s" "$PART" "${name:0:90}" >> "$T/times.tsv"
+}
+# later <key> <limit> <command…>: a slow check that only waits on its own processes starts now, in the background,
+# and `check_later <key> "<name>"` reads its result further down the same part. It needs a world of its own (its own
+# test copy and scratch folder), so it can't touch the checks running meanwhile. Its real time goes in the list.
+later() {
+  mine || return 0
+  local k=$1 lim=$2; shift 2
+  ( t0=$(now); perl -e 'alarm shift; exec @ARGV' "$lim" "$@" > "$T/later-$k.log" 2>&1; rc=$?; echo "$rc $(took "$t0")" > "$T/later-$k.rc.tmp"; mv "$T/later-$k.rc.tmp" "$T/later-$k.rc" ) &
+}
+check_later() {
+  mine || return 0
+  local k=$1 name=$2 rc s
+  while [ ! -e "$T/later-$k.rc" ]; do sleep 0.2; done
+  read -r rc s < "$T/later-$k.rc"
+  if [ "$rc" = 0 ]; then ok "$name" "$s"; else
+    bad "$name" "$s"; [ "$rc" = 142 ] && echo "      stopped: ran out of time"; sed 's/^/      /' "$T/later-$k.log" | tail -5
+  fi
+  printf '%s\t%s\t%s\n' "$s" "$PART" "${name:0:78} (beside others)" >> "$T/times.tsv"
 }
 
 # The person's live One must survive this run: note its engine helper now, compare at the end.
@@ -163,8 +183,11 @@ grep "✗" "$T/hist/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 2 "Backup to GitHub: each room its own private copy, backed up on save, quiet on success, loud on failure (stand-in GitHub)"
 mkdir -p "$T/ghb/support" "$T/ghb/github"
-check "a new room and one made later get a private copy, a save is backed up once the typing stops, the private folder is encrypted, secrets stay off, a room already backed up is adopted as it is, a public copy is refused, a failure is said once after an hour, success says nothing, a shared room goes to the owner's own private copy one way and is adopted by its title, an iCloud placeholder is never sent empty, a copy shared with others is refused, the brain's own files go with their rooms linked, verify finds a missing or behind room and the daily check says it once" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github $TBIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
-grep "✗" "$T/ghb/out.txt" 2>/dev/null | sed 's/^/    /'
+# 1.5 to 2 minutes of git on a stand-in GitHub, nothing on screen: it runs beside this part's other checks, from a test
+# copy of its own (its own settings), and its result is read at the end of the part.
+GHB_DESC="a new room and one made later get a private copy, a save is backed up once the typing stops, the private folder is encrypted, secrets stay off, a room already backed up is adopted as it is, a public copy is refused, a failure is said once after an hour, success says nothing, a shared room goes to the owner's own private copy one way and is adopted by its title, an iCloud placeholder is never sent empty, a copy shared with others is refused, the brain's own files go with their rooms linked, verify finds a missing or behind room and the daily check says it once"
+mine && GHB_BIN="$(tools/test-copy.sh preflight-ghb "$T/app-ghb")/Contents/MacOS/One"
+later ghb 240 env GHB_BIN="${GHB_BIN:-}" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github \$GHB_BIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
 
 part 3 "Improve: the look-only score (made-up records)"
 mkdir -p "$T/imp"
@@ -185,7 +208,7 @@ mkdir -p "$T/ls"
 check "a late final or cancel of an earlier press is dropped; what letting go does; his words never in the log" bash -c "ONE_SUPPORT_DIR=$T/ls $TBIN --test-listener | tee $T/ls/out.txt | grep -q '^listener ok'"
 grep "✗" "$T/ls/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 2 "The engine's own learning stays under the nightly limits"
+part 5 "The engine's own learning stays under the nightly limits"
 check "stop means stop (engine): a stopped helper's wake-ups dropped (Nov 9), its tools blocked, its and its sub-helpers' background programs and sub-helpers stopped, never another's; their message lifts it" /usr/bin/python3 tools/stop-plugin-check.py
 mkdir -p "$T/stoptree"; check "stop means stop (One): every program a stopped helper started is closed, also one left with no parent; another helper's and the person's own live on" bash -c "ONE_SUPPORT_DIR=$T/stoptree $TBIN --test-stop-tree | tee $T/stoptree/out.txt | grep -q '^stop tree ok'"
 grep "✗" "$T/stoptree/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -262,7 +285,7 @@ grep "✗" "$T/ka/out.txt" 2>/dev/null | sed 's/^/    /'
 check "pmset -g assertions: shown while a fake helper works, gone after, gone when One crashes" bash -c "tools/keep-awake-check.sh $TBIN $T/ka2 | tee $T/ka2/out.txt | grep -q '^keep awake pmset ok'"
 grep "✗" "$T/ka2/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 2 "Asleep, no speaker, a failed start: One never stays down (Nov 6-7 2026: 18 hours offline)"
+part 1 "Asleep, no speaker, a failed start: One never stays down (Nov 6-7 2026: 18 hours offline)"
 mkdir -p "$T/ss"
 check "audio exceptions caught; launch in a dark wake and with no speaker: no crash, words still show; the line comes back on wake; the keeper's decisions" bash -c "ONE_SUPPORT_DIR=$T/ss $TBIN --test-sleep-safe | tee $T/ss/out.txt | grep -q '^sleep safe ok'"
 grep "✗" "$T/ss/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -322,7 +345,7 @@ if mine; then
   kill $GWP 2>/dev/null
 fi
 
-part 3 "The hidden browser comes back with its saved sign-ins"
+part 5 "The hidden browser comes back with its saved sign-ins"
 mkdir -p "$T/br"
 check "same profile and port, hidden, never from a test copy; Claude sign-in read from its cookie" bash -c "ONE_SUPPORT_DIR=$T/br $TBIN --test-browser | tee $T/br/out.txt | grep -q '^browser ok'"
 grep "FAIL" "$T/br/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -330,7 +353,7 @@ check "copying their Chrome again never loses the hidden browser's own sign-ins;
 LIMIT=240 check "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)" bash -c "/usr/bin/python3 tools/chrome-copy-live-check.py > $T/br/live.txt 2>&1"
 grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "A hidden browser never shows in the Dock or Stage Manager and never comes to the front"
+part 5 "A hidden browser never shows in the Dock or Stage Manager and never comes to the front"
 mkdir -p "$T/hb"
 LIMIT=240 check "started hidden through the Mac, never in front, background-only; still hidden when the Mac opens Chrome; a start request only on an allowed profile" bash -c "ONE_SUPPORT_DIR=$T/hb $TBIN --test-hidden-browser 2>&1 | tee $T/hb/out.txt | grep -q '^hidden browser ok'"
 grep -E "✗|macOS sent|…" "$T/hb/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -368,7 +391,7 @@ LIMIT=240 check "a folder granted or a restart asked, then its turn ends: Waitin
 grep -e "✗" -e "^   \[" "$T/rw.txt" 2>/dev/null | sed 's/^/    /'
 grep -q "restart-wait-check ok" "$T/rw.txt" 2>/dev/null || grep -q "✗" "$T/rw.txt" 2>/dev/null || tail -12 "$T/rw.txt" 2>/dev/null | sed 's/^/    /'
 
-part 4 "What they sent survives One going away mid-turn (stand-in engine, no cost; Nov 10-22 replayed)"
+part 5 "What they sent survives One going away mid-turn (stand-in engine, no cost; Nov 10-22 replayed)"
 LIMIT=400 check "the main chat's turn in flight, a message typed during it, a choice tapped on an asking helper and an answer sent into a working helper's turn, then One killed: each goes again exactly once when One opens, nothing shows twice, and a third open runs nothing" \
   bash -c "tools/restart-replay-check.sh --no-build > '$T/rr.txt' 2>&1"
 grep -e "✗" -e "^   \[" "$T/rr.txt" 2>/dev/null | sed 's/^/    /'
@@ -521,6 +544,10 @@ grep "✗" "$T/reset.txt" 2>/dev/null | sed 's/^/    /'
 made_list > "$T/made.after"; shelf_list > "$T/shelf.after"
 check "no file in your Made by folder went missing" bash -c "[ -z \"\$(comm -23 '$T/made.before' '$T/made.after')\" ]"
 check "no card on your Ready for you shelf went missing" bash -c "[ -z \"\$(comm -23 '$T/shelf.before' '$T/shelf.after')\" ]"
+
+part 2 "Backup to GitHub (it ran beside the checks above)"
+check_later ghb "$GHB_DESC"
+grep "✗" "$T/ghb/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part "$ONLY" "Your live One"
 GW_AFTER=$(gw_id)

@@ -276,7 +276,16 @@ enum IdleCheck {
         over(away.homeDraws > Budget.hiddenHomeDraws, "tucked away at work: home drew \(String(format: "%.1f", away.homeDraws)) a second (budget 0)")
         over(away.main > Budget.workersHiddenMain, "tucked away at work: main thread \(pct(away.main)) (budget \(pct(Budget.workersHiddenMain)))")
         // Where the rest goes (printed, never judged): the same tucked-away state without the stars' clock, then with
-        // nothing on the home screen moving at all.
+        // nothing on the home screen moving at all. Only on the profiling run (ONE_SMOOTH_SAMPLE, nightly and by hand):
+        // 13 seconds that can't fail don't belong in the measured run.
+        if ProcessInfo.processInfo.environment["ONE_SMOOTH_SAMPLE"] != nil { await look(m, win) }
+        stream.invalidate()
+        win.close()
+        fails.forEach { print($0) }
+        print(ok ? "idle ok" : "idle: over budget")
+        return ok ? 0 : 1
+    }
+    @MainActor static func look(_ m: Model, _ win: NSWindow) async {
         working(0)
         Stars.reduceMotion = true
         m.objectWillChange.send()
@@ -292,10 +301,5 @@ enum IdleCheck {
         _ = await measure("[look] in front, no helpers or bots, stars still", seconds: 3)
         m.helpers = keep
         Stars.reduceMotion = false
-        stream.invalidate()
-        win.close()
-        fails.forEach { print($0) }
-        print(ok ? "idle ok" : "idle: over budget")
-        return ok ? 0 : 1
     }
 }

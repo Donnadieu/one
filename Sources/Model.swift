@@ -57,6 +57,7 @@ final class Model: ObservableObject {
     @AppStorage("interviewOffered") var interviewOffered = false
     @Published var roomInvites: [URL] = []
     @Published var soulAsk: Souls.Missing? = nil  // a bot or room AI with no soul: one item, once (Souls.swift)
+    @Published var bug = BugGate()  // the bug button's report: shown, then sent only on Send (BugReport.swift)
     var clashes: [String] = []
 
     /// `--reset` (devs only): clears ONLY onboarding/setup so the next launch runs the welcome flow again.

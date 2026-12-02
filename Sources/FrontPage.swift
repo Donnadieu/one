@@ -140,10 +140,12 @@ enum FrontPage {
     /// USER.md's text. Everything live is passed in, so the check can set it up.
     static func userText(
         assistant: String, user: String, wanted: [String], passwords: String, passwordsWith: String?, live: [String], folders: Bool,
-        cfg: String, declined: String?
+        cfg: String, declined: String?, passwordsCheck: ConnectionCheck.Result? = nil
     ) -> (text: String, trimmed: Bool) {
         var head = ["The user's name is \(user). They call their assistant \(assistant)."]
-        let src = passwordSource(passwordsWith, cfg)
+        // Connected only while One's check passes (ConnectionCheck.swift); nil = an old caller, as before.
+        let picked = passwordSource(passwordsWith, cfg)
+        let src = picked  // RED: the old behavior
         let missing = notConnected(wanted, live: live + (src == nil ? [] : ["Passwords"]), folders: folders)
         if !missing.isEmpty {
             head.append(
@@ -152,6 +154,10 @@ enum FrontPage {
         }
         if let src {
             head.append("For logins: \(src) is connected (Connections > Passwords); use it, never ask for a password in chat.")
+        } else if let picked, let c = passwordsCheck {
+            head.append(
+                "For logins: \(picked) is picked in Connections > Passwords but isn't working yet (\(c.line)) Don't rely on it; help them fix it there."
+            )
         } else if !passwords.isEmpty {
             head.append("For logins: \(passwords).")
         }
@@ -175,7 +181,8 @@ enum FrontPage {
         let r = userText(
             assistant: assistant, user: user, wanted: wanted, passwords: passwords,
             passwordsWith: UserDefaults.standard.string(forKey: "passwordsWith"), live: live ?? ConnectionsWorld.connected(),
-            folders: !Access.folders.isEmpty, cfg: config(), declined: Learning.declinedFact)
+            folders: !Access.folders.isEmpty, cfg: config(), declined: Learning.declinedFact,
+            passwordsCheck: ConnectionCheck.saved()["Passwords"] ?? ConnectionCheck.Result(ok: false, line: "One hasn't checked it yet."))
         guard read(userFile) != r.text else { return }
         try? r.text.write(to: userFile, atomically: true, encoding: .utf8)
         if r.trimmed { log("USER.md over the engine's limit: how-to-work-with-me cut at a sentence (the whole text stays in the brain)") }

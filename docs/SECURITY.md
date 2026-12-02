@@ -463,3 +463,17 @@ room's note.
 - **Its GitHub key** is a fine-grained token on the owner's account, Donnadieu/one only, Issues read/write (plus
   the required Metadata read). It is the Worker secret `GITHUB_TOKEN` and is kept in the owner's password
   manager. It is never in the app or this repo; One knows only the relay's address.
+
+## Password managers: connected only after a real check (Dec 2 2026)
+
+EK's Mac showed 1Password as connected with no `op` on it. Connections now shows Passwords only while One's check
+passes (ConnectionCheck.swift, PasswordsCheck.swift). The check is Hermes's own status and read
+(`agent/vault_backends/one_vault_status.py`), run with the engine's python inside the folder lock, so it sees exactly
+what the engine sees. It prints counts and states only: no login name, no password, no 1Password or Bitwarden error
+text is kept (only the error's kind). Env.swift gives the engine two things for 1Password: `OP_BIOMETRIC_UNLOCK_ENABLED=true`
+(inside the lock `op` can't read the 1Password app's settings in its group container, so it never asked the app;
+the app still shows its own Authorize box, so the person stays in charge) and `<support>/bin` on PATH, where
+`OPInstall` puts 1Password's own `op` only after the person's yes, only when codesign says AgileBits (team
+2BUA8C4S2C) and Gatekeeper says notarized; anything else is deleted, nothing from Homebrew or a third party.
+`one_op_app.py` lets Hermes's 1Password backend read through the app's integration when no token or session is set;
+every other path is still Hermes's own. Nothing about a manager is written to the brain.

@@ -15,7 +15,7 @@ import Foundation
 ///                                 reply; the screen locks at the first tap, a failure unlocks it with a plain line,
 ///                                 the next screen starts clean (SetupTapsCheck.swift). Red on 0.9.153.
 ///   2026-11-30 gmail-connect      Picking Gmail in Connections › Email signs in with Google and never goes to the Mac's
-///                                 Mail app; Apple Mail only when picked; Outlook, iCloud and Yahoo each count only their
+///                                 Mail app; Mac Mail only when picked; Outlook, iCloud and Yahoo each count only their
 ///                                 own account in Mail; each says which one and reads a message (ConnectFlowCheck.swift).
 ///                                 Red on 0.9.154.
 ///   2026-12-02 honest-connect     Connected only after a real check (Hermes's own Google check, the Mac's calendar

@@ -76,13 +76,15 @@ enum GoogleSignIn {
     static func run() async -> Result? {
         await withCheckedContinuation { c in
             DispatchQueue.global().async {
-                guard let script = GoogleSignIn.script, let secret = GoogleSignIn.keyFile, ensureVenv()
+                // The engine's own Python first: it has Hermes's Google libraries (the ones its google-workspace skill uses).
+                guard let script = GoogleSignIn.script, let secret = GoogleSignIn.keyFile,
+                    let py = Usage.enginePython() ?? (ensureVenv() ? venv.appendingPathComponent("bin/python").path : nil)
                 else {
                     c.resume(returning: nil)
                     return
                 }
                 let o = Pipe()
-                let rc = shell(venv.appendingPathComponent("bin/python").path, ["-I", script.path, secret.path, Env.hermesHome.path], out: o)
+                let rc = shell(py, ["-I", script.path, secret.path, Env.hermesHome.path], out: o)
                 let txt = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
                 c.resume(returning: rc == 0 ? parse(txt) : nil)
             }

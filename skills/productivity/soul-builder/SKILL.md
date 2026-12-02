@@ -1,6 +1,6 @@
 ---
 name: soul-builder
-description: Use when building or rebuilding a bot's or a room AI's soul (SOUL.md). Five questions, one at a time.
+description: Use when building a bot's or a room AI's soul (SOUL.md).
 ---
 
 # Build a soul

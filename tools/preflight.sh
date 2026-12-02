@@ -424,6 +424,13 @@ if true; then  # a real window on the CI runner's own screen
   grep "✗" "$T/lp/out.txt" 2>/dev/null | sed 's/^/    /'
 fi
 
+part 2 "Connections: every icon opens, one after another (EK, Dec 2 2026)"
+if true; then  # a real window on the CI runner's own screen
+  mkdir -p "$T/cs"
+  check "Email, Passwords, Calendar, Email again, then every icon in turn: each real click opens it, a way picked for one never carries over, the picture after each switch shows it" bash -c "ONE_SUPPORT_DIR=$T/cs perl -e 'alarm 120; exec @ARGV' $TBIN --test-connections-switch > $T/cs/out.txt 2>&1; grep -q '^connections switch: all checks passed' $T/cs/out.txt || { grep -E '✗|refusing' $T/cs/out.txt; tail -3 $T/cs/out.txt; exit 1; }"
+  grep "✗" "$T/cs/out.txt" 2>/dev/null | sed 's/^/    /'
+fi
+
 part 3 "Earlier messages"
 mkdir -p "$T/cp"
 check "earlier messages load 20 at a time and keep your place, the chat is kept by day all the way back, Find and day jumps land on the message, folded messages lay out only their first lines" bash -c "ONE_SUPPORT_DIR=$T/cp perl -e 'alarm 120; exec @ARGV' $TBIN --test-chat-pages | tee $T/cp/out.txt | grep -q '^chat pages: all checks passed'"

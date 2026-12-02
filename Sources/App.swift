@@ -67,6 +67,7 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
         if HumanCheckLive.launch() || HandoffQA.launch() || HelperStress.launch() || WindowGuardCheck.launch() { return }  // test modes
         if MessageHistoryCheck.launch() || MessageHistoryClickCheck.launch() || MessageTypingPerfCheck.launch() { return }  // --test-message-* checks
         if ResetCheck.launch() { return }  // --test-reset (tools/reset-check.sh)
+        if ConnectionsSwitchCheck.launch() { return }  // --test-connections-switch (ConnectionsCheck.swift)
         if CommandLine.arguments.contains("--test-helpers") {
             TestWorld.enter()  // stand-in engine calls, in-memory saved helpers; run with ONE_SUPPORT_DIR set to an empty folder
             guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {

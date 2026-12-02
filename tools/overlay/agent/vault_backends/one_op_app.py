@@ -24,7 +24,6 @@ _APP_TTL_S = 60.0
 
 
 def install(mod) -> None:
-    return  # RED: Hermes's backend as it is
     cls = getattr(mod, "OnePasswordLoginBackend", None)
     if cls is None or getattr(cls, "_one_app_installed", False):
         return

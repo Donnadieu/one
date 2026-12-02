@@ -50,7 +50,8 @@ enum ConnectionCheck {
 
     /// The shared rule: a connection with a check is shown only while its last check passed.
     static func gate(_ ids: [String]) -> [String] {
-        return ids  // RED: the old behavior, picked = connected
+        let s = saved()
+        return ids.filter { probes[$0] == nil || s[$0]?.ok == true }
     }
 
     /// Keeps a new result next to the last one. Returns the line to say once, when a connection that worked broke.
@@ -65,7 +66,7 @@ enum ConnectionCheck {
         r.at = now
         r.everOK = r.ok || before?.everOK == true
         var say: String? = nil
-        if true {  // RED: a break is never said
+        if r.ok {
             r.told = false
         } else if r.everOK == true && before?.told != true {
             say = "\(id) stopped working for me: \(r.line) Open Connections, then \(id), to fix it."
@@ -139,7 +140,7 @@ enum ConnectionCheck {
         let id = args.count > k + 1 ? args[k + 1] : nil
         if id == "Passwords", args.count > k + 2 {
             let r = PasswordsCheck.check(args[k + 2], deep: true)
-            if true {  // RED: the old brief wrote passwordsWith whatever happened
+            if r.ok {
                 UserDefaults.standard.set(args[k + 2], forKey: "passwordsWith")
                 _ = keep("Passwords", r)
             }

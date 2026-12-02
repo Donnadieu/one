@@ -4,18 +4,17 @@ import Foundation
 
 @MainActor
 extension Model {
-    /// From `noteActivity`, when a bot's turn ends: its [handoff: …] lines become handoffs, each waking its receiver;
-    /// its words keep no claim of having handed anything off, and end with how each one stands.
+    /// From `noteActivity`, when a bot's or helper's turn ends: its [handoff: …] lines (and [tell-helper: …] lines,
+    /// which only the main chat acts on, so here they're read as handoffs) become handoffs, each waking its receiver;
+    /// a line no bot can take is "not delivered": said plainly in its reply and flagged to the main assistant, never
+    /// dropped (Omar, Dec 2 2026: a helper's [tell-helper: GM VCFG | …] vanished). Its words keep no claim of having
+    /// handed anything off, and end with how each one stands.
     func takeHandoffs(_ id: UUID, now: Date = Date()) {
         guard let h = helpers.first(where: { $0.id == id }) else { return }
-        let (rest, asks) = Handoffs.asks(h.reply)
+        let (first, lines) = Handoffs.asks(h.reply)
+        let (rest, tells) = HelperTell.extract(first)
+        let asks = lines + tells.map { (to: $0.0, job: $0.1, due: String?.none) }
         guard !asks.isEmpty else { return }
-        guard h.bot != nil else {
-            // Only bots hand work to bots; a helper's line is dropped (the main assistant sends helpers).
-            Helpers.log("helper \"\(h.title)\" wrote a handoff line (not sent)")
-            update(id) { $0.reply = rest }
-            return
-        }
         var said = rest
         var status: [String] = []
         for a in asks {
@@ -24,8 +23,12 @@ extension Model {
                 let ho = fileHandoff(from: h, name: h.title, to: to, job: a.job, due: Handoffs.due(a.due), via: "line", now: now)
                 status.append(Handoffs.receipt(ho))
             } else {
-                status.append("There's no bot called \(a.to), so nothing was handed off. \(assistantName) will see it.")
-                Activity.add([handoffFlag(from: h, to: a.to, job: a.job, made: now, why: "there's no bot by that name", now: now)], now: now)
+                let n = a.to.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let helper = n == "all" || helpers.contains { $0.bot == nil && $0.title.lowercased() == n }
+                let why = helper ? "\(a.to) isn't a bot; only bots and presidents take a handoff" : "there's no bot called \(a.to)"
+                status.append("Not delivered: \(why). \(assistantName) will see it and can pass it on.")
+                Activity.add([handoffFlag(from: h, to: a.to, job: a.job, made: now, why: why, now: now, delivered: false)], now: now)
+                Helpers.log("\(h.title): a line for \(a.to) not delivered (\(why))")
             }
         }
         let tail = status.map { "↳ " + $0 }.joined(separator: "\n")
@@ -79,8 +82,8 @@ extension Model {
     /// A line in the sender's own chat (and its kept chat file).
     func handoffToChat(_ id: UUID, _ entry: String, now: Date) {
         guard let h = helpers.first(where: { $0.id == id }) else { return }
-        update(id) { $0.log = Array((($0.log ?? []) + [entry]).suffix(40)) }
-        BotChat.add(h, entry: entry, at: now)
+        update(id) { $0.log = Array((($0.log ?? []) + [entry]).suffix($0.bot == nil ? 10_000 : 40)) }
+        if h.bot != nil { BotChat.add(h, entry: entry, at: now) }  // a helper's chat is its log
         saveHelpers()
     }
 
@@ -96,13 +99,22 @@ extension Model {
     }
 
     /// The flagged line Iris gets when a handoff isn't picked up (or can't be). Never the job of a private room's bot.
-    func handoffFlag(from sender: Helper?, to: String, job: String, made: Date, why: String, now: Date) -> Activity.Line {
+    func handoffFlag(from sender: Helper?, to: String, job: String, made: Date, why: String, now: Date, delivered: Bool = true) -> Activity.Line {
         let priv = sender?.bot.map(Bots.isPrivate) ?? false
         let who = priv ? "A bot in the private room \(sender?.bot?.room ?? "")" : (sender?.title ?? "The request board")
-        let what =
-            priv
-            ? "⚑ its handoff to \(to) is not picked up (\(why)), filed \(Activity.time(made)); raise it with \(userName.isEmpty ? "them" : userName)"
-            : "⚑ handoff to \(to) not picked up (\(why)): \(Handoffs.short(job)), filed \(Activity.time(made)); raise it with \(userName.isEmpty ? "them" : userName)"
+        let ask = "raise it with \(userName.isEmpty ? "them" : userName)"
+        let what: String
+        if !delivered {
+            what =
+                priv
+                ? "⚑ its message for \(to) was not delivered (\(why)); \(ask)"
+                : "⚑ its message for \(to) was not delivered (\(why)): \(Handoffs.short(job)), \(Activity.time(made)); pass it on with [tell-helper: \(to) | …] or \(ask)"
+        } else {
+            what =
+                priv
+                ? "⚑ its handoff to \(to) is not picked up (\(why)), filed \(Activity.time(made)); \(ask)"
+                : "⚑ handoff to \(to) not picked up (\(why)): \(Handoffs.short(job)), filed \(Activity.time(made)); \(ask)"
+        }
         return Activity.Line(at: now, who: who, room: priv ? nil : sender?.bot?.room, kind: "handoff", what: what, place: "", from: "said")
     }
 

@@ -31,6 +31,7 @@ struct Handoff: Codable, Equatable, Identifiable {
     var via = "line"  // "line" ([handoff: …]) or "board" (a request board row)
     var picked: Date?
     var flagged: Date?
+    var failed: String? = nil  // not delivered, and why (kept whole, like every handoff)
 }
 
 enum Handoffs {

@@ -361,11 +361,11 @@ struct ConnectionsWorld: View {
                         WorldCanvas(
                             t: fixedT ?? tl.date.timeIntervalSince(WorldLook.start),
                             lit: picked.flatMap { id in all.firstIndex { $0.id == id } }, picking: picked == nil,
-                            linked: st.on, speaking: false,
+                            linked: st.on, speaking: false, tapAlways: true,
                             tap: { n in
                                 withAnimation(.easeOut(duration: 0.3)) {
                                     picked = picked == n.id ? nil : n.id
-                                    note = nil
+                                    (note, option) = (nil, nil)  // a way picked under Email never carries over to Passwords
                                 }
                             },
                             dim: ConnectionsWorld.soon.subtracting(st.on.keys), nodes: all)

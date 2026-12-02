@@ -109,6 +109,7 @@ extension Model {
                     break
                 }
                 self.setState(f.id, .sent)
+                self.handoffTaken(f.engine)  // a handoff it carries is picked up now (HandoffsModel.swift)
             }
             self.steeringNow = false
         }
@@ -157,7 +158,8 @@ extension Model {
     }
 
     func nextUpForHelper(_ id: UUID) {
-        guard !paused, isReady, let h = helpers.first(where: { $0.id == id }), h.state != "working", !asleep(h), h.sid != nil else { return }
+        guard !paused, isReady, let h = helpers.first(where: { $0.id == id }), h.state != "working", !asleep(h) else { return }
+        guard h.sid != nil else { return presidentSession(id) }  // a president's chat opens on first use (Presidents.swift)
         let batch = leadingWaiting(helper: id)
         guard !batch.isEmpty else { return }
         followUps.removeAll { f in batch.contains { $0.id == f.id } }
@@ -166,6 +168,7 @@ extension Model {
             $0.toldState = nil  // asked something new: its next finish gets its own notice
             HelperTrail.took(batch.map(\.engine).joined(separator: "\n\n"), into: &$0, start: true)
         }
+        handoffTaken(batch.map(\.engine).joined(separator: "\n\n"))  // its turn starts on it: picked up (HandoffsModel.swift)
         Task { @MainActor in
             await self.runHelper(id, batch.map(\.engine).joined(separator: "\n\n"), images: batch.flatMap(\.c.images))
         }

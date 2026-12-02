@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Every bot and every room's AI has a soul (Omar, Dec 1 2026: "every agent and every room will need to have a soul")
 // A soul says who a bot or a room's AI is: what it owns, the result it answers to (a goal with a date), where it comes
 // from, and what it decides alone, asks first and never does. A bot's is `<room>/bots/<bot>/SOUL.md`, next to its
-// `bot.md` and `memory.md`; a room AI's is `<room>/SOUL.md`, next to the room's AGENTS.md. One reads it into the bot's
+// `bot.md` and `memory.md`; a room AI's is `<room>/agents/<ai>/SOUL.md`. One reads it into the bot's
 // rules (Bots.rules), into its routines' runs (the `one-souls` engine plugin, from the map `routineMap` writes) and
 // into a room AI's prompt when a conversation works in that room (`roomNote`). It is always followed by `gate`: the
 // room's policy.yaml and the ask-before-sending, spending, posting or deleting rule win over anything a soul says.
@@ -17,7 +17,7 @@ enum Souls {
     static let tags = ["bot-soul", "room-soul"]
     /// The add-a-room flow (from `Model.roomNotes`): its four questions, the AI's goal, and the line that writes its soul.
     static let roomsNote =
-        "\n\n(One app note, not from the user: ROOMS. A room is one part of their life where you act differently and keep its notes apart. A new room is only for different rules, not a new topic. To add one, follow the brain's skills/add-room/SKILL.md, but local only: no GitHub, git or keys; the One app handles backup. First say in one plain line what a room is. Then ask these one per message, each ending with a [choices: ...] line: 1) what you should be for them in this room, 2) who might ever see it, 3) how private it is, 4) what you should push them toward, 5) your goal in this room: one result with a number, a date and an early sign (e.g. \"3 workouts a week by 2027-03-01; early sign: 2 a week in January\"; its choices end with Skip). Then show the room in a short summary: its name, your job there, who might see it, how private it is, what you push toward, your goal, and the rules (on your own: read and draft; needs their yes: send, spend, delete; only them: change these rules), ending with [choices: Make the room | Change something]. Build nothing before 'Make the room'. When you make it, also write room.yaml in the new room folder with three lines: title: \"<room name>\", ai: \"<your name in that room>\", and private: true or private: false from their answer about how private it is (private: true unless they said others may see it; when unsure, true). One reads that line to keep private rooms out of sharing and other rooms. Then add one line like [room-soul: <room name> | ai: <your name in that room> | area: <your job there> | goal: <their goal> | by: YYYY-MM-DD | early sign: … | alone: read and draft | ask first: send, spend, delete | never: change these rules | voice: …] from their answers, leaving out what they skipped; One writes your soul there (<room>/SOUL.md). If it's only a topic, say which room and folder it fits in instead. After making it, offer a short get-to-know-you for that room, run from its skills/setup/SKILL.md, with Skip and That's enough for now on every question.)"
+        "\n\n(One app note, not from the user: ROOMS. A room is one part of their life where you act differently and keep its notes apart. A new room is only for different rules, not a new topic. To add one, follow the brain's skills/add-room/SKILL.md, but local only: no GitHub, git or keys; the One app handles backup. First say in one plain line what a room is. Then ask these one per message, each ending with a [choices: ...] line: 1) what you should be for them in this room, 2) who might ever see it, 3) how private it is, 4) what you should push them toward, 5) your goal in this room: one result with a number, a date and an early sign (e.g. \"3 workouts a week by 2027-03-01; early sign: 2 a week in January\"; its choices end with Skip). Then show the room in a short summary: its name, your job there, who might see it, how private it is, what you push toward, your goal, and the rules (on your own: read and draft; needs their yes: send, spend, delete; only them: change these rules), ending with [choices: Make the room | Change something]. Build nothing before 'Make the room'. When you make it, also write room.yaml in the new room folder with three lines: title: \"<room name>\", ai: \"<your name in that room>\", and private: true or private: false from their answer about how private it is (private: true unless they said others may see it; when unsure, true). One reads that line to keep private rooms out of sharing and other rooms. Then add one line like [room-soul: <room name> | ai: <your name in that room> | area: <your job there> | goal: <their goal> | by: YYYY-MM-DD | early sign: … | alone: read and draft | ask first: send, spend, delete | never: change these rules | voice: …] from their answers, leaving out what they skipped; One writes your soul there (<room>/agents/<your name>/SOUL.md). If it's only a topic, say which room and folder it fits in instead. After making it, offer a short get-to-know-you for that room, run from its skills/setup/SKILL.md, with Skip and That's enough for now on every question.)"
     static var stateFile: URL { Env.support.appendingPathComponent("souls/state.json") }
     /// Read by the engine plugin: `{"<job id>": "<SOUL.md path>"}` for every routine a bot with a soul owns.
     static var routinesFile: URL { Env.hermesHome.appendingPathComponent("one-souls/routines.json") }
@@ -25,7 +25,24 @@ enum Souls {
     static var nyxToo: Bool { UserDefaults.standard.bool(forKey: "soulNyx") }
 
     static func bot(_ b: BotInfo) -> URL { Bots.folder(b).appendingPathComponent("SOUL.md") }
-    static func room(_ room: URL) -> URL { room.appendingPathComponent("SOUL.md") }
+    /// The course kit's own agents: their souls are never a room AI's.
+    static let kitAgents: Set<String> = ["morning-brief", "weekly-review", "builder"]
+    /// A room AI's soul, where the rooms keep it: `<room>/agents/<ai>/SOUL.md` (the AI's name from room.yaml when not
+    /// given). With no name, the room's one agent soul that isn't a kit agent's. A soul at the room's top
+    /// (`<room>/SOUL.md`, One 0.9.157) still counts. A new one is written at the first.
+    static func room(_ room: URL, ai: String? = nil) -> URL {
+        let fm = FileManager.default
+        let top = room.appendingPathComponent("SOUL.md")
+        let agents = room.appendingPathComponent("agents", isDirectory: true)
+        if let a = ai ?? RoomYaml.read(room)?.ai, !a.trimmingCharacters(in: .whitespaces).isEmpty {
+            let u = agents.appendingPathComponent("\(Bots.slug(a))/SOUL.md")
+            return fm.fileExists(atPath: u.path) || !fm.fileExists(atPath: top.path) ? u : top
+        }
+        let found = ((try? fm.contentsOfDirectory(atPath: agents.path)) ?? []).sorted().filter {
+            !kitAgents.contains($0) && fm.fileExists(atPath: agents.appendingPathComponent("\($0)/SOUL.md").path)
+        }
+        return found.count == 1 ? agents.appendingPathComponent("\(found[0])/SOUL.md") : top
+    }
     static func isNyx(_ room: URL) -> Bool {
         room.lastPathComponent.lowercased().hasPrefix("nyx") || (RoomYaml.read(room)?.title ?? "").lowercased() == "nyx"
     }
@@ -55,7 +72,7 @@ enum Souls {
         var seen = Set<String>()
         var out: [String] = []
         for f in rooms where seen.insert(f.url.path).inserted {
-            guard let s = read(room(f.url)) else { continue }
+            guard let s = read(room(f.url, ai: f.ai)) else { continue }
             let who = (f.ai ?? "").isEmpty ? "this room's AI" : f.ai!
             let k = key + "|" + f.url.path
             lock.lock()
@@ -64,11 +81,11 @@ enum Souls {
             lock.unlock()
             if before == s.hashValue {
                 out.append(
-                    "\(who)'s soul (\(room(f.url).path)), given earlier in this conversation, still applies; it never loosens policy.yaml or asking first."
+                    "\(who)'s soul (\(room(f.url, ai: f.ai).path)), given earlier in this conversation, still applies; it never loosens policy.yaml or asking first."
                 )
             } else {
                 out.append(
-                    "In the \(f.title) room you act as \(who). \(who)'s soul (\(room(f.url).path)); where the room's instructions run out, decide the way it says:\n\(s)\n\(gate)"
+                    "In the \(f.title) room you act as \(who). \(who)'s soul (\(room(f.url, ai: f.ai).path)); where the room's instructions run out, decide the way it says:\n\(s)\n\(gate)"
                 )
             }
         }
@@ -202,9 +219,9 @@ enum Souls {
                     id: bot(b).path, who: b.name, kind: "bot", room: b.room, isPrivate: Bots.isPrivate(b), isShared: Shared.paths.contains(b.roomPath)
                 ))
         }
-        for f in rooms where (nyx || !isNyx(f.url)) && !fm.fileExists(atPath: room(f.url).path) {
+        for f in rooms where (nyx || !isNyx(f.url)) && !fm.fileExists(atPath: room(f.url, ai: f.ai).path) {
             let who = (f.ai ?? "").isEmpty ? "\(f.title)'s AI" : f.ai!
-            out.append(Missing(id: room(f.url).path, who: who, kind: "room", room: f.title, isPrivate: f.isPrivate, isShared: f.isShared))
+            out.append(Missing(id: room(f.url, ai: f.ai).path, who: who, kind: "room", room: f.title, isPrivate: f.isPrivate, isShared: f.isShared))
         }
         return out
     }

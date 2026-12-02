@@ -12,7 +12,7 @@ anyone more permission: the room's `policy.yaml` and asking before sending, spen
 ## Where it lives
 
 - A bot: `<room>/bots/<bot>/SOUL.md`, next to its `bot.md` and `memory.md`.
-- A room's AI: `<room>/SOUL.md`, next to the room's `AGENTS.md`.
+- A room's AI: `<room>/agents/<ai name>/SOUL.md` (for example `work-room/agents/ajax/SOUL.md`).
 
 ## Ask five questions
 

@@ -116,7 +116,10 @@ enum Helpers {
     static func doneLine(_ hs: [Helper]) -> String {
         let yes = hs.contains { $0.state == "needsYes" }
         if hs.count == 1, let h = hs.first {
-            if h.bot != nil { return "\(h.title) \(yes ? "needs your yes" : "has something new"). It's on the left." }
+            if let b = h.bot {
+                let who = b.president == true && Bots.isPrivate(b) ? "Your \(b.job)" : h.title  // a private room's president: its role only
+                return "\(who) \(yes ? "needs your yes" : "has something new"). It's on the left."
+            }
             return "\(h.title) \(yes ? "needs your yes" : "is done"). Tap it to take a look."
         }
         return "\(hs.count) helpers \(yes ? "need you" : "are done"): \(list(hs.map(\.title))). Tap them to take a look."

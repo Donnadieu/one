@@ -244,8 +244,11 @@ final class Model: ObservableObject {
     /// The main conversation's turn is with the engine right now, and has started answering.
     var turnLive = false
     var turnStarted = false
-    var steeringNow = false
-    var steerRetryAt = Date.distantPast
+    /// Conversations ("main" or a helper's id) with a message on its way into their running turn right now. Each one
+    /// on its own: a message stuck going into one helper never holds up another, or the main chat (FollowUps.swift).
+    var steeringNow: Set<String> = []
+    /// A message a conversation's turn couldn't take is tried again after this (per conversation).
+    var steerRetryAt: [String: Date] = [:]
     /// Helpers whose current turn has started answering (they can take a message mid-turn).
     var helperLive: Set<UUID> = []
     /// Everything the main assistant says, in one first-in, first-out line (SayQueue.swift).

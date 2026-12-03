@@ -79,7 +79,10 @@ enum HelperControlCheck {
             lines.acts.map { "\($0.0):\($0.1)" }
                 == ["kill-helper:A", "resume-helper:B", "resume-helper:C", "delete-helper:D", "status-helper:E"])
         check("none of them is read as a clear, and stop still is", lines.closes.isEmpty && lines.stops == ["F"] && lines.said == "On it.")
-        check("half written, it's hidden while it streams in", Helpers.strip("On it.\n[kill-hel") == "On it.")
+        check(
+            "half written, it's hidden while it streams in",
+            Helpers.strip("On it.\n[kill-hel").trimmingCharacters(in: .whitespacesAndNewlines) == "On it." && Helpers.strip("Ok. [resume-he") == "Ok."
+        )
         check(
             "the assistant is told every action and never to stand in a new helper",
             ["[kill-helper:", "[resume-helper:", "[delete-helper:", "[status-helper:", "stand in for a stopped one"].allSatisfy {

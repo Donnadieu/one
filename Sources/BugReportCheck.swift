@@ -7,6 +7,8 @@ import Foundation
 /// 2. The yes gate: the report is shown first and leaves the Mac only after they tap Send, exactly as shown, once.
 ///    "Don't send" means nothing leaves. The assistant can never send it by itself.
 /// 3. One adds its own facts (version, macOS, what it was doing, recent error lines) and the install id is random.
+/// 4. The "Report a bug" window (BugSheetCheck.swift): they must write what went wrong, at most 2 questions inside
+///    the window, nothing in the main chat, and a rendered picture of each step says it's a bug report.
 /// Test-only data: made-up names, addresses and keys; the sender is a stand-in, nothing goes over the network.
 enum BugReportCheck {
     static func launch() -> Bool {
@@ -55,6 +57,11 @@ enum BugReportCheck {
                 .contains("abc"))
         check("a sign-in inside a web address is gone", !BugRedact.clean("https://dana:s3cret@example.com/x", names: []).contains("s3cret"))
         check("a short name never eats parts of other words", BugRedact.clean("Al said the alarm failed", names: ["Al"]).contains("alarm"))
+        let home = BugRedact.clean("It shipped to 1326 Doe Trail Rd and then 12 Main Street. Two helpers were at work.", names: [])
+        check("street addresses are gone", !home.contains("Doe Trail") && !home.contains("Main Street") && home.contains("[address]"))
+        check(
+            "ordinary words with a number stay (not an address)",
+            BugRedact.clean("I opened 2 helpers and the way it froze was odd", names: []).contains("2 helpers and the way"))
 
         print("2. One adds its own facts")
         let log = """
@@ -100,44 +107,11 @@ enum BugReportCheck {
         check("Send: exactly the report shown goes", out == r)
         check("and only once (a second tap sends nothing)", gate.approve() == nil)
 
-        let m = Model.shared
-        let keep = (m.bubbles, m.bug)
-        defer { (m.bubbles, m.bug) = keep }
-        var sent: [Data] = []
-        BugReports.sender = { data in
-            sent.append(data)
-            return .filed("https://github.com/Donnadieu/one/issues/1")
-        }
-        BugReports.factsAtTap = facts
-        let reply = "Thanks, that's clear.\n\n[bug-report: Routines froze the orb | I tapped Routines and the orb stopped moving.]"
-        let shown = m.bugLines(reply)
-        check("the assistant's line never shows in the chat", !shown.contains("[bug-report") && shown.contains("Thanks, that's clear."))
         check(
-            "it is hidden while the reply streams in too",
+            "the assistant's [bug-report: …] line is hidden while a main-chat reply streams in",
             !TagLines.hide("Here it is.\n[bug-report: Routines fro", tags: TagLines.hidden).contains("[bug-report"))
-        check("the report is put in front of them", { if case .showing = m.bug.state { return true } else { return false } }())
-        check("and nothing has left the Mac", sent.isEmpty)
-        m.keepBugReport()
-        check("Don't send: still nothing left the Mac, and the card goes", sent.isEmpty && m.bug.state == .kept)
-        await m.sendBugReport()
-        check("Send after Don't send does nothing", sent.isEmpty)
-        _ = m.bugLines(reply)
-        guard case .showing(let onScreen) = m.bug.state else {
-            check("a new report is shown again", false)
-            return 1
-        }
-        await m.sendBugReport()
-        let got = sent.first.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: String] }
-        check("Send: one report goes, exactly the one shown", sent.count == 1 && got?["report"] == onScreen.text)
-        check("and they're told where it went", m.bubbles.last?.text.contains("issues/1") == true)
-        await m.sendBugReport()
-        check("a second Send sends nothing more", sent.count == 1)
-        BugReports.sender = { _ in .failed("offline") }
-        _ = m.bugLines(reply)
-        await m.sendBugReport()
-        check(
-            "when it can't be sent, the report stays on screen to try again",
-            { if case .showing = m.bug.state { return true } else { return false } }())
+
+        await BugSheetCheck.run(facts: facts, check)
         print(fails == 0 ? "bug report ok" : "bug report failed: \(fails)")
         return fails == 0 ? 0 : 1
     }

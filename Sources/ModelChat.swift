@@ -80,7 +80,7 @@ extension Model {
                     if Listener.shared.problem == nil { self.talkNote = "I didn't catch that. Hold the mic and talk, then let go." }
                     return
                 }
-                await self.send(heard)
+                if !self.bugHeard(heard) { await self.send(heard) }  // the bug window open: into its box (BugReportModel.swift)
             }
         }
     }

@@ -3,6 +3,19 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## The bug button opens a Report a bug window (0.9.163, Dec 2 2026)
+
+Omar: "All I saw was what went wrong at the bottom of the chat but it was not clear to me that I was entering a bug
+report… I don't have the audio set up right now so it's very silent."
+
+**Picked: one window, the same glass sheet as a bot's About/Edit** (Claude Design "Report a bug - Glass sheet", approved
+by Omar). Its ladybug, title and boxes say "bug report", so it reads with the sound off. They must write what went wrong:
+Send stays off until they do. The assistant asks at most two short questions inside the window, in a conversation of
+its own; nothing goes to the main chat. The exact report, then Send. **Rejected:** the chat flow of 0.9.161 (it looked
+like any other message), and attaching a picture of the window (Omar: "no attaching pictures or anything like that";
+a picture can show the chat, and the report is public). Guarded by `--test-bug-report` parts 4 and 5, which render
+each step and read its words back.
+
 ## Connections icons stay tappable while one is open (0.9.162, Dec 2 2026)
 
 EK: "When I'm selected in email I can't click to the other icon." Connections and the setup tour share one canvas

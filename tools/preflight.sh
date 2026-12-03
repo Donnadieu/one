@@ -368,7 +368,7 @@ if mine; then
   kill $GWP 2>/dev/null
 fi
 
-part 5 "The hidden browser comes back with its saved sign-ins"
+part 1 "The hidden browser comes back with its saved sign-ins"
 mkdir -p "$T/br"
 check "same profile and port, hidden, never from a test copy; Claude sign-in read from its cookie" bash -c "ONE_SUPPORT_DIR=$T/br $TBIN --test-browser | tee $T/br/out.txt | grep -q '^browser ok'"
 grep "FAIL" "$T/br/out.txt" 2>/dev/null | sed 's/^/    /'

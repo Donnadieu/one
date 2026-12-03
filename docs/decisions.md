@@ -3,6 +3,36 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Connections icons stay tappable while one is open (0.9.162, Dec 2 2026)
+
+EK: "When I'm selected in email I can't click to the other icon." Connections and the setup tour share one canvas
+(`WorldCanvas`). Its `picking` flag means two things: the look (the others dim) and, before, whether taps land.
+
+**Picked: taps are their own flag (`tapAlways`), on for Connections, off for the tour.** The tour keeps ignoring taps
+while the assistant talks over the icons; Connections dims the others but every icon answers, and switching clears
+the way picked under the last one. **Rejected:** `picking: true` in Connections, which would lose the dimming that
+shows which one is open. Guarded by `--test-connections-switch` (real clicks, a picture after each switch).
+
+## The bug button (0.9.161, Dec 2 2026)
+
+A user asked for an easy way to report bugs; Omar approved the design.
+
+**Picked: one ladybug at the top right, and the chat does the rest.** No form, no new screen or setting. The
+assistant asks "What went wrong?" and at most two follow-ups, then writes one hidden `[bug-report: …]` line. One adds
+its own facts (version, macOS, what it was doing, its AI, the week's ERROR lines), so the person is never asked for
+logs.
+
+**Picked: show the exact report, send only on Send.** The ask-before-posting rule: the card under the reply is the
+whole report, already cleaned of names, emails, phones, home folders, keys and passwords. Don't send means nothing
+leaves. The assistant can't send it.
+
+**Picked: a tiny relay, not a GitHub key in the app.** A Cloudflare Worker (`relay/one-bugs`) holds a fine-grained
+key that can only touch this repo's issues, and limits each random install id to 5 reports a day. A key inside a
+public app would be anyone's.
+
+**Rejected: an email address or a form on the website.** Both need the person to leave One and type it all again,
+and neither can add One's facts.
+
 ## Every bot and every room's AI has a soul (0.9.157, Dec 1 2026)
 
 Omar: "every agent and every room will need to have a soul." A soul (`SOUL.md`) says what a bot or room AI owns, the

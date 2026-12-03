@@ -501,7 +501,7 @@ extension Model {
         // quotes is never read (Oct 28: two helpers split in two by a quoted [close-helper: …], never started).
         let tags = Helpers.read(full)
         let all = tags.jobs
-        full = botLines(tags.said, typed: c.typed)  // [bot: …] makes a bot; edit/archive/restore/delete (BotsManage.swift)
+        full = bugLines(botLines(tags.said, typed: c.typed))  // [bot: …] makes a bot (BotsManage.swift); [bug-report: …] (BugReportModel.swift)
         // Stops, clears, tells, then new helpers, in that order (HelperLines.swift); a phone-chat reply goes the same way.
         for miss in actOn(tags, typed: c.typed) { full += (full.isEmpty ? "" : "\n\n") + miss }
         full = learnFinish(full, stop: stop, idx: idx) + goalEnd(nil)  // [job-kind:]/[learned:] hidden, the job recorded; a goal out of turns

@@ -208,6 +208,12 @@ mkdir -p "$T/ls"
 check "a late final or cancel of an earlier press is dropped; what letting go does; his words never in the log" bash -c "ONE_SUPPORT_DIR=$T/ls $TBIN --test-listener | tee $T/ls/out.txt | grep -q '^listener ok'"
 grep "✗" "$T/ls/out.txt" 2>/dev/null | sed 's/^/    /'
 
+part 1 "The bug button: nothing private shown, nothing sent before Send; the relay refuses big or too many reports"
+mkdir -p "$T/bug"
+check "names, emails, phones, home folders, keys and passwords out before it's shown; One's facts and error lines; nothing leaves before Send, Don't send sends nothing, exactly the shown report once" bash -c "ONE_SUPPORT_DIR=$T/bug $TBIN --test-bug-report | tee $T/bug/out.txt | grep -q '^bug report ok'"
+grep "✗" "$T/bug/out.txt" 2>/dev/null | sed 's/^/    /'
+check "the relay (stand-in GitHub): files one issue labelled from-user and needs-triage; refuses a too-big report, a 6th of the day from one install, many from one address; GitHub's no costs nothing" node --test relay/one-bugs/test/relay.test.js
+
 part 5 "The engine's own learning stays under the nightly limits"
 check "stop means stop (engine): a stopped helper's wake-ups dropped (Nov 9), its tools blocked, its and its sub-helpers' background programs and sub-helpers stopped, never another's; their message lifts it" /usr/bin/python3 tools/stop-plugin-check.py
 mkdir -p "$T/stoptree"; check "stop means stop (One): every program a stopped helper started is closed, also one left with no parent; another helper's and the person's own live on" bash -c "ONE_SUPPORT_DIR=$T/stoptree $TBIN --test-stop-tree | tee $T/stoptree/out.txt | grep -q '^stop tree ok'"
@@ -445,6 +451,13 @@ if true; then  # a real window on the CI runner's own screen
   mkdir -p "$T/lp"
   LIMIT=300 check "long messages fold and stay open once opened; a long paste asks as a file or as text by every road in (⌘V, Caps Lock, Edit › Paste, right-click, a drop, dictation, focus on a message), once (Esc, click outside, Return), the file holds the exact text, short pastes and pictures unchanged" bash -c "ONE_SUPPORT_DIR=$T/lp perl -e 'alarm 280; exec @ARGV' $TBIN --test-long-paste > $T/lp/out.txt 2>&1; grep -q '^long paste: all checks passed' $T/lp/out.txt || { grep -E '✗|refusing|stopped' $T/lp/out.txt; tail -4 $T/lp/out.txt; exit 1; }"
   grep "✗" "$T/lp/out.txt" 2>/dev/null | sed 's/^/    /'
+fi
+
+part 4 "Connections: every icon opens, one after another (EK, Dec 2 2026)"
+if true; then  # a real window on the CI runner's own screen
+  mkdir -p "$T/cs"
+  check "Email, Passwords, Calendar, Email again, then every icon in turn: each real click opens it, a way picked for one never carries over, the picture after each switch shows it" bash -c "ONE_SUPPORT_DIR=$T/cs perl -e 'alarm 120; exec @ARGV' $TBIN --test-connections-switch > $T/cs/out.txt 2>&1; grep -q '^connections switch: all checks passed' $T/cs/out.txt || { grep -E '✗|refusing|   click|answered' $T/cs/out.txt; tail -3 $T/cs/out.txt; exit 1; }"
+  grep "✗" "$T/cs/out.txt" 2>/dev/null | sed 's/^/    /'
 fi
 
 part 3 "Earlier messages"

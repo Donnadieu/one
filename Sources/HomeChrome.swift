@@ -62,7 +62,7 @@ struct NamePill: View {
     }
 }
 
-/// Voice, Rooms, Connections, Routines, Push to talk, Folders, Switch AI, Stop.
+/// Voice, Rooms, Connections, Routines, Push to talk, Folders, Switch AI, Stop, and the bug button at the far right.
 struct TopBarButtons: View {
     let name: String
     let voiceOff: Bool
@@ -75,6 +75,7 @@ struct TopBarButtons: View {
     var folders: () -> Void = {}
     var switchAI: () -> Void = {}
     var stop: () -> Void = {}
+    var bug: () -> Void = {}
     var body: some View {
         HStack(spacing: 2) {
             TopBarButton(
@@ -92,6 +93,9 @@ struct TopBarButtons: View {
                 tint: paused ? Color(hex: 0x9BD7A0) : WorldLook.cream, action: stop
             )
             .padding(.leading, 6)
+            // The bug button: opens the "Report a bug" window (BugReportSheet.swift); the report is sent only on Send.
+            TopBarButton(title: "Report a bug", symbol: "ladybug", help: "Tell One's makers something went wrong", action: bug)
+                .padding(.leading, 4)
         }
     }
 }
@@ -164,7 +168,7 @@ struct HomeTitleRow: ViewModifier {
                         },
                         rooms: { RoomsWindow.show(m) }, connections: { m.connectionsSheet.toggle() },
                         routines: { withAnimation(.easeOut(duration: 0.2)) { m.routinesOpen.toggle() } }, talkKey: { m.talkKeySheet.toggle() },
-                        folders: { m.folderSheet.toggle() }, switchAI: { m.switchingAI = true }, stop: { m.toggleStop() }
+                        folders: { m.folderSheet.toggle() }, switchAI: { m.switchingAI = true }, stop: { m.toggleStop() }, bug: { m.startBugReport() }
                     ).modifier(ReadyAside(m: m))
                 }.noPill()
             }

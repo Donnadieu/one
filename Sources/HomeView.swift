@@ -300,6 +300,7 @@ struct HomeView: View {
         .overlayPreferenceValue(BotAnchors.self) { a in GeometryReader { g in BotThreads(m: m, points: a.mapValues { g[$0] }) } }
         .overlayPreferenceValue(BotAnchors.self) { a in GeometryReader { g in BotMenuLayer(m: m, points: a.mapValues { g[$0] }) } }
         .modifier(BotPopups(m: m))  // a bot's sheet and the archived bots (BotSheet.swift)
+        .modifier(BugPopup(m: m))  // the ladybug's "Report a bug" window (BugReportSheet.swift)
         .modifier(HomeStars())
         .background(HomeBackdrop())
         .frame(minWidth: (m.shelf.isEmpty || shelfCollapsed ? 560 : 830) + (m.bots.isEmpty ? 0 : 160))

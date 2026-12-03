@@ -62,6 +62,14 @@ enum GitHubBackupCheck {
         func shown(_ name: String, _ path: String) -> String { git(copy(name), "show", "main:\(path)") }
         var t = Date()
 
+        print("A copy reached over SSH needs no gh sign-in (it still goes while the Mac is locked)")
+        check("an SSH address is seen as SSH", GitHubBackup.overSSH("git@github.com:tester/garden-room.git"))
+        check("an HTTPS address isn't", !GitHubBackup.overSSH("https://github.com/tester/garden-room.git"))
+        let viaKey = GitHubBackup.signIn(StandInGitHub(dir: fake), me, "git@github.com:tester/garden-room.git")
+        check(
+            "over SSH: no credential helper at all, so never the Keychain",
+            viaKey?.config == ["-c", "credential.helper="] && viaKey?.env.isEmpty == true)
+
         print("A new room gets its own private GitHub copy")
         let garden = brain.appendingPathComponent("garden-room", isDirectory: true)
         write("# Plan\n\nTomatoes by the fence. MARKER-ONE\n", garden.appendingPathComponent("brain/plan.md"))

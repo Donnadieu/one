@@ -237,6 +237,15 @@ tool-execution privilege":
   the engine can take as a result*, not about scrubbing what it reads. That
   gap is real and should be treated as an open question, not a solved one.
 
+## GitHub backups over SSH (0.9.166)
+
+- A room's GitHub copy may be reached over SSH (`git@github.com:...`). One then sends it with the room's own
+  `core.sshCommand` and an empty `credential.helper`: no gh token, no Keychain, no prompt (`GitHubBackup.signIn`).
+- One never makes or stores those keys. On Omar's Mac they are one deploy key per repo (write access), no passphrase,
+  owner-only (600) under `<support>/keys/brain-backup/`, with a copy in his KeePass. A key opens only its own repo.
+- `BackupGit.token` never asks the Keychain while the screen is locked (`BackupGit.screenLocked`), so a locked Mac
+  can't get a Keychain window from the backup.
+
 ## Resolved findings (fixed as of 0.9.81 — kept here as the record of what closed)
 
 These three were tracked as open, unfixed findings as of the 0.9.79 security

@@ -108,6 +108,7 @@ enum GitHubVerify {
             return nil
         }
         r.repo = "\(p.owner)/\(p.name)"
+        let ssh = GitHubBackup.overSSH(origin)
         switch h.visibility(p.owner, p.name) {
         case .missing:
             r.error = "its GitHub copy (\(p.name)) can't be found."
@@ -115,6 +116,7 @@ enum GitHubVerify {
         case .publicCopy:
             r.error = "its GitHub copy (\(p.name)) is public."
             return nil
+        case .unreachable(let why) where ssh && why == "not signed in": break  // locked Mac: its own key still reads it
         case .unreachable:
             r.error = "GitHub can't be reached from this Mac right now."
             return nil
@@ -122,7 +124,7 @@ enum GitHubVerify {
         }
         let head = BackupGit.run(["symbolic-ref", "--short", "HEAD"], in: dir).out.trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = head.isEmpty ? "main" : head
-        guard let a = h.access(p.owner) else {
+        guard let a = GitHubBackup.signIn(h, p.owner, origin) else {
             r.error = "GitHub isn't signed in on this Mac as \(p.owner)."
             return nil
         }
@@ -248,7 +250,7 @@ enum GitHubVerify {
     static func confirm(_ target: URL, work: URL) -> Bool {
         let h = GitHubBackup.host
         let origin = BackupGit.run(["remote", "get-url", "origin"], in: work).out.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let p = h.parse(origin), let a = h.access(p.owner) else { return false }
+        guard let p = h.parse(origin), let a = GitHubBackup.signIn(h, p.owner, origin) else { return false }
         let head = BackupGit.run(["rev-parse", "HEAD"], in: work).out.trimmingCharacters(in: .whitespacesAndNewlines)
         let branch = BackupGit.run(["symbolic-ref", "--short", "HEAD"], in: work).out.trimmingCharacters(in: .whitespacesAndNewlines)
         let ls = BackupGit.run(

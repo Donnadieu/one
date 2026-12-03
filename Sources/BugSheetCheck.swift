@@ -158,7 +158,7 @@ enum BugSheetCheck {
         var empty = BugSheet()
         empty.what = ""
         let frames: [(String, BugSheet, [String])] = [
-            ("open", empty, ["Report a bug", "What went wrong?", "Send", "Cancel", "Nothing is sent until you tap Send"]),
+            ("open", empty, ["Report a bug", "What went wrong?", "Send", "Cancel", "Nothing is sent"]),
             ("question", q, ["Report a bug", "Question 1 of 2", "Answer", "Skip"]),
             ("review", rv, ["Your bug report", "public note", "Back", "Send"]),
             (

@@ -178,7 +178,7 @@ extension HelperStress {
             HStack(spacing: 16) {
                 NamePill(name: m.name) {}
                 Spacer()
-                TopBarButtons(name: m.name, voiceOff: false, paused: false)
+                TopBarButtons(name: m.name, voiceOff: false)
             }
             .padding(.leading, 18).padding(.trailing, 16).frame(height: 52)
             HomeView(m: m).frame(height: size.height - 52, alignment: .top).clipped()

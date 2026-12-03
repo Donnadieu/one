@@ -3,6 +3,16 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Connections icons stay tappable while one is open (0.9.162, Dec 2 2026)
+
+EK: "When I'm selected in email I can't click to the other icon." Connections and the setup tour share one canvas
+(`WorldCanvas`). Its `picking` flag means two things: the look (the others dim) and, before, whether taps land.
+
+**Picked: taps are their own flag (`tapAlways`), on for Connections, off for the tour.** The tour keeps ignoring taps
+while the assistant talks over the icons; Connections dims the others but every icon answers, and switching clears
+the way picked under the last one. **Rejected:** `picking: true` in Connections, which would lose the dimming that
+shows which one is open. Guarded by `--test-connections-switch` (real clicks, a picture after each switch).
+
 ## The bug button (0.9.161, Dec 2 2026)
 
 A user asked for an easy way to report bugs; Omar approved the design.

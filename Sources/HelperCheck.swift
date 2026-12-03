@@ -321,6 +321,8 @@ enum HelperCheck {
         BotsCheck.run(check)  // bots: a helper you keep (BotsCheck.swift)
         await HelperControlCheck.run(check)  // Stop stops only her; she runs every helper from chat (HelperControlCheck.swift)
         TurnJournalCheck.run(check)  // a restart never loses what they sent (TurnJournal.swift)
+        // Last: before the fix, its stuck message leaves a wait behind.
+        await SteerGateCheck.run(check)  // a message stuck going into one helper holds up nobody else (FollowUps.swift)
         try? fm.removeItem(at: HelperTrail.folder)
         print(fails == 0 ? "helpers ok" : "helpers FAILED (\(fails))")
         return fails == 0 ? 0 : 1

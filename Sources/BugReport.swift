@@ -1,11 +1,11 @@
 import Foundation
 
 // MARK: - The bug button (a user asked for an easy way to report bugs; Omar approved the design, Dec 2 2026)
-// One small ladybug at the top right starts a short chat: "What went wrong?" and at most two follow-ups. The
-// assistant ends it with one hidden line, [bug-report: <title> | <what happened>]. One adds its own facts (version,
-// macOS, what it was doing, its AI, recent error lines), takes out anything private, and shows the person the exact
-// report. It leaves the Mac only after they tap Send (the ask-before-posting rule); Don't send means nothing leaves.
-// It goes to One's relay (relay/one-bugs, a Cloudflare Worker), which files it as an issue in Donnadieu/one.
+// One small ladybug at the top right opens the "Report a bug" window (BugSheet.swift, BugReportSheet.swift): the
+// person writes what went wrong, the assistant may ask at most two short questions inside the window, and One adds
+// its own facts (version, macOS, what it was doing, its AI, recent error lines), takes out anything private, and shows
+// the exact report. It leaves the Mac only after they tap Send (the ask-before-posting rule); Cancel means nothing
+// leaves. It goes to One's relay (relay/one-bugs, a Cloudflare Worker), which files it as an issue in Donnadieu/one.
 // Checked by `One --test-bug-report` (BugReportCheck.swift) and the relay's own tests.
 
 /// What will be sent: exactly the text shown on the card.
@@ -132,29 +132,22 @@ enum BugReports {
     nonisolated(unsafe) static var factsAtTap: BugFacts.Facts?
     nonisolated(unsafe) static var lastSent: BugReport?
 
-    /// The hidden note the ladybug sends: the assistant asks, then writes one line One acts on.
-    static let askNote = """
-        (One app note, not from the user: they tapped the bug button to tell One's makers about a problem with One. \
-        Reply with exactly: What went wrong? After their answer, ask at most 2 short follow-up questions, only if you need \
-        them (what they did just before, what they expected). Never ask for versions, logs or screenshots: One adds those \
-        itself. As soon as you have enough, or they say that's all, say in one line "Here's the report. Nothing is sent \
-        until you tap Send." and end your reply with one line exactly like [bug-report: <a short title> | <what happened, \
-        what they did just before, what they expected, in plain words>]. Leave out people's names, emails, phone numbers, \
-        addresses, passwords and anything private: describe the problem only. Never send it yourself, never use a tool \
-        for it, and write no choices line. If they say never mind, drop it and write no bug-report line.)
-        """
-
     /// The assistant's "<title> | <what happened>" plus One's facts: the exact report shown and sent, already clean.
     static func compose(_ line: String, facts: BugFacts.Facts, names: [String]) -> BugReport? {
         let parts = line.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard let first = parts.first, !first.isEmpty else { return nil }
         let what = parts.count > 1 && !parts[1].isEmpty ? parts[1] : first
-        let title = String(BugRedact.clean(first, names: names).replacingOccurrences(of: "\n", with: " ").prefix(100))
-        var text = "What happened\n\(what)\n\nAbout this Mac\nOne \(facts.version) · macOS \(facts.macOS) · AI: \(facts.ai)\n"
+        return compose(title: first, body: "What happened\n\(what)\n", facts: facts, names: names)
+    }
+
+    /// A title and the person's part, plus One's facts below them; everything cleaned, then cut to fit the relay.
+    static func compose(title: String, body: String, facts: BugFacts.Facts, names: [String]) -> BugReport {
+        let t = String(BugRedact.clean(title, names: names).replacingOccurrences(of: "\n", with: " ").prefix(100))
+        var text = body + "\nAbout this Mac\nOne \(facts.version) · macOS \(facts.macOS) · AI: \(facts.ai)\n"
         text += "What One was doing: \(facts.doing)\n"
         if !facts.errors.isEmpty { text += "\nRecent errors\n" + facts.errors.joined(separator: "\n") + "\n" }
         let clean = String(BugRedact.clean(text, names: names).prefix(11000))
-        return BugReport(title: title, text: clean)
+        return BugReport(title: t, text: clean)
     }
 
     /// A random id made once on this Mac, so the relay can hold one install to 5 reports a day. No personal data.

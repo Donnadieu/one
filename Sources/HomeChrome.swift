@@ -93,7 +93,7 @@ struct TopBarButtons: View {
                 tint: paused ? Color(hex: 0x9BD7A0) : WorldLook.cream, action: stop
             )
             .padding(.leading, 6)
-            // The bug button (BugReportModel.swift): a short chat, then the exact report, sent only on Send.
+            // The bug button: opens the "Report a bug" window (BugReportSheet.swift); the report is sent only on Send.
             TopBarButton(title: "Report a bug", symbol: "ladybug", help: "Tell One's makers something went wrong", action: bug)
                 .padding(.leading, 4)
         }

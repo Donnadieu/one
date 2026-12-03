@@ -227,6 +227,8 @@ struct HomeView: View {
                                                 .transition(.opacity)
                                             }
                                         }
+                                        if case .showing(let r) = m.bug.state { BugReportCard(m: m, r: r) }  // the bug button (BugReportModel.swift)
+                                        if case .sending(let r) = m.bug.state { BugReportCard(m: m, r: r, sending: true) }
                                     }.starCalm(feather: 26, floor: 0.2).animation(.easeOut(duration: 0.9), value: lastReply?.text.isEmpty)
                                 }
                             }

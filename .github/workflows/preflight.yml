@@ -72,7 +72,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/one-build-cache
           key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
-          restore-keys: one-build-${{ steps.xcode.outputs.key }}-
+          # A pull request first takes the files main's own run compiled for its base commit, so only the pull
+          # request's changes compile. The newest of any key came from the pull request's older base: after main
+          # moved (Dec 2: 20 files in 0.9.164) part 2 compiled for 110 s and ran 4 min 19 s.
+          restore-keys: |
+            one-build-${{ steps.xcode.outputs.key }}-${{ github.event.pull_request.base.sha }}
+            one-build-${{ steps.xcode.outputs.key }}-
       # The rest of the fast rules (identity, One's own rules, the baseline, doc drift, the
       # knowledge base, ruff and shellcheck) live in rules.yml, which has no paths-ignore and so runs
       # on a docs-only pull request too. Formatting stays here because it needs macOS (xcrun).

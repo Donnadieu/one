@@ -131,7 +131,7 @@ check "second run changes nothing" cmp "$T/once.py" "$T/ovl/engine/agent/vault_b
 printf 'def other():\n    pass\n' > "$T/ovl/engine/agent/vault_backends/base.py"
 check "reports failure when Hermes changed" bash -c "ONE_SUPPORT_DIR=$T/ovl $BIN --apply-overlay | grep -q 'overlay failed'"
 
-part 4 "Standing goals (/goal)"
+part 5 "Standing goals (/goal)"
 check "the goals overlay is bundled" test -f "$APP/Contents/Resources/one_goals.py" -a -f "$APP/Contents/Resources/one_goal_progress.py"
 mkdir -p "$T/goalovl/engine/acp_adapter" "$T/goalovl/engine/hermes_cli"
 cp tests/fixtures/acp_gateway_server_pristine.py "$T/goalovl/engine/acp_adapter/gateway_server.py"
@@ -194,6 +194,10 @@ part 4
 # shares with the checks beside it: it starts here and its result is read at the end of part 4 (was 94 s in line).
 HS_DESC="100 at once; engine killed, One killed and an update mid-run: every one listed, none doubled or falsely done, all finish"
 [ $QUICK = 0 ] && later hs 480 bash -c "tools/helpers-check.sh --no-build > '$T/hs.txt' 2>&1"
+part 3
+# A real headless Chrome on a scratch profile over a pipe (no port, never 9224), about 30 s: beside part 3's checks.
+mine && mkdir -p "$T/br"
+later live 240 bash -c "/usr/bin/python3 tools/chrome-copy-live-check.py > $T/br/live.txt 2>&1"
 
 part 3 "Improve: the look-only score (made-up records)"
 mkdir -p "$T/imp"
@@ -368,13 +372,11 @@ if mine; then
   kill $GWP 2>/dev/null
 fi
 
-part 1 "The hidden browser comes back with its saved sign-ins"
+part 3 "The hidden browser comes back with its saved sign-ins"
 mkdir -p "$T/br"
 check "same profile and port, hidden, never from a test copy; Claude sign-in read from its cookie" bash -c "ONE_SUPPORT_DIR=$T/br $TBIN --test-browser | tee $T/br/out.txt | grep -q '^browser ok'"
 grep "FAIL" "$T/br/out.txt" 2>/dev/null | sed 's/^/    /'
 check "copying their Chrome again never loses the hidden browser's own sign-ins; a failed copy leaves its cookies untouched (Nov 18: X)" /usr/bin/python3 tools/chrome-copy-check.py
-LIMIT=240 check "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)" bash -c "/usr/bin/python3 tools/chrome-copy-live-check.py > $T/br/live.txt 2>&1"
-grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
 part 5 "A hidden browser never shows in the Dock or Stage Manager and never comes to the front"
 mkdir -p "$T/hb"
@@ -427,11 +429,7 @@ grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
 grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.txt" 2>/dev/null || tail -12 "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
 
 part 4
-if [ $QUICK = 0 ]; then
-  mine && echo "Lots of helpers survive restarts (stand-in engine, no cost): runs beside this part's other checks, read at its end"
-elif mine; then
-  echo "Lots of helpers survive restarts: skipped (--quick)"
-fi
+[ $QUICK = 1 ] && mine && echo "Lots of helpers survive restarts: skipped (--quick)"
 
 part 4 "The top row stays reachable after a bad restored window frame"
 check "name pill, Voice, Rooms, Connections, Routines, Push to talk, Folders, Switch AI and Stop all still on screen" bash -c "tools/window-guard-check.sh $TBIN | tee $T/wg.txt | grep -q '^window guard ok'"
@@ -577,6 +575,10 @@ if [ $QUICK = 0 ]; then
   grep "✗" "$T/hs.txt" 2>/dev/null | sed 's/^/    /'
   grep -q "helpers-check ok" "$T/hs.txt" 2>/dev/null || grep -q "✗" "$T/hs.txt" 2>/dev/null || tail -12 "$T/hs.txt" 2>/dev/null | sed 's/^/    /'  # cut off with no ✗: show where
 fi
+
+part 3 "A real hidden Chrome keeps its sign-ins (it ran beside the checks above)"
+check_later live "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)"
+grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
 part 2 "Backup to GitHub (it ran beside the checks above)"
 check_later ghb "$GHB_DESC"

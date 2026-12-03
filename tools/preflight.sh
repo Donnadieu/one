@@ -297,7 +297,7 @@ grep "✗" "$T/ka/out.txt" 2>/dev/null | sed 's/^/    /'
 check "pmset -g assertions: shown while a fake helper works, gone after, gone when One crashes" bash -c "tools/keep-awake-check.sh $TBIN $T/ka2 | tee $T/ka2/out.txt | grep -q '^keep awake pmset ok'"
 grep "✗" "$T/ka2/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 1 "Asleep, no speaker, a failed start: One never stays down (Nov 6-7 2026: 18 hours offline)"
+part 2 "Asleep, no speaker, a failed start: One never stays down (Nov 6-7 2026: 18 hours offline)"
 mkdir -p "$T/ss"
 check "audio exceptions caught; launch in a dark wake and with no speaker: no crash, words still show; the line comes back on wake; the keeper's decisions" bash -c "ONE_SUPPORT_DIR=$T/ss $TBIN --test-sleep-safe | tee $T/ss/out.txt | grep -q '^sleep safe ok'"
 grep "✗" "$T/ss/out.txt" 2>/dev/null | sed 's/^/    /'

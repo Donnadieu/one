@@ -189,6 +189,12 @@ GHB_DESC="a new room and one made later get a private copy, a save is backed up 
 mine && GHB_BIN="$(tools/test-copy.sh preflight-ghb "$T/app-ghb")/Contents/MacOS/One"
 later ghb 240 env GHB_BIN="${GHB_BIN:-}" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github \$GHB_BIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
 
+part 4
+# 1.5 minutes of a stand-in engine and its own test copy with its own settings (tools/helpers-check.sh), nothing it
+# shares with the checks beside it: it starts here and its result is read at the end of part 4 (was 94 s in line).
+HS_DESC="100 at once; engine killed, One killed and an update mid-run: every one listed, none doubled or falsely done, all finish"
+[ $QUICK = 0 ] && later hs 480 bash -c "tools/helpers-check.sh --no-build > '$T/hs.txt' 2>&1"
+
 part 3 "Improve: the look-only score (made-up records)"
 mkdir -p "$T/imp"
 check "corrections, cut-offs, walls and slow jobs counted; week %, not enough jobs, one incident; history only read; nothing private in moments" bash -c "ONE_SUPPORT_DIR=$T/imp $TBIN --test-improve | tee $T/imp/out.txt | grep -q '^improve ok'"
@@ -375,7 +381,7 @@ mkdir -p "$T/hb"
 LIMIT=240 check "started hidden through the Mac, never in front, background-only; still hidden when the Mac opens Chrome; a start request only on an allowed profile" bash -c "ONE_SUPPORT_DIR=$T/hb $TBIN --test-hidden-browser 2>&1 | tee $T/hb/out.txt | grep -q '^hidden browser ok'"
 grep -E "✗|macOS sent|…" "$T/hb/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "A helper's tabs close when it's done, and only its own (Nov 28 2026: 41 tabs, 9 GB on port 9224)"
+part 4 "A helper's tabs close when it's done, and only its own (Nov 28 2026: 41 tabs, 9 GB on port 9224)"
 check "every tab in a hidden browser is noted with the conversation that opened or used it; the plugin only reads" /usr/bin/python3 tools/tab-owners-check.py
 mkdir -p "$T/ht"
 LIMIT=240 check "a finished, stopped or cleared helper's tabs close; a waiting one's and another's stay; idle orphans swept; cap; cookies survive" bash -c "ONE_SUPPORT_DIR=$T/ht $TBIN --test-hidden-tabs 2>&1 | tee $T/ht/out.txt | grep -q '^hidden tabs ok'"
@@ -402,7 +408,7 @@ LIMIT=240 check "one helper per phone reply, never twice; a tell reaches it; its
 grep "✗" "$T/pt.txt" 2>/dev/null | sed 's/^/    /'
 grep -q "phone-tags-check ok" "$T/pt.txt" 2>/dev/null || grep -q "✗" "$T/pt.txt" 2>/dev/null || tail -12 "$T/pt.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "A helper waiting for One to restart can't be cleared and picks back up after it (stand-in engine, no cost; Nov 17 replayed)"
+part 4 "A helper waiting for One to restart can't be cleared and picks back up after it (stand-in engine, no cost; Nov 17 replayed)"
 LIMIT=240 check "a folder granted or a restart asked, then its turn ends: Waiting for One to restart, no Got it or done-helper, Stop works; after the restart it carries on in the same conversation and finishes; also one an older One showed done or took off the screen" \
   bash -c "tools/restart-wait-check.sh --no-build > '$T/rw.txt' 2>&1"
 grep -e "✗" -e "^   \[" "$T/rw.txt" 2>/dev/null | sed 's/^/    /'
@@ -422,11 +428,7 @@ grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.t
 
 part 4
 if [ $QUICK = 0 ]; then
-  mine && echo "Lots of helpers survive restarts (stand-in engine, no cost)"
-  LIMIT=480 check "100 at once; engine killed, One killed and an update mid-run: every one listed, none doubled or falsely done, all finish" \
-    bash -c "tools/helpers-check.sh --no-build > '$T/hs.txt' 2>&1"
-  grep "✗" "$T/hs.txt" 2>/dev/null | sed 's/^/    /'
-  grep -q "helpers-check ok" "$T/hs.txt" 2>/dev/null || grep -q "✗" "$T/hs.txt" 2>/dev/null || tail -12 "$T/hs.txt" 2>/dev/null | sed 's/^/    /'  # cut off with no ✗: show where
+  mine && echo "Lots of helpers survive restarts (stand-in engine, no cost): runs beside this part's other checks, read at its end"
 elif mine; then
   echo "Lots of helpers survive restarts: skipped (--quick)"
 fi
@@ -568,6 +570,13 @@ grep "✗" "$T/reset.txt" 2>/dev/null | sed 's/^/    /'
 made_list > "$T/made.after"; shelf_list > "$T/shelf.after"
 check "no file in your Made by folder went missing" bash -c "[ -z \"\$(comm -23 '$T/made.before' '$T/made.after')\" ]"
 check "no card on your Ready for you shelf went missing" bash -c "[ -z \"\$(comm -23 '$T/shelf.before' '$T/shelf.after')\" ]"
+
+part 4 "Lots of helpers survive restarts (it ran beside the checks above)"
+if [ $QUICK = 0 ]; then
+  check_later hs "$HS_DESC"
+  grep "✗" "$T/hs.txt" 2>/dev/null | sed 's/^/    /'
+  grep -q "helpers-check ok" "$T/hs.txt" 2>/dev/null || grep -q "✗" "$T/hs.txt" 2>/dev/null || tail -12 "$T/hs.txt" 2>/dev/null | sed 's/^/    /'  # cut off with no ✗: show where
+fi
 
 part 2 "Backup to GitHub (it ran beside the checks above)"
 check_later ghb "$GHB_DESC"

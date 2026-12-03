@@ -4,7 +4,7 @@
 // The relay checks its size and a per-install / per-address / per-day limit, then files it as an issue in
 // Donnadieu/one labelled from-user and needs-triage. The GitHub key is the Worker secret GITHUB_TOKEN
 // (fine-grained, Issues on Donnadieu/one only); it is never in the app or this repo.
-// Tests: `node --test relay/one-bugs/test/` (a stand-in GitHub; tools/preflight.sh runs them in CI).
+// Tests: `node --test relay/one-bugs/test/relay.test.js` (a stand-in GitHub; tools/preflight.sh runs them in CI).
 
 export const LIMITS = { maxBytes: 16384, perInstallPerDay: 5, perIpPerDay: 10, allPerDay: 200 };
 const LABELS = ["from-user", "needs-triage"];

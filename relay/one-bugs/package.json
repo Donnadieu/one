@@ -4,6 +4,6 @@
   "type": "module",
   "description": "One's bug relay: takes a report the person saw and approved, files it as an issue in Donnadieu/one.",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/relay.test.js"
   }
 }

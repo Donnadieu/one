@@ -1,4 +1,4 @@
-// The bug relay's own tests: `node --test relay/one-bugs/test/` (tools/preflight.sh, CI).
+// The bug relay's own tests: `node --test relay/one-bugs/test/relay.test.js` (tools/preflight.sh, CI).
 // GitHub is a stand-in here (a recorded fetch); nothing reaches the real one.
 import { test } from "node:test";
 import assert from "node:assert/strict";

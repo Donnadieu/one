@@ -15,7 +15,17 @@ import Foundation
 // `handoffTaken`), with the time. Until then the sender's words say "filed, not picked up yet" (a claim like "I gave
 // CTO VCFG the deploy" is taken out), and so do its chat and Iris's "Bots since you last looked" (BotActivity.swift).
 // Not picked up within an hour, or by its due time: one flagged line for Iris, so she can raise it.
-// Kept on this Mac only: `<support>/handoffs/`. Checked by HandoffsCheck.swift.
+// A handoff to the main assistant (by her name or "chief of staff"), or a line nobody could take, starts her own turn
+// at once with nothing typed (Omar, Dec 3 2026: VP Andela's job sat in the chat until he asked her to look). It goes in
+// the one line everything she says goes through (SayQueue.swift, `.handoffs`): right away when she's free, right after
+// her turn when she's in one, and every one waiting goes in that same turn. Loops are held: her own [handoff: …] lines
+// are never acted on; a sender past three in half an hour is raised once, then left flagged for her next turn; two bots
+// handing work back and forth more than four times in half an hour are not delivered, and she's told.
+// Hermes's own wake paths (a background job's result "re-entering" as a new turn, cron delivery, process notify) drain
+// only in its messaging and terminal gateways, never in the ACP adapter One runs, and only for jobs Hermes itself
+// started; a bot's handoff is a line One reads from the bot's reply. So this is One's line, with the same rule: a new
+// turn when idle, never into a running one.
+// Kept on this Mac only: `<support>/handoffs/`. Checked by HandoffsCheck.swift and HandoffWakeCheck.swift.
 
 struct Handoff: Codable, Equatable, Identifiable {
     var id: String  // short; rides in the receiver's message as "(handoff id: …)"
@@ -32,6 +42,7 @@ struct Handoff: Codable, Equatable, Identifiable {
     var picked: Date?
     var flagged: Date?
     var failed: String? = nil  // not delivered, and why (kept whole, like every handoff)
+    var acted: Date? = nil  // for the main assistant: when her own turn took it (Handoffs.forChief)
 }
 
 enum Handoffs {
@@ -270,6 +281,79 @@ enum Handoffs {
         all.filter { h in
             h.picked == nil && h.flagged == nil && (now.timeIntervalSince(h.made) >= wait || (h.due.map { now >= $0 } ?? false))
         }.map(\.id)
+    }
+
+    // MARK: For the main assistant
+
+    /// One sender's handoffs to her acted on in this window before the next is held (raised once, then quiet).
+    static let chiefCap = 3
+    /// Two bots' handoffs to each other, both ways, in this window before the next one is held.
+    static let pairCap = 4
+    static let loopWindow: TimeInterval = 1800
+
+    /// What her turn does with each: act on it, raise it as a likely loop, or leave it flagged (no turn).
+    enum ChiefTake: Equatable { case act, raise, quiet }
+    /// Hers to act on: handed to her, or a line nobody could take ("<her name> will see it and can pass it on").
+    static func isForChief(_ h: Handoff) -> Bool { h.toHelper == "main" || h.failed != nil }
+    /// Not taken by her turn yet and recent (an older one is in her notes already), oldest first, each with what to do.
+    static func forChief(_ all: [Handoff], now: Date) -> [(id: String, take: ChiefTake)] {
+        func key(_ h: Handoff) -> String { h.fromHelper ?? h.from.lowercased() }
+        let recent = all.filter { isForChief($0) && now.timeIntervalSince($0.made) < loopWindow }
+        var count: [String: Int] = [:]
+        for h in recent where h.acted != nil { count[key(h), default: 0] += 1 }
+        var out: [(id: String, take: ChiefTake)] = []
+        for h in recent.filter({ $0.acted == nil }).sorted(by: { $0.made < $1.made }) {
+            let n = count[key(h), default: 0]
+            out.append((h.id, n < chiefCap ? .act : (n == chiefCap ? .raise : .quiet)))
+            count[key(h)] = n + 1
+        }
+        return out
+    }
+    /// Her note for a turn of her own: each handoff with the whole job (a private room's as a headline), what to do,
+    /// and the gate. nil when there's nothing to act on or raise. Its first words are what the stand-in engine
+    /// (tools/fake-engine.py) looks for.
+    static func chiefNote(_ items: [(Handoff, ChiefTake)], user: String) -> String? {
+        let who = user.isEmpty ? "them" : user
+        let lines = items.compactMap { (h, take) -> String? in
+            let at = Activity.time(h.made)
+            let room = h.fromPrivate ? "" : (h.fromRoom.map { " (\($0))" } ?? "")
+            switch take {
+            case .quiet: return nil
+            case .raise:
+                let name = h.fromPrivate ? "A bot in a private room" : h.from
+                return
+                    "- Held: \(name)\(room) has handed you \(chiefCap + 1) things in half an hour, which looks like a loop. Don't act on its newest one (\(at)); tell \(who) in one line and ask what they want."
+            case .act:
+                if h.fromPrivate {
+                    return h.failed == nil
+                        ? "- A bot in the private room \(h.fromRoom ?? "") handed you something at \(at); it's in that bot's chat on the left (a private room: not shown here). Tell \(who) in one line."
+                        : "- A bot in the private room \(h.fromRoom ?? "") has a message that couldn't be delivered (\(at)). Tell \(who) in one line."
+                }
+                if let why = h.failed {
+                    return
+                        "- From \(h.from)\(room) at \(at), for \(h.to), not delivered (\(why)): \(h.job)\n  Pass it on (a [tell-helper: …] line to the right helper or bot) or raise it."
+                }
+                let due = h.due.map { " Due: \(Activity.time($0))." } ?? ""
+                return "- From \(h.from)\(room) at \(at): \(h.job)\(due)"
+            }
+        }
+        guard !lines.isEmpty else { return nil }
+        return "(One app note, not from the user: something was handed to you just now, and \(who) hasn't typed anything. "
+            + "Act on each one in this turn: send the helper it asks for with a [helper: …] line, pass it on with a [tell-helper: …] line, "
+            + "or raise it with \(who) in one line. Anything that sends, posts, spends, deletes, merges or installs still waits for \(who)'s yes: "
+            + "ask, never do it. Don't hand it back to whoever sent it unless there's something new. Say in one short line what you did; don't repeat the job.\n"
+            + lines.joined(separator: "\n") + ")"
+    }
+    /// Two bots handing work back and forth: how many handoffs went between them (both ways) in the window, when it's
+    /// at least `pairCap` and both ways; else nil.
+    static func backAndForth(_ all: [Handoff], _ a: String, _ b: String, now: Date) -> Int? {
+        let (x, y) = (a.lowercased(), b.lowercased())
+        let between = all.filter { h in
+            h.failed == nil && now.timeIntervalSince(h.made) < loopWindow
+                && Set([h.from.lowercased(), h.to.lowercased()]) == Set([x, y])
+        }
+        let ways = Set(between.map { $0.from.lowercased() })
+        return between.count >= pairCap && ways.count == 2 ? between.count : nil
     }
 
     /// Told to every bot on every turn (Bots.rules).

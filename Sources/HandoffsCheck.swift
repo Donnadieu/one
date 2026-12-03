@@ -18,6 +18,7 @@ enum HandoffsCheck {
         defer {
             m.helpers = keepHelpers
             m.followUps = keepFollowUps
+            m.outbox.removeAll { $0 == .handoffs }  // her turns for these test handoffs never run
             m.paused = keepPaused
         }
         let base = Env.support.appendingPathComponent("handoffs-check", isDirectory: true)
@@ -324,5 +325,36 @@ enum HandoffsCheck {
             m.noteActivity(gm.id, now: now.addingTimeInterval(7200 + Double(k) * 60))
         }
         check("many jobs one way are never held (only back and forth is)", woke(cto).count == 6)
+
+        print("15. her own turn: every handoff waiting, whole, with the gate; taken once; a private room's as a headline")
+        try? fm.removeItem(at: Handoffs.dir)
+        m.outbox.removeAll { $0 == .handoffs }
+        m.update(gm.id) { $0.reply = "[handoff: \(iris) | Please send this as its own helper, titled Full team pull]" }
+        m.noteActivity(gm.id, now: now)
+        m.update(cto.id) { $0.reply = "[handoff: chief of staff | And raise the deploy date with Omar]" }
+        m.noteActivity(cto.id, now: now)
+        check("two handoffs, one turn of hers waiting", m.outbox.filter { $0 == .handoffs }.count == 1)
+        let note = m.takeChiefHandoffs(now: now) ?? ""
+        check(
+            "her note has both, whole, with who sent them",
+            note.contains("titled Full team pull") && note.contains("deploy date") && note.contains("CTO VCFG"))
+        check("and the gate", ["sends", "posts", "spends", "deletes", "merges", "installs", "yes"].allSatisfy(note.contains))
+        check("taken once", m.takeChiefHandoffs(now: now) == nil)
+        let secret = Handoff(
+            id: "p1", from: "Money keeper", fromRoom: "Personal Room", fromPrivate: true, to: iris, toHelper: "main", job: "SECRET-JOB-77",
+            made: now)
+        let pn = Handoffs.chiefNote([(secret, .act)], user: "Omar") ?? ""
+        check(
+            "a private room's bot: a headline, never its job or name",
+            pn.contains("private room") && !pn.contains("SECRET-JOB-77") && !pn.contains("Money keeper"))
+        let five = (0..<5).map { k in
+            Handoff(
+                id: "l\(k)", from: "GM VCFG", fromHelper: "g", to: iris, toHelper: "main", job: "job \(k)", made: now.addingTimeInterval(Double(k)))
+        }
+        check(
+            "one sender: three acted on, the fourth raised, the fifth quiet",
+            Handoffs.forChief(five, now: now.addingTimeInterval(10)).map(\.take) == [.act, .act, .act, .raise, .quiet])
+        check("a half-hour-old one isn't picked up again", Handoffs.forChief(five, now: now.addingTimeInterval(1900)).isEmpty)
+        try? fm.removeItem(at: Handoffs.dir)
     }
 }

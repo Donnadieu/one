@@ -3,6 +3,18 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A message going into one helper holds up nobody else (0.9.165, Dec 2 2026)
+
+Dec 2, 10:38 to 10:55 PM: a tell to one helper waited behind that helper's 26-minute turn (the engine runs a `/steer`
+that finds no turn of its own to steer as a queued prompt). While it waited, the main chat's reply, ready in the engine
+at 10:46:44, only showed after Omar pressed the top Stop, and two finished helpers said "No progress" until nudged.
+Every turn's end waited on one app-wide `steeringNow`.
+
+**Picked: one in-flight message per conversation** (the main chat or one helper). A turn's end waits only for its own
+conversation's message, and messages to different helpers go in side by side, still one at a time and in order for each.
+**Rejected:** a time cap on the wait (a message still on its way into that same helper belongs to its turn; cutting the
+wait would mark it done while the engine runs the message). Guarded by `SteerGateCheck` in `--test-helpers`.
+
 ## The bug button opens a Report a bug window (0.9.163, Dec 2 2026)
 
 Omar: "All I saw was what went wrong at the bottom of the chat but it was not clear to me that I was entering a bug

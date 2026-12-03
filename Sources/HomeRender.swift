@@ -67,7 +67,7 @@ enum HomeRender {
                     }
                     NamePill(name: m.name) {}
                     Spacer()
-                    TopBarButtons(name: m.name, voiceOff: false, paused: false)
+                    TopBarButtons(name: m.name, voiceOff: false)
                 }
                 .padding(.leading, 18).padding(.trailing, 16).frame(height: 52)
                 HomeView(m: m).frame(height: (tall ?? (n > 22 ? 1200 : n > 15 ? 1000 : 760)) - 52, alignment: .top).clipped()

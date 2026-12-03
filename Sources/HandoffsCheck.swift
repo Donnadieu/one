@@ -331,13 +331,13 @@ enum HandoffsCheck {
         m.outbox.removeAll { $0 == .handoffs }
         m.update(gm.id) { $0.reply = "[handoff: \(iris) | Please send this as its own helper, titled Full team pull]" }
         m.noteActivity(gm.id, now: now)
-        m.update(cto.id) { $0.reply = "[handoff: chief of staff | And raise the deploy date with Omar]" }
-        m.noteActivity(cto.id, now: now)
+        m.update(gm.id) { $0.reply = "[handoff: chief of staff | And raise the deploy date with Omar]" }
+        m.noteActivity(gm.id, now: now)
         check("two handoffs, one turn of hers waiting", m.outbox.filter { $0 == .handoffs }.count == 1)
         let note = m.takeChiefHandoffs(now: now) ?? ""
         check(
             "her note has both, whole, with who sent them",
-            note.contains("titled Full team pull") && note.contains("deploy date") && note.contains("CTO VCFG"))
+            note.contains("titled Full team pull") && note.contains("deploy date") && note.contains("From GM VCFG"))
         check("and the gate", ["sends", "posts", "spends", "deletes", "merges", "installs", "yes"].allSatisfy(note.contains))
         check("taken once", m.takeChiefHandoffs(now: now) == nil)
         let secret = Handoff(

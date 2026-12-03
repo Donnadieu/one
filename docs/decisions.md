@@ -12,7 +12,8 @@ out of the Keychain, and no Keychain window from them.
 
 **Picked: a copy whose `origin` is SSH (`git@github.com:owner/name.git`) is sent with its own key** (the room's
 `core.sshCommand`, no passphrase, no agent, `credential.helper` empty), never through gh: `GitHubBackup.signIn`. Its hourly
-look at GitHub (private? shared?) still uses gh and simply waits while the Mac is locked. `BackupGit.token` doesn't ask the
+look at GitHub (private? shared?) still uses gh and simply waits while the Mac is locked. The daily and hourly checks (`GitHubVerify.fetch`, `confirm`) read an SSH copy with its key too, so a
+working key counts as signed in and no "GitHub isn't signed in" alert goes out (Omar got one for Co-Founder at 7:03 AM). `BackupGit.token` doesn't ask the
 Keychain at all while the screen is locked. **Rejected:** reading the token from KeePass (One opens KeePass with a master
 password kept in the same Keychain, also shut while the Mac is locked) and keeping a token in a plain file. HTTPS copies
 work as before. Guarded by the SSH lines in `--test-github-backup`.

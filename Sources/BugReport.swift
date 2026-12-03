@@ -38,6 +38,10 @@ enum BugRedact {
         sub(#"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"#, "[email]")
         sub(#"\+\d{1,3}[\s.-]?\(?\d{1,4}\)?(?:[\s.-]?\d{2,4}){2,4}\b"#, "[phone]")
         sub(#"(?<![\w./:-])(?:1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?![\w.:/-])"#, "[phone]")
+        // A street address: a house number, one to three words, a street word ("1326 Doe Trail Rd", "12 Main Street").
+        sub(
+            #"\b\d{1,6}\s+(?:[A-Z][A-Za-z'.-]*\s+){1,3}(?i:street|st|road|rd|avenue|ave|lane|ln|drive|dr|trail|trl|court|ct|boulevard|blvd|way|place|pl|terrace|circle|cir|highway|hwy|parkway|pkwy)\b\.?"#,
+            "[address]")
         sub(#"/(Users|home)/[^/\s:"'`]+"#, "~")
         let words = names.flatMap { n -> [String] in
             let whole = n.trimmingCharacters(in: .whitespaces)

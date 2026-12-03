@@ -12,7 +12,8 @@ extension Model {
         let errors = BugFacts.errors(BugFacts.errorLog())
         BugReports.factsAtTap = BugFacts.Facts(
             version: BugFacts.version, macOS: BugFacts.macOS, doing: doing, ai: provider?.title ?? "another AI", errors: errors)
-        bug = BugGate()  // stub: the window isn't built yet (check first)
+        bug = BugGate()
+        bugSheet = BugSheet()
     }
 
     /// Names One knows are the person's own: what they're called here, their Mac account and full name.

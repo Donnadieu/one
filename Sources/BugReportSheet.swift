@@ -23,16 +23,14 @@ struct BugReportSheet: View {
     @ObservedObject var l = Listener.shared
     static let orange = Color(hex: 0xF6B46E)
 
-    var body: some View { Text(" ") }  // stub: the window isn't drawn yet (check first)
-
-    var full: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if case .sent(let url) = s.step {
                 sent(url)
             } else {
                 header.padding(.bottom, 20)
                 steps
-                Spacer(minLength: 12)
+                Spacer(minLength: 18)
                 if let p = s.problem {
                     Text(p).font(.system(size: 12.5)).foregroundStyle(BugReportSheet.orange).padding(.bottom, 10)
                 }
@@ -43,7 +41,6 @@ struct BugReportSheet: View {
         .foregroundStyle(WorldLook.cream)
         .padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 20)
         .frame(width: min(560, room.width - 48)).fixedSize(horizontal: false, vertical: true)  // as tall as its step
-        .frame(maxHeight: room.height - 40)
     }
 
     // MARK: The top: ladybug, title, one plain line
@@ -132,7 +129,7 @@ struct BugReportSheet: View {
                 Text(r.title).font(.system(size: 15, weight: .semibold))
                 StillScroll {
                     Text(r.text).font(.system(size: 12, design: .monospaced)).foregroundStyle(WorldLook.cream.opacity(0.85))
-                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 250)
             }
@@ -154,9 +151,10 @@ struct BugReportSheet: View {
             Text("Sent. Thank you!").font(.system(size: 22, weight: .semibold)).padding(.top, 6)
             Text("One's makers will look at it.").font(.system(size: 13.5)).foregroundStyle(WorldLook.cream.opacity(0.6))
             if let u = URL(string: url) {
-                Link("See it on GitHub", destination: u).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(BugReportSheet.orange)
+                Button("See it on GitHub") { NSWorkspace.shared.open(u) }.buttonStyle(.plain)
+                    .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(BugReportSheet.orange)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 18)
             pill("Done", filled: true) { m.bugClose() }
         }
         .frame(maxWidth: .infinity)

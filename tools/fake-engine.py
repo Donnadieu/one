@@ -29,6 +29,8 @@ out_lock = threading.Lock()
 log_lock = threading.Lock()
 cancelled = set()
 c_lock = threading.Lock()
+# The start of One's note when something is handed to the main assistant (Handoffs.chiefNote in Sources/Handoffs.swift).
+HANDED = "something was handed to you just now"
 
 
 def log(**k):
@@ -83,6 +85,22 @@ def prompt(rid, sid, text):
         cancelled.discard(sid)
     if text.startswith("/steer "):
         log(ev="steer", sid=sid, text=text[7:87])  # the check looks for messages held while One was getting ready
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    k = text.find(HANDED)
+    if k >= 0:  # Dec 3 2026: One's own turn for the main assistant when a bot or helper hands her something
+        note = text[k:]
+        tags = re.findall(r"^- From [^\n]*?\b(HJOB-[A-Z0-9]+)", note, re.M)
+        held = "looks like a loop" in note
+        gate = all(w in note for w in ("sends", "posts", "spends", "deletes", "merges", "installs", "yes"))
+        title = "handoff:" + ",".join(tags + (["held"] if held else []))
+        log(ev="main-start", sid=sid, title=title, text="gate" if gate else "no gate")
+        time.sleep(0.3)
+        lines = []
+        for t in tags:  # HJOB-ECHO hands it straight back to her: her own handoff line must start nothing
+            lines.append("[handoff: Iris | %s2 again]" % t if t.startswith("HJOB-ECHO") else "[helper: %s | STRESSJOB %s secs=0.3]" % (t, t))
+        chunk(sid, ("Raised it with you." if held else "On it.") + ("\n" + "\n".join(lines) if lines else ""))
+        log(ev="main-end", sid=sid, title=title)
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
     m = re.search(r"STRESS(GRANT|RESTARTASK) path=(\S+) token=(\S+)", text)

@@ -14,6 +14,9 @@ import Foundation
 ///   2026-11-29 setup-taps         Five rapid taps on one setup choice with a slow reply send one message and get one
 ///                                 reply; the screen locks at the first tap, a failure unlocks it with a plain line,
 ///                                 the next screen starts clean (SetupTapsCheck.swift). Red on 0.9.153.
+///   2026-12-03 handoff-wakes      A bot's handoff to the main assistant starts her own turn with nothing typed, and
+///                                 she acts on it; one landing mid-turn goes right after it; several are one turn; a
+///                                 loop is held (HandoffWakeCheck.swift). Red on 0.9.166 (she only saw it next message).
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -106,6 +109,10 @@ extension HelperStress {
         // 2026-11-29 setup-taps
         print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")
         await setupTapsCheck(m)
+
+        // 2026-12-03 handoff-wakes
+        print("2026-12-03 handoff-wakes: a bot hands the main assistant a job, and nobody types anything")
+        await handoffWakeCheck(m)
 
         print(fails == 0 ? "corrections ok" : "corrections failed: \(fails)")
         return fails == 0 ? 0 : 1

@@ -285,6 +285,9 @@ enum HandoffsCheck {
             "and it shows in her chat",
             m.outbox.contains { if case .line(let b?, _) = $0 { return b.contains("Second line") } else { return false } }
                 || m.bubbles.contains { $0.text.contains("Second line") })
+        check(
+            "and her own turn is put in her line, with nothing typed (Omar, Dec 3: VP Andela's handoff sat until he asked)",
+            m.outbox.contains { if case .line = $0 { return false } else { return true } })
         m.update(gm.id) { $0.reply = "[handoff: chief of staff | Raise the cohort price question with Omar]" }
         m.noteActivity(gm.id, now: now)
         check("\"chief of staff\" reaches her too", !reply(gm).contains("no bot called") && m.activityNews().contains("cohort price question"))
@@ -297,5 +300,29 @@ enum HandoffsCheck {
         check("a failed handoff is kept in One's list, whole", kept.contains { $0.to == "Zeus" && $0.job == lost && $0.failed != nil })
         check("a handoff to \(iris) is kept, whole", kept.contains { $0.to == iris && $0.job == job })
         check("Iris's flag carries every line of it", m.activityNews().contains("With this second line that must survive"))
+
+        print("14. two bots handing work back and forth: held after four in half an hour, and Iris is told")
+        m.followUps = []
+        try? fm.removeItem(at: Handoffs.dir)
+        _ = m.activityNews()
+        for (k, (a, b)) in [(gm, cto), (cto, gm), (gm, cto), (cto, gm)].enumerated() {
+            m.update(a.id) { $0.reply = "[handoff: \(b.title) | Ping-pong \(k + 1): over to you]" }
+            m.noteActivity(a.id, now: now.addingTimeInterval(Double(k) * 60))
+        }
+        check("the first four arrive", woke(gm).count == 2 && woke(cto).count == 2)
+        m.update(gm.id) { $0.reply = "[handoff: CTO VCFG | Ping-pong 5: over to you]" }
+        m.noteActivity(gm.id, now: now.addingTimeInterval(300))
+        check("the fifth is held, not delivered", woke(cto).count == 2 && reply(gm).contains("Not delivered"))
+        check("Iris gets a flagged line about it", m.activityNews().contains("Ping-pong 5"))
+        m.followUps = []
+        m.update(gm.id) { $0.reply = "[handoff: CTO VCFG | Something new, an hour later]" }
+        m.noteActivity(gm.id, now: now.addingTimeInterval(3600 + 300))
+        check("an hour later it goes again", woke(cto).count == 1)
+        m.followUps = []
+        for k in 0..<6 {
+            m.update(gm.id) { $0.reply = "[handoff: CTO VCFG | One-way job \(k)]" }
+            m.noteActivity(gm.id, now: now.addingTimeInterval(7200 + Double(k) * 60))
+        }
+        check("many jobs one way are never held (only back and forth is)", woke(cto).count == 6)
     }
 }

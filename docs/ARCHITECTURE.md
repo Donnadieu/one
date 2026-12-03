@@ -177,6 +177,7 @@ the same change as the file.
 | SelectCheck.swift | dev only | `One --test-select <case\|all>`: drag-select, ⌘C, ⌘A, right-click copy, link, choice row, scroll wheel, sent into a test window |
 | SetupViews.swift | UI | root view, welcome, setup steps (`OnboardingView`) and their small pieces |
 | SetupTaps.swift | state | `extension Model`: every setup tap and Enter goes through `setupAnswer`: one answer per step, the screen locked while it works, taps from the screen before dropped |
+| HandoffWakeCheck.swift | check | scenario `handoff-wakes` of the corrections check: a bot's handoff to the main assistant starts her own turn with nothing typed and she acts on it; one landing mid-turn goes right after; two at once are one turn; a line nobody could take wakes her; her own handoff to herself starts nothing; a bot handing her things over and over is held after three in half an hour |
 | SetupTapsCheck.swift | check | scenario `setup-taps` of the corrections check: five rapid setup taps with a slow reply send one message and get one reply; a failure unlocks; the next screen starts clean |
 | MeCard.swift | UI | the brain and voice card (tap the assistant's name) |
 | MeCardBrain.swift | UI | the card's BRAIN part: Smartest/Balanced/Fastest also set the thinking level (pill line "thinks hardest"), More options shows only the levels the engine sends for that model (greyed when none), a dot when changed by hand; Other AIs and Local model get one model row with "Pick another model…" |

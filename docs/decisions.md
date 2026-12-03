@@ -3,6 +3,20 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A GitHub backup over SSH needs no Keychain (0.9.166, Dec 3 2026)
+
+Dec 3, 02:51 AM: with the Mac locked, every GitHub backup stopped. gh keeps its sign-in in the login Keychain, which
+locks with the Mac, so `gh auth token` gave nothing; the brain's own backup said "GitHub isn't signed in" every hour,
+and a plain `git` falls back to the osxkeychain helper, which can put a Keychain window up. Omar: take the backups' sign-in
+out of the Keychain, and no Keychain window from them.
+
+**Picked: a copy whose `origin` is SSH (`git@github.com:owner/name.git`) is sent with its own key** (the room's
+`core.sshCommand`, no passphrase, no agent, `credential.helper` empty), never through gh: `GitHubBackup.signIn`. Its hourly
+look at GitHub (private? shared?) still uses gh and simply waits while the Mac is locked. `BackupGit.token` doesn't ask the
+Keychain at all while the screen is locked. **Rejected:** reading the token from KeePass (One opens KeePass with a master
+password kept in the same Keychain, also shut while the Mac is locked) and keeping a token in a plain file. HTTPS copies
+work as before. Guarded by the SSH lines in `--test-github-backup`.
+
 ## A message going into one helper holds up nobody else (0.9.165, Dec 2 2026)
 
 Dec 2, 10:38 to 10:55 PM: a tell to one helper waited behind that helper's 26-minute turn (the engine runs a `/steer`

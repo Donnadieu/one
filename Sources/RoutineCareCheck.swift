@@ -244,6 +244,7 @@ enum RoutineCareCheck {
         check("a helper naming the routine (not its id) and still working counts too", count(e, "fixer") == 0)
 
         sharedCause(check: check, at: at, job: job, noon: noon)
+        deliveryQueued(check: check, at: at, job: job, noon: noon)
         Messenger.standIn = nil
         print(fails == 0 ? "routine care ok" : "routine care: \(fails) failed")
         return fails == 0 ? 0 : 1
@@ -335,5 +336,31 @@ enum RoutineCareCheck {
             all += fixers(RoutineCare.step(&w, jobs: jobs(stuck), needs: [:], signedIn: [:], now: noon.addingTimeInterval(Double(m) * 60 + 30)))
         }
         check("its next run never came: one fixer, once the wait is over", all.count == 1)
+    }
+
+    /// 12. Dec 4 2026, "Daily posts" (a47e6200469c): a run that worked ends with the engine's `last_status =
+    ///     "delivery_queued"` (cron/scheduler_bookkeeping.py) until its send goes through, about a second later
+    ///     (cron/delivery_outcome.py makes it "ok", or "delivery_failed"). One read jobs.json in that second, logged
+    ///     "failed, cause Other" and started a fixer for nothing.
+    static func deliveryQueued(
+        check: (String, Bool) -> Void, at: (Double) -> String, job: (String, String, Double, Double, String?) -> [String: Any],
+        noon: Date
+    ) {
+        print("12. a run that worked, its message still on the way")
+        var q = job("dq", "Daily posts (LinkedIn + X VCFG)", 0, 11, nil)
+        q["last_status"] = "delivery_queued"
+        check("the engine's own \"delivery_queued\" isn't a failure", !Routines.failedRecord(q, out: nil))
+        var s = RoutineCare.State()
+        s.handled = ["dq": at(-11)]
+        let e = RoutineCare.step(&s, jobs: [q].compactMap { RoutineCare.Job($0, out: nil) }, needs: [:], signedIn: [:], now: noon)
+        check("no fixer and no needs-you item", !e.contains { $0.kind == "fixer" || $0.kind == "ask" } && s.open.isEmpty)
+        check("nothing logged as failed", !RoutineCare.events().contains { $0.job == "dq" && $0.kind == "failed" })
+        // Real failures still count: an error and the engine's blocked config.
+        var broke = q
+        broke["last_status"] = "error"
+        var blocked = q
+        blocked["last_status"] = "blocked_config"
+        check(
+            "an error and a blocked config still read as failed", Routines.failedRecord(broke, out: nil) && Routines.failedRecord(blocked, out: nil))
     }
 }

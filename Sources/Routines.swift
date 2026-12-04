@@ -173,12 +173,15 @@ enum Routines {
     }
 
     /// The engine's own record says the last run failed: its status (anything but ok; a report that worked but
-    /// couldn't be delivered still worked), a failure streak, an error left on the job, a schedule it can't work out,
-    /// or the run's report starting with the job's own `[CRON_FAILURE]` line. Nothing else is a failure: a time missed
-    /// while the Mac was asleep or closed, a pause, or a routine that ran all the times it was set to.
+    /// couldn't be delivered still worked, and so does one whose message is still on its way, "delivery_queued", which
+    /// the engine turns into ok or delivery_failed about a second later), a failure streak, an error left on the job, a
+    /// schedule it can't work out, or the run's report starting with the job's own `[CRON_FAILURE]` line. Nothing else is
+    /// a failure: a time missed while the Mac was asleep or closed, a pause, or a routine that ran all the times it was
+    /// set to.
     static func failedRecord(_ j: [String: Any], out: URL?) -> Bool {
         let status = j["last_status"] as? String
-        if let status, !status.isEmpty, status != "ok", status != "delivery_failed" { return true }
+        let worked: Set<String> = ["ok", "delivery_failed", "delivery_queued"]
+        if let status, !status.isEmpty, !worked.contains(status) { return true }
         if ((j["failure_streak"] as? Int) ?? 0) > 0 && status != "delivery_failed" { return true }
         if let e = j["last_error"] as? String, !e.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         if (j["state"] as? String) == "error" { return true }

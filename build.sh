@@ -95,6 +95,11 @@ cp tools/overlay/tools/one_human_step.py "$APP/Contents/Resources/"
 cp tools/overlay/acp_adapter/one_goals.py tools/overlay/hermes_cli/one_goal_progress.py "$APP/Contents/Resources/"
 cp tools/overlay/tools/one_my_chrome.py tools/overlay/tools/one_ai_catalog.py "$APP/Contents/Resources/"
 cp tools/overlay/cron/one_routine_stall.py "$APP/Contents/Resources/"
+cp tools/overlay/one_retire_recipes.py "$APP/Contents/Resources/"
+cp tools/overlay/agent/vault_backends/one_op_app.py tools/overlay/agent/vault_backends/one_vault_status.py "$APP/Contents/Resources/"
+cp tools/overlay/acp_adapter/one_rpc.py "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/one-vault"
+cp tools/overlay/plugins/one-vault/__init__.py tools/overlay/plugins/one-vault/plugin.yaml "$APP/Contents/Resources/one-vault/"
 mkdir -p "$APP/Contents/Resources/one-browser-guard"
 cp tools/overlay/plugins/one-browser-guard/*.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$APP/Contents/Resources/one-browser-guard/"
 mkdir -p "$APP/Contents/Resources/one-learning-cap"
@@ -125,8 +130,8 @@ if [ "${ONE_GOOGLE:-0}" = 1 ] && [ -f "$HOME/.hermes/google_client_secret.json" 
 fi
 cp assets/One.icns "$APP/Contents/Resources/One.icns"
 # Hermes's official installer (MIT, Nous Research), run by One on first launch.
-# The Hermes version One is tested with (v0.22.5). Bump only after tools/preflight.sh --full passes on the new one.
-HERMES_COMMIT="${HERMES_COMMIT:-bf0203a794a07aac3ff764972ab9087baa4e4f4e}"
+# The Hermes version One is tested with (v0.23.6). Bump only after tools/preflight.sh --full passes on the new one.
+HERMES_COMMIT="${HERMES_COMMIT:-a6d60eda2aa6d0bf59189a79647ca8e35600a141}"
 echo "$HERMES_COMMIT" > "$APP/Contents/Resources/hermes-commit.txt"
 HERMES_INSTALL_URL="${HERMES_INSTALL_URL:-https://raw.githubusercontent.com/NousResearch/hermes-agent/$HERMES_COMMIT/scripts/install.sh}"
 curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors "$HERMES_INSTALL_URL" -o "$APP/Contents/Resources/hermes-install.sh"

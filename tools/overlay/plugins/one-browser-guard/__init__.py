@@ -817,6 +817,7 @@ def _sibling(name: str, fallback: Any) -> Any:
 TABS = _sibling("tabs", type("NoTabs", (), {"safely": staticmethod(lambda fn, log=None: lambda **kw: None), "before": None, "after": None, "session_end": None}))
 WORDS = _sibling("words", None)  # words.py: One's own buttons in place of screens One doesn't have, in tool results
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
+ASKFIRST = _sibling("askfirst", None)  # askfirst.py: Omar's ask-first list, through Hermes's approval gate
 
 
 def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
@@ -843,10 +844,19 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
                 return {"action": "block", "message": look_only_message(what)}
     except Exception as e:  # never break a tool call because the look-only check itself failed
         log(f"look-only check error on {tool_name}: {e}")
+    asks = None
+    try:
+        ask = ASKFIRST.what(tool_name, args, _tokens, split_segments, _command_start) if ASKFIRST else None
+        if ask:  # Omar's ask-first list: Hermes's own approval gate asks the person (askfirst.py)
+            asks = ASKFIRST.directive(*ask)
+    except Exception as e:  # never break a tool call because the ask-first check itself failed
+        log(f"ask-first check error on {tool_name}: {e}")
     try:
         hit = check_tool(tool_name, args)
         if not hit:
-            return None
+            if asks:  # after the window check: a visible window is blocked outright, never only asked
+                log(f"asks first ({tool_name}, session {session_id or '?'}): {asks['rule_key']}: {asks['message']}")
+            return asks
         browser, why = hit
         what = str(args.get("command") or args.get("code") or "")
         tid = take_allowance(browser)
@@ -858,7 +868,7 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
         return {"action": "block", "message": block_message(browser, why)}
     except Exception as e:  # never break a tool call because the guard itself failed
         log(f"guard error on {tool_name}: {e}")
-        return None
+        return asks
 
 
 def on_transform_tool_result(**kw: Any):

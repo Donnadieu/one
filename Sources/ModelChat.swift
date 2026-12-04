@@ -16,6 +16,7 @@ extension Model {
     func ensureEngine() async {
         guard onboarded, !Engine.shared.running, !Env.commandLine else { return }
         await LinkGuard.atLaunch()  // shortcut loops removed, skill walks fixed, room.yaml + assistant/ (LinkGuard.swift)
+        wireAsks()  // a helper's ask before the first main-chat turn reaches its yes card too (EngineAsks.swift)
         // Hermes on the version this One was tested with; the getting-ready line says so while it moves.
         if let said = await EngineUpgrade.atLaunch(progress: { _ in Task { @MainActor in self.objectWillChange.send() } }) {
             bubbles.append(Bubble(fromMe: false, text: said))
@@ -44,6 +45,9 @@ extension Model {
         await BrowserGuard.sync()  // no visible browser window without their yes (engine plugin + hidden browser tools)
         await StopPlugin.sync()  // learning cap (LearningCap.swift) + stop means stop (JobTree.swift)
         await EnginePlugins.sync("one-vault")  // Bitwarden unlocked from One's own box (EngineVault.swift)
+        await AskFirst.sync()  // Hermes's approvals: smart guardian, Omar's ask-first list, routines denied (EngineAsks.swift)
+        await SpendLimits.sync()  // OpenArt's prices and a limit per chat (SpendLimits.swift)
+        await PromptRefresh.sync()  // Hermes's prepared compaction: no long pause to shrink a long chat (EngineCompaction.swift)
         BundledSkills.sync()  // skills that ship with One; never overwrites one changed here
         sweepCopies()  // repo copies left by helpers no longer on the screen (HelperRepos.swift)
         Task.detached { _ = GoogleSignIn.ensureVenv() }
@@ -195,6 +199,7 @@ extension Model {
         update(id) { $0.sid = sid }
         helperLive.remove(id)
         learnHelperStart(id)
+        wireWakes()  // a process it starts can wake it after this turn ends (EngineWake.swift)
         syncLookOnly(id)  // a look-only helper's conversation (new after a restart or Start again) keeps its mark
         update(id) {
             $0.state = "working"
@@ -249,6 +254,7 @@ extension Model {
         flushStreamed()
         noteActivity(id)  // its [did: …] lines and what One saw it do, for the main assistant (BotActivity.swift)
         await helperTurnOver(id)
+        Task { @MainActor in await self.startWatchIfNeeded(id) }  // a watch: Hermes's loop after its first check (HelperWatch)
         defer { Task { @MainActor in self.nextUpForHelper(id) } }  // what they sent meanwhile goes next
         let away = !NSApp.isActive
         if helpers.first(where: { $0.id == id })?.stoppedByYou == true {
@@ -472,9 +478,7 @@ extension Model {
                 self.learnStep(s)
             }
         }
-        Engine.shared.onPermission = { q, opts, answer in
-            Task { @MainActor in self.asks.append(Ask(question: q, options: opts, answer: answer)) }
-        }
+        wireAsks()  // approvals and clarify questions, from every chat (EngineAsks.swift)
         Engine.shared.onActivity = { Task { @MainActor in self.turnUnderway() } }
         // The long rules (helpers, their screen, what is connected and built, which One) go once per conversation and
         // again when they change (NoteCache.swift); what changes turn by turn (helper status, room notes) goes every turn.

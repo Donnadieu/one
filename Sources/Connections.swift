@@ -245,6 +245,7 @@ struct ConnectionsWorld: View {
     @State var note: String? = nil
     @State var option: String? = nil
     @State var fix: String? = nil
+    @State var secret = ""  // Bitwarden's master password, only while its box is open (ConnectionsPasswords.swift)
     @State var checking = false
     @State var checked: [String]? = nil
     /// What's connected, read off the main thread and kept, never per frame: the calendar check is a

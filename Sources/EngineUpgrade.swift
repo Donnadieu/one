@@ -57,7 +57,7 @@ enum EngineUpgrade {
     /// own before the move, so the installer's stash holds no One lines and the new files get One's lines afresh.
     static let patchedFiles = [
         "agent/vault_backends/base.py", "tools/browser_vault_tool.py", "acp_adapter/gateway_server.py", "hermes_cli/goals.py",
-        "agent/account_usage.py", "cron/scheduler.py", "agent/prompt_builder.py", "agent/skill_utils.py",
+        "agent/account_usage.py", "cron/scheduler.py", "agent/prompt_builder.py", "agent/skill_utils.py", "agent/vault_backends/onepassword.py",
     ]
 
     /// At launch, before the engine starts. Returns a plain line when the move failed (said once), else nil.

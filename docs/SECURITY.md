@@ -464,6 +464,18 @@ room's note.
   the required Metadata read). It is the Worker secret `GITHUB_TOKEN` and is kept in the owner's password
   manager. It is never in the app or this repo; One knows only the relay's address.
 
+## Bitwarden's master password: One's box straight to the engine (Hermes audit fix 2)
+
+- Typed only into one masked box in Connections › Passwords (`SecureField`, `ConnectionsPasswords.unlockBitwarden`).
+  The view drops it as soon as Unlock is pressed. It is never put in the chat, a bubble, a log, the brain, a
+  UserDefault or the engine's config.
+- It travels once, as a parameter of One's ACP request `_one/rpc` → `plugin.one-vault.unlock` on the engine's
+  session gateway (Hermes's own plugin RPC). `acp_adapter/one_rpc.py` forwards only methods starting `plugin.one-`
+  and never logs params; the plugin calls Hermes's own `BitwardenLoginBackend.unlock`, which hands it to `bw` through
+  a child-only environment variable (never argv). An error has the password replaced before it comes back; One
+  replaces it again. `tools/vault-engine-check.sh` fails if either test password appears in any engine log.
+- What stays is only Hermes's own Bitwarden session token, in the engine's memory, under its own idle timeout.
+
 ## Password managers: connected only after a real check (Dec 2 2026)
 
 EK's Mac showed 1Password as connected with no `op` on it. Connections now shows Passwords only while One's check

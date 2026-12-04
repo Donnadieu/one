@@ -84,8 +84,33 @@ extension ConnectionsWorld {
         }
     }
 
+    /// Bitwarden locked: one masked box. What's typed goes straight to the engine's unlock (VaultUnlock), never into the
+    /// chat or a log, and is dropped right after.
+    func unlockBitwarden() {
+        let pw = secret
+        secret = ""
+        note = "Unlocking Bitwarden\u{2026}"
+        fix = nil
+        Task { @MainActor in
+            if let why = await VaultUnlock.unlock("bitwarden", pw) {
+                note = why
+                fix = ConnectionCheck.Fix.bitwardenUnlock
+            } else {
+                connectPasswords("Bitwarden")
+            }
+        }
+    }
+
     @ViewBuilder var fixButton: some View {
-        if let l = fixLabel {
+        if fix == ConnectionCheck.Fix.bitwardenUnlock {
+            HStack(spacing: 10) {
+                SecureField("Bitwarden master password", text: $secret).textFieldStyle(.roundedBorder).frame(width: 260)
+                    .onSubmit { unlockBitwarden() }
+                Button("Unlock") { unlockBitwarden() }.buttonStyle(.plain).font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x141416)).padding(.horizontal, 16).padding(.vertical, 7)
+                    .background(Capsule().fill(WorldLook.cream)).disabled(secret.isEmpty)
+            }
+        } else if let l = fixLabel {
             Button(l) { runFix() }.buttonStyle(.plain).font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(Color(hex: 0x141416)).padding(.horizontal, 16).padding(.vertical, 7)
                 .background(Capsule().fill(WorldLook.cream))

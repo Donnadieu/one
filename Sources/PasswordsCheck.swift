@@ -21,10 +21,25 @@ enum PasswordsCheck {
 
     static func check(_ with: String, deep: Bool) -> ConnectionCheck.Result {
         guard let b = backends[with] else { return .init(ok: false, line: "One can't check \(with) yet, so it isn't shown as connected.") }
-        guard let row = status(b, deep) else {
+        guard var row = status(b, deep) else {
             return .init(ok: false, line: "One couldn't ask its engine about \(with) just now. Tap Check connections again in a minute.")
         }
+        if b == "bitwarden", let e = engineRow(b) {
+            row["engine_unlocked"] = e["unlocked"]
+            row["engine_items"] = e["items"]
+        }
         return verdict(with, row, deep: deep)
+    }
+    /// The running engine's own row for one manager (EngineVault.swift); a check swaps it.
+    nonisolated(unsafe) static var engineRow: (String) -> [String: Any]? = { b in
+        guard !Env.selfTest else { return nil }
+        let sem = DispatchSemaphore(value: 0)
+        let box = Box<[String: Any]?>(nil)
+        Task.detached {
+            box.v = await VaultUnlock.engineRow(b)
+            sem.signal()
+        }
+        return sem.wait(timeout: .now() + 20) == .success ? box.v : nil
     }
 
     /// Hermes's row → connected or the one reason it isn't, with the one fix One can offer.
@@ -53,10 +68,13 @@ enum PasswordsCheck {
             return R(ok: true, line: "1Password is connected" + count(items))
         case "Bitwarden":
             if !installed { return R(ok: false, line: "Bitwarden's command-line tool isn't on this Mac.", fix: F.bitwarden) }
+            // The engine's own answer first: the unlock lives in the process that runs the browser tools (EngineVault.swift).
+            if (row["engine_unlocked"] as? Bool) == true { return R(ok: true, line: "Bitwarden is connected" + count(row["engine_items"] as? Int)) }
             switch row["bw"] as? String {
             case "unlocked": return R(ok: true, line: "Bitwarden is connected" + count(items))
             case "unauthenticated": return R(ok: false, line: "Bitwarden's command-line tool isn't signed in yet.", fix: F.bitwarden)
-            default: return R(ok: false, line: "Bitwarden is locked, so One can't read it.", fix: F.bitwarden)
+            default:
+                return R(ok: false, line: "Bitwarden is locked. Type your Bitwarden master password to unlock it for One.", fix: F.bitwardenUnlock)
             }
         default:  // KeePass
             if !installed { return R(ok: false, line: "KeePass isn't set up for One: KeePassXC or your KeePass file is missing.", fix: F.keepass) }
@@ -67,8 +85,6 @@ enum PasswordsCheck {
             return R(ok: true, line: "KeePass is connected" + count(items))
         }
     }
-    /// The running engine's own row for one manager. Not built yet: nothing asks the engine.
-    nonisolated(unsafe) static var engineRow: (String) -> [String: Any]? = { _ in nil }
     static func count(_ n: Int?) -> String { n.map { ". One can see \($0) login\($0 == 1 ? "" : "s")." } ?? "." }
 
     /// Runs `one_vault_status.py` in the engine, inside the folder lock (or as it is, when already inside one).

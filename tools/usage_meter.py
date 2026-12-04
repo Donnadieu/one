@@ -11,6 +11,19 @@ import os
 import sys
 
 
+def use_plugin() -> None:
+    """The same percent fix Hermes loads: One's one-usage-meter plugin in the engine home (UsageMeterPlugin.swift)."""
+    import importlib.util
+
+    home = os.environ.get("HERMES_HOME") or ""
+    init = os.path.join(home, "plugins", "one-usage-meter", "__init__.py")
+    if home and os.path.isfile(init):
+        spec = importlib.util.spec_from_file_location("one_usage_meter_plugin", init)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        m.install()
+
+
 def main() -> int:
     provider = sys.argv[1] if len(sys.argv) > 1 else "anthropic"
     engine = sys.argv[2] if len(sys.argv) > 2 else os.getcwd()
@@ -18,6 +31,8 @@ def main() -> int:
     out = {"provider": provider, "windows": [], "error": None}
     try:
         from agent.account_usage import fetch_account_usage
+
+        use_plugin()
 
         s = fetch_account_usage(provider)
         if s is None:

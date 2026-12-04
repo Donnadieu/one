@@ -1,5 +1,5 @@
-"""One: the Claude plan's meter reads percent, never a fraction (copied into the engine's agent/ by One, hooked
-into agent/account_usage.py by `Installer.applyUsageMeter`).
+"""One: the Claude plan's meter reads percent, never a fraction (the one-usage-meter Hermes plugin's code; its
+``__init__.py`` installs it when Hermes loads the plugin, and One's usage_meter.py does the same for its own reads).
 
 Anthropic's /api/oauth/usage sends `seven_day.utilization: 1.0` for 1% used (the same answer's `limits[]` says
 `percent: 1`). The pinned Hermes reads it with `_usage_windows(..., fraction=True)`, which scales anything <= 1 up

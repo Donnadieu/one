@@ -48,6 +48,7 @@ extension Model {
         await AskFirst.sync()  // Hermes's approvals: smart guardian, Omar's ask-first list, routines denied (EngineAsks.swift)
         await SpendLimits.sync()  // OpenArt's prices and a limit per chat (SpendLimits.swift)
         await PromptRefresh.sync()  // Hermes's prepared compaction: no long pause to shrink a long chat (EngineCompaction.swift)
+        await UsageMeterPlugin.sync()  // the Claude meter reads percent, as a Hermes plugin (UsageMeterPlugin.swift)
         BundledSkills.sync()  // skills that ship with One; never overwrites one changed here
         sweepCopies()  // repo copies left by helpers no longer on the screen (HelperRepos.swift)
         Task.detached { _ = GoogleSignIn.ensureVenv() }

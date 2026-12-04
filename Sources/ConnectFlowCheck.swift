@@ -7,7 +7,8 @@ import Foundation
 /// or read): Gmail goes through One's own Google sign-in and never Mail; with no Google sign-in key on the Mac the
 /// assistant helps make one, still never Mail; Mac Mail only when picked; Outlook, iCloud and Yahoo each go through
 /// Mail and count only their own kind of account; every one says on screen which one it's connecting and reads one
-/// message to check it worked. Red on 0.9.154.
+/// message to check it worked. Red on 0.9.154. Sections 11-12 (bug #223): a tile already on offers Connect for another
+/// choice picked on it, and Mail refusing One says so with the fix instead of a silent 10-minute wait.
 extension HelperStress {
     @MainActor
     final class Stand {
@@ -203,6 +204,41 @@ extension HelperStress {
             read.count == 2 && read[0].emails == ["ek.sample@gmail.com", "ek2@gmail.com"] && read[1].kind == "iCloud")
         let g = GoogleSignIn.parse(#"{"email": "ek.sample@gmail.com", "subject": "Lunch on Friday"}"#)
         check("Google sign-in's answer is read, with the message it read", g == .init(email: "ek.sample@gmail.com", subject: "Lunch on Friday"))
+        clean()
+
+        // 11. Bug #223 (from a user): Calendar already on with the Mac's calendar, or Email with Mac Mail. Picking
+        // Google or Gmail did nothing: the tile showed only Disconnect. Picking another choice offers Connect for it.
+        let b = ConnectFlow.button
+        check("off: Connect the one picked", b("Calendar", "off", "iCloud", []) == "iCloud")
+        check("off, nothing picked: the first choice", b("Calendar", "off", nil, []) == "Google")
+        let cal = b("Calendar", "on", "Google", ["Mac Calendar"])
+        check("Calendar on with Mac Calendar, Google picked → Connect Google (\(cal ?? "no button"))", cal == "Google")
+        let em = b("Email", "on", "Gmail", ["Mac Mail"])
+        check("Email on with Mac Mail, Gmail picked → Connect Gmail (\(em ?? "no button"))", em == "Gmail")
+        let built = b("Email", "on", "Gmail", [])
+        check("Email on with a connection built together, Gmail picked → Connect Gmail (\(built ?? "no button"))", built == "Gmail")
+        check(
+            "the one already connected, or nothing picked → Disconnect only",
+            b("Calendar", "on", "Mac Calendar", ["Mac Calendar"]) == nil && b("Calendar", "on", nil, ["Mac Calendar"]) == nil)
+        check("Something else… builds it with the assistant, no Connect button", b("Email", "on", "Something else…", ["Mac Mail"]) == nil)
+        check("other tiles keep Disconnect only", b("Passwords", "on", "1Password", ["KeePass"]) == nil)
+
+        // 12. Bug #223: Mail wouldn't answer One (the Mac's Automation permission off). It waited 10 minutes for an
+        // account in Internet Accounts and never said why. Now it says so at once, with the one fix.
+        st = Stand()
+        var refused = flow(st)
+        refused.mailAccounts = {
+            st.mailReads += 1
+            return nil
+        }
+        out = await refused.run("Email", "Mac Mail") { st.notes.append($0) }
+        if case .failed(let line) = out {
+            check("says Mail wouldn't let One in, and the fix (\(line))", line.contains("Automation") && line.contains("Mail"))
+        } else {
+            check("Mail refusing One → says so (\(out))", false)
+        }
+        check("Internet Accounts isn't opened, no 10-minute wait (\(st.opened), \(st.mailReads))", st.opened == 0 && st.mailReads == 1)
+        check("Mail isn't marked on", !d.bool(forKey: "mailConnected"))
         clean()
     }
 }

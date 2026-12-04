@@ -19,7 +19,28 @@ enum HermesConnections {
     }
 
     /// The servers under `mcp_servers:` in the engine's config.yaml (block style, as Hermes writes it).
-    static func configured(_ cfg: String) -> [MCP] { [] }  // not built yet: Connections never shows them
+    static func configured(_ cfg: String) -> [MCP] {
+        var out: [MCP] = []
+        var inBlock = false
+        for raw in cfg.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw)
+            if !line.hasPrefix(" ") && !line.isEmpty {
+                inBlock = line.hasPrefix("mcp_servers:")
+                continue
+            }
+            guard inBlock else { continue }
+            if let m = line.range(of: #"^  ([A-Za-z0-9_.-]+):\s*$"#, options: .regularExpression) {
+                out.append(MCP(name: String(line[m]).trimmingCharacters(in: CharacterSet(charactersIn: " :")), enabled: true, host: ""))
+            } else if line.hasPrefix("    "), !out.isEmpty {
+                let body = line.trimmingCharacters(in: .whitespaces)
+                if body.hasPrefix("enabled:") { out[out.count - 1].enabled = !body.lowercased().contains("false") }
+                if body.hasPrefix("url:"), let u = URL(string: body.dropFirst(4).trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))) {
+                    out[out.count - 1].host = u.host ?? ""
+                }
+            }
+        }
+        return out
+    }
     nonisolated static func configured() -> [MCP] { configured(FrontPage.config()) }
 
     /// How a server's name shows in Connections.
@@ -37,16 +58,21 @@ enum HermesConnections {
     }
 
     /// The ask "Something else…" sends: Hermes's catalogs first, a hand-built connection only when nothing fits.
-    static func somethingElseAsk(_ id: String, catalog: [String] = catalog()) -> String {  // not built yet: always hand-built
-        """
-            \(id == "Something else" ? "I want to connect something new to you, something that isn't on the Connections list." : "I want to connect my \(id) to something One doesn't support yet.") Let's build it together.
-            1. First tell me in one line: this is experimental, built by you, may break, use at my own risk.
-            2. Follow your connect-goal-first skill. First ask what I want to happen, and who does what (one question with tap-choices built from outcomes, like "You text me" or "You read my texts"). Say my goal back in one line and wait for my yes. Then ask what I use. Pick a way that does THAT goal (check who sends, who receives, from whose number or account), say up front what it can't do, and if nothing free fits, tell me the honest options and their cost. Find the simplest way in: an official app or command-line tool on this Mac, an API, an export file, or my own browser. Do every step you can yourself; only ask me for things only I can do (approve a login, pick a file).
-            3. Never put a password or code into this chat. Logins go through my password manager or the app's own sign-in. Still ask before any money, sending, posting or deleting.
-            4. Save it as a skill in skills/my-connections/<short-name>/SKILL.md (my goal, how it works, what it can't do, what's off-limits).
+    static func somethingElseAsk(_ id: String, catalog: [String] = catalog()) -> String {
+        let some = ["notion", "linear", "dropbox", "calendly", "figma", "canva", "paypal", "todoist"].filter(catalog.contains).map(pretty)
+        let lead =
+            id == "Something else"
+            ? "I want to connect something new to you, something that isn't on the Connections list."
+            : "I want to connect my \(id) to something One doesn't support yet."
+        return """
+            \(lead) Let's connect it, Hermes first.
+            1. First ask what I want to happen, and who does what (one question with tap-choices built from outcomes, like "You text me" or "You read my texts"). Say my goal back in one line and wait for my yes. Then ask what I use.
+            2. Look in Hermes's own catalogs before building anything, in this order. (a) Its vetted connector list: run `hermes mcp catalog` (\(catalog.count) services\(some.isEmpty ? "" : ", like " + some.joined(separator: ", "))). If one fits my goal, install it with your manage_connections tool, which shows me its own consent card, then test it. (b) Its plugin catalog: `hermes plugins search <words>`, Verified tier first; say what a plugin can do before installing it, and ask first. Tell me which one you picked and why.
+            3. Only if nothing in either catalog fits: say so in one line (this is experimental, built by you, may break, use at my own risk) and follow your connect-goal-first skill. Find the simplest way in: an official app or command-line tool on this Mac, an API, an export file, or my own browser. Do every step you can yourself; only ask me for things only I can do (approve a login, pick a file). Save it as a skill in skills/my-connections/<short-name>/SKILL.md (my goal, how it works, what it can't do, what's off-limits).
+            4. Never put a password or code into this chat. Logins go through my password manager or the service's own sign-in. Still ask before any money, sending, posting or deleting.
             5. Test it in front of me: one real read-only check, or for a sending goal one test message I said yes to. Tell me plainly what worked, what didn't, and what that means for my goal.
-            6. Only if the test passed, add an entry to \(ConnectionsWorld.customFile.path) (a JSON list; keep existing entries): {"id": "\(id == "Something else" ? "<a short name for it, e.g. Smart home>" : id)", "with": "<what I use>", "skill": "my-connections/<short-name>", "tested": "<today YYYY-MM-DD>"}. That makes it show up in Connections tagged Experimental.
-        """
+            6. A connector from Hermes's catalog shows up in Connections by itself. Only for one you built yourself, and only if the test passed, add an entry to \(ConnectionsWorld.customFile.path) (a JSON list; keep existing entries): {"id": "\(id == "Something else" ? "<a short name for it, e.g. Smart home>" : id)", "with": "<what I use>", "skill": "my-connections/<short-name>", "tested": "<today YYYY-MM-DD>"}. That makes it show up in Connections tagged Experimental.
+            """
     }
 }
 

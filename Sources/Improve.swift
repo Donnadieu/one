@@ -223,7 +223,7 @@ enum Improve {
     /// Called from the app's every-few-seconds loop: once a day (a few minutes after launch, in the background) the
     /// collector runs on its own, so the score exists even without the nightly routine. Seconds of work, no AI.
     static func tend() {
-        guard !Env.selfTest, !Env.commandLine, !running, Date().timeIntervalSince(firstTend) > 180 else { return }
+        guard !Env.selfTest, !Env.commandLine, !Demo.on, !running, Date().timeIntervalSince(firstTend) > 180 else { return }
         let today = dayKey(Date())
         guard (try? String(contentsOf: stampFile, encoding: .utf8)) != today else { return }
         running = true

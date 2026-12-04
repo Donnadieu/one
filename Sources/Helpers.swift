@@ -229,7 +229,8 @@ enum Shelf {
     }
     static var folder: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return Env.selfTest ? Env.support.appendingPathComponent("selftest-made") : docs.appendingPathComponent("Made by \(Shelf.who)")
+        if Env.selfTest { return Env.support.appendingPathComponent("selftest-made") }
+        return (Demo.on ? Demo.documents : docs).appendingPathComponent("Made by \(Shelf.who)")
     }
     static func load() -> [ShelfItem] {
         guard let d = UserDefaults.standard.data(forKey: "shelf"), var v = try? JSONDecoder().decode([ShelfItem].self, from: d) else { return [] }

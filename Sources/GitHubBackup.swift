@@ -144,7 +144,7 @@ enum GitHubBackup {
 
     /// For the person's own One: adopts rooms already backed up, then looks every 15 s. Never on the main thread.
     static func loop() {
-        guard Env.production else { return }
+        guard Env.production, !Demo.on else { return }  // One Demo has no GitHub
         Task.detached(priority: .utility) {
             adoptIfBackedUp()
             var tick = Date()
@@ -186,7 +186,7 @@ enum GitHubBackup {
     /// One look: backs up each room that is due (new, changed and quiet for `quiet`, waiting `longest`, a retry whose
     /// time has come, the nightly catch-up, or asked for with `One --github-backup now`).
     static func tend(now: Date = Date()) {
-        guard on, account != nil else { return }
+        guard on, !Demo.on, account != nil else { return }
         var s = read()
         let asked = FileManager.default.fileExists(atPath: requestFile.path)
         let nightly = asked || nightlyDue(last: s.night, now: now)

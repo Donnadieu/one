@@ -181,6 +181,45 @@ changed only the first of them:
    `env -i`; they share `engine_launch_env` from the same file instead, which is
    where the settings baked into a copy's `Info.plist` now live.
 
+## One Demo: a copy to show other people (Dec 2026)
+
+Omar asked how to present One at his workplace without showing his own life. One Demo
+(`Sources/Demo.swift`, made by `tools/demo-app.sh`) is the same app under its own bundle id,
+`ai.forjado.one.demo`, so it has its own settings. What keeps it apart from his real One:
+
+- **Its own home.** The first line of `main()` (`Demo.enterHome`) re-opens the demo with
+  `CFFIXED_USER_HOME` and `HOME` set to `/Users/Shared/One Demo/home` (folder 0700). Every path One
+  works out from the home folder (One's folder, Documents › My Brain, Made by …, iCloud's One Rooms,
+  ~/Repos, Chrome's sign-ins, ~/.hermes) lands there. If the re-open fails it stops; it never runs in
+  the real home. The folder has no account name in it, so no path on screen shows one. One's folder,
+  the brain, Made by and shared rooms also check `Demo.on` themselves.
+- **Its own engine and lock.** The engine program and voice are APFS clones of the installed ones,
+  with the launchers pointed at the clone, so no demo process runs from or writes into his One folder.
+  `Demo.profile` replaces the folder lock: the real home is denied for reading and writing except the
+  Python runtimes (`~/.hermes/tools`, `~/.hermes/node`, One's `hermes/tools`); the demo's folder is
+  open; `appleevent-send` is denied (Mail, Notes, Messages, Finder); the Keychain's services are
+  denied; TCP to localhost 9222, 9223, 9224 and 9333 (his hidden browsers) and unix sockets in the
+  real home are denied. The engine's environment is an allow-list: no `SSH_AUTH_SOCK`, no tokens,
+  `USER=sam`.
+- **Nothing that acts as the owner.** In the demo: no updates (an update would swap it for the real
+  One), no keeper, no iCloud copy or GitHub backup, no Telegram, no Mail or Calendar of the Mac's
+  (refused before macOS would ask), no hidden browser or copy of his Chrome, no health watch (it lists
+  his own programs), no Keychain from the app, no nightly review routine, no version note naming the
+  repo.
+- **Claude, borrowed safely.** Omar asked for no sign-in of its own (Claude's Authorize step stops on a
+  robot check in a hidden browser). `DemoClaude` copies only the short-lived access pass from his One's
+  `hermes/auth.json` into the demo's, when it opens and every two minutes while open; never the renewal
+  key, which Claude swaps on each use (reusing one can end the sign-in). His One keeps renewing as
+  always; the demo never renews and never writes his file. This one read is the app's, outside the lock:
+  the demo's engine still can't read his folder.
+- **Made-up content, written fresh on every open** (`DemoSeed`), and a safety scan,
+  `One Demo --demo-check [--images <folder>]` (`DemoScan`), that fails if his names, businesses,
+  emails, phones, addresses, handles or a path into his home, brain or iCloud rooms show up in the
+  demo's files, settings or screenshots. Its private word list lives outside the repo
+  (`~/Library/Application Support/One/demo-check-terms.txt`).
+- Proved on every pull request by `One --test-demo` (preflight part 1), which plants his brain note,
+  One memory, a Keychain item and a server on 9223 on the runner and shows the demo reaches none.
+
 ## Trust boundaries for the agent/tool-execution surface
 
 One's engine is itself an agent that can browse, run shell commands, and

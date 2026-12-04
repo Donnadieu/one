@@ -26,6 +26,7 @@ enum Messenger {
     }
 
     static var configured: Bool {
+        if Demo.on { return false }  // One Demo has no phone chat
         let f = Env.hermesHome.appendingPathComponent(".env")
         // Self-heal permissions on every read too: a copy made by hand (manual setup step) or by an
         // older build before this fix may still be group/other-readable.
@@ -143,7 +144,7 @@ enum Messenger {
 
     /// Before every engine start (through `PhoneVoice.sync`). The bot picks the setting up at its next start.
     static func sync() async {
-        guard !Env.selfTest else { return }
+        guard !Env.selfTest, !Demo.on else { return }
         for p in phonePlugins where !installMissed(from: Bundle.main.url(forResource: p, withExtension: nil), name: p) {
             GatewayGuard.log("phone chat: the \(p) plugin isn't in this copy of One")
         }

@@ -189,7 +189,7 @@ extension Model {
     }
 
     func runHelper(_ id: UUID, _ text: String, images: [String]) async {
-        guard let was = helpers.first(where: { $0.id == id })?.sid else { return }
+        guard case let (was, text)? = await conversation(id, text) else { return }  // One Demo's made-up ones get a real one (ModelDemo)
         // A stopped turn still ending in the engine: this one goes on in a copy of the conversation (HelperControl.swift).
         let sid = TurnRace.inFlight(was) ? (await HelperControl.runner.fork(was) ?? was) : was
         update(id) { $0.sid = sid }

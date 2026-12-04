@@ -88,7 +88,8 @@ enum RoomKind: String, CaseIterable, Identifiable {
 enum Brain {
     static var root: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return Env.selfTest ? Env.support.appendingPathComponent("selftest-brain") : docs.appendingPathComponent("My Brain")
+        if Env.selfTest { return Env.support.appendingPathComponent("selftest-brain") }
+        return Demo.on ? Demo.brain : docs.appendingPathComponent("My Brain")  // One Demo: Sam's made-up brain, never the owner's
     }
     static var starter: URL? { standInStarter ?? Bundle.main.url(forResource: "brain-starter", withExtension: nil) }
     /// Checks only (SetupTapsCheck): a stand-in starter where a test copy has none inside.

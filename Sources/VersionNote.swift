@@ -6,7 +6,7 @@ import Foundation
 @MainActor
 enum VersionNote {
     /// The running version (CFBundleShortVersionString), the newest GitHub release if it's newer, and how to read the code at the tag.
-    static var note: String { text(running: Updater.shared.current, newest: Updater.shared.newest) }
+    static var note: String { Demo.on ? "" : text(running: Updater.shared.current, newest: Updater.shared.newest) }  // One Demo: no repo talk
 
     static func text(running v: String, newest: String?) -> String {
         var s = "\n\n(One app note, not from the user: THIS MAC RUNS ONE \(v)."

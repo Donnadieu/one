@@ -127,6 +127,7 @@ extension HealthWatch {
     @MainActor static var lastPass = Date.distantPast
     @MainActor static var running = false
     @MainActor static func tend(helpers: [Helper], now: Date = Date()) {
+        guard !Demo.on else { return }  // the owner's own programs never show on the demo's screen
         guard !running, now.timeIntervalSince(lastPass) >= HealthLimits.now.every else { return }
         lastPass = now
         running = true

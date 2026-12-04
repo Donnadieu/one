@@ -145,7 +145,7 @@ enum HiddenBrowser {
 
     /// `idle`: no helper is working and no step is waiting on the person (from the main loop, HumanStep.swift).
     @MainActor static func tend(idle: Bool) {
-        if (Env.selfTest || Env.commandLine) && !testing { return }
+        if (Env.selfTest || Env.commandLine || Demo.on) && !testing { return }
         watch()
         serveStarts()
         let apps = running()

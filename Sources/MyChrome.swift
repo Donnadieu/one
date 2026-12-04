@@ -55,7 +55,10 @@ enum MyChrome {
 
     /// Copy their Chrome's sign-ins into `copyDir` (Hermes's own snapshot code, run outside the lock).
     /// Never while a browser has the copy open: a copy over open databases corrupts them.
+    /// One Demo never copies the owner's Chrome sign-ins: what Connect says instead (nil = it may).
+    static var refusal: String? { Demo.on ? Demo.notHere : nil }
     static func sync(profile: String? = nil) async -> String? {
+        if let r = refusal { return r }
         if BrowserKeeper.alive(port), BrowserKeeper.profileInUse(port) == copyDir.path { return "the hidden browser is still open" }
         // Its port closes before Chrome has written its cookie file: a copy now would write over a file still in use.
         if BrowserRestarts.held(copyDir.path) { return "the hidden browser is still closing" }

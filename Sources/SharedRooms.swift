@@ -24,12 +24,17 @@ struct SharedRoomInfo: Codable {
 enum Shared {
     static var cloud: URL {
         if let t = ProcessInfo.processInfo.environment["ONE_CLOUD_DIR"] { return URL(fileURLWithPath: t, isDirectory: true) }
+        if Demo.on { return Demo.home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true) }
         return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
     }
     static var available: Bool { FileManager.default.fileExists(atPath: cloud.path) }
     static var base: URL { cloud.appendingPathComponent("One Rooms", isDirectory: true) }
     static var paths: [String] {
-        get { (UserDefaults.standard.stringArray(forKey: "sharedRooms") ?? []).filter { FileManager.default.fileExists(atPath: $0) } }
+        get {
+            (UserDefaults.standard.stringArray(forKey: "sharedRooms") ?? []).filter {
+                FileManager.default.fileExists(atPath: $0) && (!Demo.on || Demo.inside($0))  // One Demo: never the owner's iCloud rooms
+            }
+        }
         set { UserDefaults.standard.set(newValue, forKey: "sharedRooms") }
     }
     static var me: String {

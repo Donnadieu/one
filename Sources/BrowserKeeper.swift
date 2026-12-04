@@ -155,7 +155,7 @@ enum BrowserKeeper {
 
     /// Called every few seconds from its own loop (App.swift).
     static func tend() {
-        if (Env.selfTest || Env.commandLine) && planOverride == nil { return }
+        if (Env.selfTest || Env.commandLine || Demo.on) && planOverride == nil { return }  // One Demo: no hidden browser
         guard let p = plan else { return log("no local browser set up") }
         // A robot check is open in a plain Chrome window on this profile: leave it alone until it's done.
         if HumanCheck.active != nil { return log("a human check window is open on the saved profile; the hidden browser waits") }

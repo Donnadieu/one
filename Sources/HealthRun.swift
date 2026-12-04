@@ -90,7 +90,7 @@ extension HealthWatch {
                 log(line)
             }
         }
-        let rows = HealthStore.shown(plan.rows)
+        let rows = HealthStore.shown(BrowserRestarts.rows(BrowserRestarts.load(), now: r.at.timeIntervalSince1970) + plan.rows)
         let said = Set(lastSaid)
         for row in rows where !said.contains(row.id) { log("warn: \(row.title) \(row.detail ?? "")") }
         lastSaid = rows.map(\.id)
@@ -101,6 +101,7 @@ extension HealthWatch {
     /// What the row's button does, on the person's tap. Returns the line to show after.
     static func act(_ row: HealthRow) async -> String {
         log("tap: \(row.act ?? "?") on \(row.id)")
+        if row.id == BrowserRestarts.rowID { return await BrowserKeeperReport.compose() }
         if let app = row.app {
             let apps = await MainActor.run { NSRunningApplication.runningApplications(withBundleIdentifier: app) }
             for a in apps { _ = await MainActor.run { a.terminate() } }
@@ -126,6 +127,7 @@ extension HealthWatch {
     @MainActor static var lastPass = Date.distantPast
     @MainActor static var running = false
     @MainActor static func tend(helpers: [Helper], now: Date = Date()) {
+        guard !Demo.on else { return }  // the owner's own programs never show on the demo's screen
         guard !running, now.timeIntervalSince(lastPass) >= HealthLimits.now.every else { return }
         lastPass = now
         running = true
@@ -167,7 +169,7 @@ extension HealthWatch {
             "How your Mac is doing:",
             "Memory: \(pressure) · extra memory on the disk: \(plainBytes(r.swap)) · free disk: \(plainBytes(UInt64(max(0, r.free)))) of \(plainBytes(UInt64(max(0, r.total))))",
         ]
-        let rows = HealthStore.shown(plan.rows)
+        let rows = HealthStore.shown(BrowserRestarts.rows(BrowserRestarts.load(), now: Date().timeIntervalSince1970) + plan.rows)
         if rows.isEmpty { out.append("Nothing needs you.") }
         for row in rows { out.append("• " + row.title + (row.detail.map { " " + $0 } ?? "") + (row.act.map { " [\($0) / \(row.leave)]" } ?? "")) }
         if let line = doneLine(plan.close) {

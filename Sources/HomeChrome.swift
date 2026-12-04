@@ -193,7 +193,8 @@ struct HomePopups: ViewModifier {
             .onePopup($m.folderSheet) { g in FolderSheet(m: m, done: { m.folderSheet = false }, room: g.height) }
             .onePopup($m.talkKeySheet) { _ in TalkKeySheet { m.talkKeySheet = false } }
             .onePopup($m.connectionsSheet) { g in
-                ConnectionsWorld(m: m) { m.connectionsSheet = false }.frame(width: min(760, g.width - 48), height: min(680, g.height - 40))
+                let p = ConnectionsWorld.panel(g)
+                ConnectionsWorld(m: m) { m.connectionsSheet = false }.frame(width: p.width, height: p.height)
             }
             .onePopup($m.meCard, align: .topLeading, inset: HomePopups.nameInset(top: 6)) { _ in
                 MeCard(m: m) { m.meCard = false }

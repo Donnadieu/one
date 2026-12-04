@@ -93,7 +93,7 @@ enum UpdateRequest {
     }
 
     @MainActor static func tend() async {
-        guard !Updater.shared.installing, let a = take() else { return }
+        guard !Updater.shared.installing, !Demo.on, let a = take() else { return }
         GatewayGuard.log("update asked (\(a.kind.rawValue)\(a.from.map { " from \($0)" } ?? ""), by \(a.by))")
         switch a.kind {
         case .restart: await Updater.shared.install(restartOnly: true)

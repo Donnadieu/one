@@ -12,7 +12,7 @@ enum HomeRender {
         ("René 1:1 prep", "needsYes", ""), ("Canvas price options", "working", "Reading your files…"),
         ("Stale task check", "new", ""), ("Helper double count", "working", "Counting twice to be sure…"),
         ("Money since January", "done", ""), ("Check Project Ledger", "working", "Looking at X…"),
-        ("Helper view design", "working", "Sketching three layouts…"), ("Argo P009 check", "done", ""),
+        ("Helper view design", "working", "Sketching three layouts…"), ("Weekly sales check", "done", ""),
         ("Email triage 8 PM", "needsYes", ""), ("Restore Made by Elias", "done", ""),
         ("Missing update prompt", "working", "Reading the update notes…"), ("Kaustav lead entry", "new", ""),
         ("Slack bot icon", "done", ""), ("Daily activity list", "working", "Going through today…"), ("Mark Ready as read", "done", ""),

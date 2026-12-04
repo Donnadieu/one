@@ -55,8 +55,13 @@ enum MyChrome {
 
     /// Copy their Chrome's sign-ins into `copyDir` (Hermes's own snapshot code, run outside the lock).
     /// Never while a browser has the copy open: a copy over open databases corrupts them.
+    /// One Demo never copies the owner's Chrome sign-ins: what Connect says instead (nil = it may).
+    static var refusal: String? { Demo.on ? Demo.notHere : nil }
     static func sync(profile: String? = nil) async -> String? {
+        if let r = refusal { return r }
         if BrowserKeeper.alive(port), BrowserKeeper.profileInUse(port) == copyDir.path { return "the hidden browser is still open" }
+        // Its port closes before Chrome has written its cookie file: a copy now would write over a file still in use.
+        if BrowserRestarts.held(copyDir.path) { return "the hidden browser is still closing" }
         guard let src = Bundle.main.url(forResource: "one_my_chrome", withExtension: "py") else {
             return "One is missing a piece (one_my_chrome.py)."
         }
@@ -95,7 +100,7 @@ enum MyChrome {
     static func putBack() async {
         busy = true
         defer { busy = false }
-        guard stopCopy() else { return BrowserKeeper.log("couldn't put the sign-ins back: the hidden browser didn't stop") }
+        guard await stopCopy() else { return BrowserKeeper.log("couldn't put the sign-ins back: the hidden browser didn't stop") }
         let (code, out) = await hermesRun(["--run-module", "tools.one_my_chrome", "restore", copyDir.path], timeout: 60)
         BrowserKeeper.log(code == 0 ? "put the hidden browser's sign-ins from before the copy back" : "nothing to put back: \(out.suffix(120))")
         BrowserKeeper.lastStart = nil
@@ -103,14 +108,20 @@ enum MyChrome {
     }
 
     /// Stop the hidden browser only when it runs on the copy (never their own Chrome, never another profile).
-    static func stopCopy() -> Bool {
-        guard let pid = BrowserKeeper.pidOn(port) else { return true }
-        guard BrowserKeeper.profileInUse(port) == copyDir.path else { return true }  // not the copy: left alone, the copy takes another port
-        kill(pid, SIGTERM)
-        for _ in 0..<40 where BrowserKeeper.alive(port) { usleep(250_000) }
-        if BrowserKeeper.alive(port) { kill(pid, SIGKILL) }
-        for _ in 0..<20 where BrowserKeeper.alive(port) { usleep(250_000) }
-        return !BrowserKeeper.alive(port)
+    /// Politely (Browser.close: it writes its cookies first; SIGTERM lost a cookie set a second before, Oct 28 2026), and
+    /// done only once no Chrome holds the copy: the port closes before Chrome has finished writing its cookie file.
+    static func stopCopy() async -> Bool {
+        if let pid = BrowserKeeper.pidOn(port) {
+            guard BrowserKeeper.profileInUse(port) == copyDir.path else { return true }  // not the copy: left alone, the copy takes another port
+            BrowserRestarts.closing(port: port, why: "Chrome copy")
+            await HiddenBrowser.close(pid: pid, port: port)
+        }
+        for i in 0..<60 {
+            guard BrowserRestarts.held(copyDir.path) else { break }
+            if i == 40, let pid = HumanCheck.mainChrome(profile: copyDir.path) { kill(pid, SIGKILL) }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return !BrowserKeeper.alive(port) && !BrowserRestarts.held(copyDir.path)
     }
 
     /// Connections › Browser › Chrome › Connect. Returns nil when the hidden browser runs on the copy.
@@ -128,7 +139,7 @@ enum MyChrome {
         if let p = BrowserKeeper.plan, !isCopy(p) { BrowserKeeper.log("switching from the hidden browser on \(p.port) to their Chrome's copy") }
         busy = true
         defer { busy = false }
-        guard stopCopy() else { return "Something else is using the hidden browser's port \(port). Try again in a minute." }
+        guard await stopCopy() else { return "Something else is using the hidden browser's port \(port). Try again in a minute." }
         if let e = await sync(profile: profile) { return e }
         lastSync = Date()
         try? FileManager.default.createDirectory(at: copyDir.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -159,8 +170,9 @@ enum MyChrome {
         guard connected else { return }
         busy = true
         defer { busy = false }
-        _ = stopCopy()
+        _ = await stopCopy()
         try? FileManager.default.removeItem(at: BrowserKeeper.settingsFile)
+        try? FileManager.default.removeItem(at: BrowserRestarts.lastGoodDir(copyDir.path))  // copies of their sign-ins too
         try? FileManager.default.removeItem(at: copyDir)
         try? FileManager.default.removeItem(at: keptDir)
         _ = await hermesRun(["config", "set", "browser.cdp_url", ""])
@@ -186,7 +198,7 @@ enum MyChrome {
         lastSync = Date()
         Task.detached {
             try? FileManager.default.removeItem(at: resyncFile)
-            if !alive || stopCopy() { _ = await sync() }
+            if alive ? await stopCopy() : !BrowserRestarts.held(copyDir.path) { _ = await sync() }
             lastSync = Date()
             BrowserKeeper.lastStart = nil
             busy = false
@@ -202,7 +214,7 @@ enum MyChrome {
             return head + state + rule + ")"
         }
         return head
-            + "the hidden browser on port \(p.port) is a copy of their own Chrome's sign-ins (\(copiedLine)). Sites they're signed in to in Chrome are signed in there too. If a site they signed in to in Chrome since then still shows signed out, run `\(Bridge.exe) --connect-chrome` again: it copies their Chrome again and keeps the sign-ins made in the hidden browser itself (it restarts that hidden browser, so not while another helper is mid-task in it, and never from a routine or while they're away from the Mac). If they say a site doesn't work there, run `\(Bridge.exe) --chrome-check` and tell them what it says, in its own plain words. "
+            + "the hidden browser on port \(p.port) is a copy of their own Chrome's sign-ins (\(copiedLine)). Sites they're signed in to in Chrome are signed in there too. \(ChromeWatch.note(ChromeWatch.load()))If a site they signed in to in Chrome since then still shows signed out, run `\(Bridge.exe) --connect-chrome` again: it copies their Chrome again and keeps the sign-ins made in the hidden browser itself (it restarts that hidden browser, so not while another helper is mid-task in it, and never from a routine or while they're away from the Mac). If they say a site doesn't work there, run `\(Bridge.exe) --chrome-check` and tell them what it says, in its own plain words. "
             + rule + ")"
     }
 

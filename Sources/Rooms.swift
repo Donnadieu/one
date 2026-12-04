@@ -113,6 +113,14 @@ struct RoomsHeader: View {
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Self.cream.opacity(0.35))
                         Circle().fill(g.rooms[f].tint.color(1)).frame(width: 8, height: 8).shadow(color: g.rooms[f].tint.color(1), radius: 5)
                         Text(g.rooms[f].name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Self.cream)
+                            .contextMenu {
+                                if let p = g.roomFolder(f) {
+                                    RoomSoulMenu(m: m, path: p) {
+                                        close()
+                                        Floater.shared.openMain()
+                                    }
+                                }
+                            }
                     } else {
                         Text("Your rooms").font(.system(size: 17, weight: .semibold)).foregroundStyle(Self.cream)
                     }
@@ -224,13 +232,13 @@ struct ShareRoomSheet: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 0) {
                     ForEach(alreadyShared, id: \.path) { u in
-                        option(u.path, (RoomLabel.of(u) ?? RoomMap.roomTitle(u)) + " (already shared: invite someone)")
+                        option(u.path, RoomMap.roomTitle(u) + " (already shared: invite someone)")
                     }
                     option("new", "A new room")
                     ForEach(shareable, id: \.path) { u in
                         option(
                             u.path,
-                            RoomLabel.of(u).map { $0 + " (moves into iCloud)" } ?? "My " + RoomMap.roomTitle(u).lowercased() + " (moves into iCloud)")
+                            "My " + RoomMap.roomTitle(u).lowercased() + " (moves into iCloud)")
                     }
                 }.popupCard()
                 if choice == "new" {
@@ -248,7 +256,7 @@ struct ShareRoomSheet: View {
                 }
                 Text("Your personal and private rooms can't be shared. Nothing from your other rooms goes in without your OK.").font(.caption)
                     .foregroundStyle(.secondary)
-                if let error { Text(error).foregroundStyle(.red).font(.callout) }
+                if let error { Text(error).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true) }
                 HStack {
                     Spacer()
                     Button("Cancel") { close() }.buttonStyle(.bordered)

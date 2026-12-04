@@ -22,28 +22,62 @@ extension Model {
             if isChief(a.to) {
                 status.append(handoffToChief(from: h, job: a.job, due: Handoffs.due(a.due), now: now))
             } else if let to = handoffReceiver(a.to, not: id) {
+                if let n = Handoffs.backAndForth(Handoffs.load(), h.title, to.title, now: now) {
+                    let why = "\(h.title) and \(to.title) handed work back and forth \(n) times in half an hour; held so it can't go round in a loop"
+                    status.append(notDelivered(from: h, to: a.to, job: a.job, due: a.due, why: why, now: now))
+                    continue
+                }
                 let ho = fileHandoff(from: h, name: h.title, to: to, job: a.job, due: Handoffs.due(a.due), via: "line", now: now)
                 status.append(Handoffs.receipt(ho))
             } else {
                 let n = a.to.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let helper = n == "all" || helpers.contains { $0.bot == nil && $0.title.lowercased() == n }
                 let why = helper ? "\(a.to) isn't a bot; only bots and presidents take a handoff" : "there's no bot called \(a.to)"
-                status.append("Not delivered: \(why). \(assistantName) will see it and can pass it on.")
-                Activity.add([handoffFlag(from: h, to: a.to, job: a.job, made: now, why: why, now: now, delivered: false)], now: now)
-                var ho = Handoff(
-                    id: Handoffs.newID(), from: h.title, fromHelper: id.uuidString, fromRoom: h.bot?.room,
-                    fromPrivate: h.bot.map(Bots.isPrivate) ?? false,
-                    to: a.to, toHelper: "", job: a.job, due: Handoffs.due(a.due), made: now)
-                ho.failed = why
-                ho.flagged = now
-                var all = Handoffs.load()
-                all.append(ho)
-                Handoffs.save(all, now: now)  // kept whole, like every handoff
-                Helpers.log("\(h.title): a line for \(a.to) not delivered (\(why))")
+                status.append(notDelivered(from: h, to: a.to, job: a.job, due: a.due, why: why, now: now))
             }
         }
         let tail = status.map { "↳ " + $0 }.joined(separator: "\n")
         update(id) { $0.reply = said.isEmpty ? tail : said + "\n\n" + tail }
+    }
+
+    /// A line no bot can take: kept whole, flagged to the main assistant, and her own turn starts on it. Returns the
+    /// sender's line.
+    func notDelivered(from h: Helper, to: String, job: String, due: String?, why: String, now: Date) -> String {
+        Activity.add([handoffFlag(from: h, to: to, job: job, made: now, why: why, now: now, delivered: false)], now: now)
+        var ho = Handoff(
+            id: Handoffs.newID(), from: h.title, fromHelper: h.id.uuidString, fromRoom: h.bot?.room, fromPrivate: h.bot.map(Bots.isPrivate) ?? false,
+            to: to, toHelper: "", job: job, due: Handoffs.due(due), made: now)
+        ho.failed = why
+        ho.flagged = now
+        var all = Handoffs.load()
+        all.append(ho)
+        Handoffs.save(all, now: now)  // kept whole, like every handoff
+        Helpers.log("\(h.title): a line for \(to) not delivered (\(why))")
+        wakeChief()
+        return "Not delivered: \(why). \(assistantName) will see it and can pass it on."
+    }
+
+    /// Her own turn, with nothing typed, for what was just handed to her (SayQueue.swift `.handoffs`): now when she's
+    /// free, right after her turn when she's in one; one in her line takes every one waiting.
+    func wakeChief() {
+        guard !outbox.contains(.handoffs) else { return }
+        enqueue(.handoffs)
+    }
+    /// Her turn is starting: every handoff waiting for her is taken (marked acted, once) and her note is made.
+    /// nil when there's nothing left to act on or raise (a held sender's later ones stay flagged in her notes only).
+    func takeChiefHandoffs(now: Date = Date()) -> String? {
+        var all = Handoffs.load()
+        let picks = Handoffs.forChief(all, now: now)
+        guard !picks.isEmpty else { return nil }
+        var items: [(Handoff, Handoffs.ChiefTake)] = []
+        for k in all.indices {
+            guard let p = picks.first(where: { $0.id == all[k].id }) else { continue }
+            all[k].acted = now
+            items.append((all[k], p.take))
+            Helpers.log("handoff \(all[k].id) for \(assistantName): \(p.take)")
+        }
+        Handoffs.save(all, now: now)
+        return Handoffs.chiefNote(items.sorted { $0.0.made < $1.0.made }, user: userName)
     }
 
     /// The main assistant by her name, or "chief of staff" (Omar, Dec 2 2026: "There's no bot called Iris").
@@ -64,9 +98,12 @@ extension Model {
             id: Handoffs.newID(), from: h.title, fromHelper: h.id.uuidString, fromRoom: h.bot?.room, fromPrivate: priv, to: assistantName,
             toHelper: "main", job: job, due: due, made: now)
         ho.picked = now
+        let own = isChief(h.title)  // her own line to herself is never acted on: it would go round
+        if own { ho.acted = now }
         var all = Handoffs.load()
         all.append(ho)
         Handoffs.save(all, now: now)
+        if !own { wakeChief() }
         if priv {
             Activity.add(
                 [
@@ -181,6 +218,8 @@ extension Model {
         }
         readBoards(rooms ?? Bots.rooms().map { URL(fileURLWithPath: $0.path, isDirectory: true) }, now: now)
         var all = Handoffs.load()
+        // One restarted before her turn took them: they still go.
+        if !Handoffs.forChief(all, now: now).isEmpty && !outboxRunning { wakeChief() }
         let due = Handoffs.overdue(all, now: now)
         guard !due.isEmpty else { return }
         var flags: [Activity.Line] = []

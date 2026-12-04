@@ -134,7 +134,7 @@ final class Updater: ObservableObject {
     }
     /// Asks GitHub for the release list. Unchanged lists cost almost nothing (If-None-Match); errors and rate limits slow the next check down.
     func check(current cur: String? = nil) async {
-        guard let u = Updater.releasesURL else { return }
+        guard !Demo.on, let u = Updater.releasesURL else { return }  // One Demo never updates itself into a One
         lastCheck = Date()
         var req = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -188,6 +188,7 @@ final class Updater: ObservableObject {
     /// The notification was clicked: undo this run's "Later" so the card comes back.
     func forgetLater() { laterThisRun = nil }
     func loop() {
+        if Demo.on { return }  // One Demo stays the demo: no update can swap it for the owner's One
         // Older versions kept "Later" for 6 hours across restarts; clear what they left behind.
         UserDefaults.standard.removeObject(forKey: "updateSkipped")
         UserDefaults.standard.removeObject(forKey: "updateSkippedAt")
@@ -210,7 +211,7 @@ final class Updater: ObservableObject {
     /// `fromApp`: install this built One.app instead of the newest release (`One --update --from`).
     /// `restartOnly`: no new app at all, just quit and open again (`One --update --restart`). Every kind waits the same way.
     func install(fromApp local: URL? = nil, restartOnly: Bool = false) async {
-        guard !installing else { return }
+        guard !installing, !Demo.on else { return }
         guard local != nil || restartOnly || available != nil else { return }
         installing = true
         defer { installing = false }

@@ -91,6 +91,26 @@ enum TestWorld {
         return true
     }
 
+    /// `One --test-demo` only: what One Demo does when a person opens it (not a test), inside a scratch demo folder
+    /// (ONE_DEMO_ROOT), then back to the test. Refused anywhere else, since as a person a copy would use real folders.
+    static func asPerson<T>(_ body: () -> T) -> T {
+        let root = ProcessInfo.processInfo.environment["ONE_DEMO_ROOT"] ?? ""
+        guard Env.selfTest, Demo.on, !root.isEmpty, !isProduction(URL(fileURLWithPath: root)), root != "/Users/Shared/One Demo",
+            ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] == nil
+        else {
+            print("refusing: asPerson is for One Demo's check, in a scratch ONE_DEMO_ROOT, with no ONE_SUPPORT_DIR")
+            exit(2)
+        }
+        let s = scratch
+        Env.selfTest = false
+        scratch = nil
+        defer {
+            Env.selfTest = true
+            scratch = s
+        }
+        return body()
+    }
+
     /// Running on a CI runner (GitHub Actions sets GITHUB_ACTIONS=true), where every check on a pull request runs.
     static var inCI: Bool { ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" }
 
@@ -134,5 +154,6 @@ enum TestWorld {
 
 extension Env {
     /// The person's own One, opened by them: the only mode that may move or drop their files and cards.
-    static var production: Bool { !selfTest && !commandLine && Bundle.main.bundleIdentifier == TestWorld.productionID }
+    /// One Demo opened by a person counts too: it keeps its own chat and shelf, in its own folder (Demo.swift).
+    static var production: Bool { !selfTest && !commandLine && (Bundle.main.bundleIdentifier == TestWorld.productionID || Demo.on) }
 }

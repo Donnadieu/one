@@ -1,5 +1,4 @@
-// One — a one-button personal assistant (test build 0.2).
-// The face is this app. The engine is Hermes, run privately for One via ACP.
+// One — a one-button personal assistant. The face is this app; the engine is Hermes, run privately via ACP.
 // Setup is a conversation the assistant leads. The user never sees a terminal.
 import Quartz
 import SwiftUI
@@ -14,6 +13,10 @@ import UniformTypeIdentifiers
 
 final class OneDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A test or a render prints one line at a time, even into a pipe, so CI's log stamps each line when it happened.
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--test") || $0.hasPrefix("--render") }) {
+            setvbuf(stdout, nil, _IOLBF, 0)
+        }
         if CommandLine.arguments.contains("--print-profile") {
             print(Access.profile())
             exit(0)
@@ -217,11 +220,14 @@ struct Entry {
         exit(0)
     }
     static func main() {
+        Demo.enterHome()  // One Demo: its own home folder before anything else is read (Demo.swift)
         let args = TestWorld.gate(CommandLine.arguments)  // renders and tests never as the real One (TestWorld.swift)
-        if let code = Bridge.run(args) { exit(code) }
+        if let code = Bridge.run(args) ?? DemoSetup.cli(args) { exit(code) }
+        DemoSetup.opening()  // One Demo opened by a person: its engine ready, Sam's made-up state fresh
         if let code = MyChrome.cli(args) ?? StorageCLI.run(args) ?? RoutineCare.cli(args) { exit(code) }  // brain storage: StorageCLI.swift
         SelectCheck.main(args)  // `--test-select`: a test copy only
         FolderSheetCheck.main(args)  // `--test-folders-fit`: a test copy only
+        StatusFitCheck.main(args)  // `--test-status-fit`: a test copy only
         Diagnostics.main(args)  // `--test-glass`, `--test-voice-stress`, `--crash-line <pid>` (Diagnostics.swift)
         if let k = args.firstIndex(of: "--test-connections-open") {
             TestWorld.enter()  // a test copy only: one window, the Connections sheet opened in it
@@ -232,6 +238,7 @@ struct Entry {
             exit(0)
         }
         if args.contains("--browser-check") { runHeadless { exit(await BrowserKeeper.check()) } }
+        if args.contains("--browser-report") { exit(BrowserKeeperReport.cli()) }
         if let k = args.firstIndex(of: "--say"), k + 1 < args.count {
             MainActor.assumeIsolated {
                 Speaker.shared.start()
@@ -405,14 +412,16 @@ struct Entry {
                     ("message-history", MessageHistoryRender.scene(open: true)), ("message-history-closed", MessageHistoryRender.scene(open: false)),
                 ]
                 for (name, v) in views + HelperStopScene.renders
-                    + (GoalRender.names + BotsRender.names + BugRender.names).map { ($0, AnyView(EmptyView())) }
+                    + (GoalRender.names + BotsRender.names + BugRender.names + StatusFitCheck.names).map { ($0, AnyView(EmptyView())) }
                 {
                     if name.hasPrefix("rooms-") {
                         RoomsRender.png(v, "\(out)-\(name).png")
                         print("wrote \(out)-\(name).png")
                         continue
                     }
-                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) || BugRender.draw(name, out) {
+                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) || BugRender.draw(name, out)
+                        || StatusFitCheck.draw(name, out)
+                    {
                         continue
                     }
                     if name.hasPrefix("home-") {
@@ -458,34 +467,9 @@ struct Entry {
             }
             exit(0)
         }
-        if args.contains("--test-skills") {
-            TestWorld.enter()  // scratch Hermes home; run with ONE_SUPPORT_DIR set to an empty folder
-            guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {
-                print("refusing: set ONE_SUPPORT_DIR to an empty folder first")
-                exit(2)
-            }
-            exit(BundledSkills.check())
-        }
-        if args.contains("--apply-overlay") {
-            print(Installer.applyOverlay() ? "overlay ok" : "overlay failed")
-            print(Installer.hooksReport())  // human step + standing goals
-            exit(0)
-        }
-        if args.contains("--engine-upgrade-test") {
-            // Like --install-test: the engine home stays `hermes` (not the self-test one), so the move is the real one.
-            // CI only, from a test copy, into ONE_SUPPORT_DIR (fresh-install.yml installs an older pin there first).
-            let env = ProcessInfo.processInfo.environment
-            guard env["ONE_SUPPORT_DIR"] != nil, !TestWorld.isProduction(Env.support), env["GITHUB_ACTIONS"] == "true",
-                Bundle.main.bundleIdentifier != TestWorld.productionID
-            else {
-                print("refusing: --engine-upgrade-test runs in CI only, from a test copy, with ONE_SUPPORT_DIR set to a scratch folder")
-                exit(2)
-            }
-            runHeadless { exit(await EngineUpgradeCheck.run()) }
-        }
+        EngineCLI.main(args)  // `--test-skills`, `--apply-overlay`, `--engine-upgrade-test` (EngineCLI.swift)
         if args.contains("--install-test") {
-            // Fresh-user test: set ONE_SUPPORT_DIR to an empty folder and OPENROUTER_API_KEY.
-            // Without ONE_SUPPORT_DIR it would switch the person's real One to a test model (it did once).
+            // Fresh-user test: needs ONE_SUPPORT_DIR (an empty folder) and OPENROUTER_API_KEY, or it switches the real One.
             guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {
                 print("refusing: set ONE_SUPPORT_DIR to an empty folder first")
                 exit(2)

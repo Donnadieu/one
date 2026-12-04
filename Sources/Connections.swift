@@ -15,8 +15,8 @@ import UniformTypeIdentifiers
 enum Bridge {
     static var exe: String { Bundle.main.executablePath ?? "/Applications/One.app/Contents/MacOS/One" }
     static let store = EKEventStore()
-    static var calendarOK: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
-    static func askCalendar() async -> Bool { (try? await store.requestFullAccessToEvents()) ?? false }
+    static var calendarOK: Bool { !Demo.on && EKEventStore.authorizationStatus(for: .event) == .fullAccess }  // never in One Demo
+    static func askCalendar() async -> Bool { Demo.on ? false : ((try? await store.requestFullAccessToEvents()) ?? false) }
     /// Calendars from a real account (Google, iCloud, Outlook…), not only the empty one on this Mac.
     static var calendarAccounts: Int {
         let st = EKEventStore()
@@ -29,9 +29,9 @@ enum Bridge {
     }
     static let accountsPage = URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")!
     static var mailAccounts: Int {
-        let r = applescript("tell application \"System Events\" to (name of processes) contains \"Mail\"")
+        let r = Demo.on ? nil : applescript("tell application \"System Events\" to (name of processes) contains \"Mail\"")
         _ = r
-        return Int(applescript("tell application \"Mail\" to count of accounts") ?? "") ?? 0
+        return Demo.on ? 0 : Int(applescript("tell application \"Mail\" to count of accounts") ?? "") ?? 0
     }
     @discardableResult static func applescript(_ src: String) -> String? {
         var err: NSDictionary?
@@ -66,7 +66,7 @@ enum Bridge {
 
     /// Handles "--cal" / "--mail" command lines. Returns an exit code, or nil if this isn't a bridge call.
     static func run(_ a: [String]) -> Int32? {
-        if let code = FolderApprovals.bridge(a) ?? BrainSearch.cli(a) { return code }  // `--search` too (BrainSearch.swift)
+        if let code = FolderApprovals.bridge(a) ?? BrainSearch.cli(a) ?? Demo.refuseBridge(a) { return code }  // `--search` too (BrainSearch.swift)
         guard let k = a.firstIndex(where: { $0 == "--cal" || $0 == "--mail" }) else { return nil }
         let rest = Array(a[(k + 1)...])
         let cmd = rest.first ?? "help"
@@ -376,7 +376,8 @@ struct ConnectionsWorld: View {
                     }.scaleEffect(k * (shown || fixedT != nil || reduceMotion ? 1 : 0.96)).frame(width: geo.size.width, height: geo.size.height)
                         .opacity(shown || fixedT != nil ? 1 : 0)
                 }.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ConnectionsWorld.stage = $0 }
-                detail(sel).frame(height: 120).padding(.bottom, 22).onChange(of: [picked, option]) { ConnectionsWorld.seen?(picked, option) }
+                detail(sel).frame(minHeight: 120).fixedSize(horizontal: false, vertical: true).padding(.bottom, 22)  // grows with its note
+                    .onChange(of: [picked, option]) { ConnectionsWorld.seen?(picked, option) }
             }
         }.backupPopup($picked, m: m).preferredColorScheme(.dark)
             .task { if fixedT == nil { await reload() } }
@@ -409,10 +410,9 @@ struct ConnectionsWorld: View {
             return
         }
         if id == "Browser" && with == "Chrome" {
-            note =
-                "Copying your Chrome's sign-ins (Chrome can stay open). If your Mac asks about \u{201C}Chrome Safe Storage\u{201D}, type your Mac password and click Always Allow."
+            note = ConnectionsWorld.chromeCopying
             Task { @MainActor in
-                note = await MyChrome.connect()
+                note = ConnectionsWorld.onCard(await MyChrome.connect())
                 if note != nil { return }
                 close()
                 await m.send(
@@ -578,7 +578,7 @@ struct ConnectionsWorld: View {
                         WorldLook.cream.opacity(0.5))
                 }
                 if let note {
-                    Text(note).font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xE8B48A)).multilineTextAlignment(.center).frame(maxWidth: 440)
+                    Text(note).statusNote(probe: "connections-note").frame(maxWidth: 460)
                 }
                 fixButton
             }

@@ -92,7 +92,7 @@ enum Routines {
     static func load(now: Date = Date()) -> RoutinesSnapshot {
         var s = RoutinesSnapshot(now: now)
         s.routines = jobs(at: cron, now: now)
-        if Env.production {
+        if Env.production && !Demo.on {  // One Demo never lists the owner's other Hermes's routines
             let mine = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".hermes/cron")
             if mine.standardizedFileURL != cron.standardizedFileURL {
                 s.routines += jobs(at: mine, now: now).filter { $0.state != .paused && $0.state != .finished }.map {

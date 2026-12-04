@@ -23,6 +23,8 @@ enum Outgoing: Equatable {
     case helperNews(UUID)
     /// A line One says itself (no turn): shown as a message if `bubble` is set, and read aloud if they're idle (`Idle`).
     case line(bubble: String?, spoken: String)
+    /// Something a bot or helper handed her (HandoffsModel.swift): her own turn, nothing typed, every one waiting in it.
+    case handoffs
 }
 
 @MainActor
@@ -35,6 +37,7 @@ extension Model {
     /// Puts something at the back of the line and makes sure the line is moving.
     func enqueue(_ o: Outgoing) {
         if case .helperNews = o, outbox.contains(o) { return }  // already waiting: it will say the newest state
+        if o == .handoffs, outbox.contains(o) { return }  // already waiting: it takes every handoff there is then
         outbox.append(o)
         pumpOutbox()
     }
@@ -92,6 +95,15 @@ extension Model {
         case .note(let text):
             thinking = true
             await runTurn(Composed(display: "", engine: text, images: [], typed: ""), hidden: true)
+        case .handoffs:
+            // Several landing together go as one turn: wait a moment for the rest (never when a message of theirs waits).
+            if !outbox.contains(where: { if case .message = $0 { return true } else { return false } }) {
+                try? await Task.sleep(for: .seconds(Helpers.gatherSecs))
+            }
+            outbox.removeAll { $0 == .handoffs }
+            guard let note = takeChiefHandoffs() else { return }
+            thinking = true
+            await runTurn(Composed(display: "", engine: note, images: [], typed: ""), hidden: true)
         case .helperNews(let first):
             // Helpers finishing close together get ONE quiet line from One itself (no extra turn for the assistant):
             // wait a moment for the others, then take every helper notice still waiting.

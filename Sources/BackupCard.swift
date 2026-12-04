@@ -38,13 +38,13 @@ struct BackupCard: View {
             let line = GitHubBackup.line(r)
             let s = st[GitHubBackup.key(r)]
             return Row(
-                title: RoomLabel.of(r) ?? RoomMap.roomTitle(r), line: line, ok: line.hasPrefix("Backed up"),
+                title: RoomMap.roomTitle(r), line: line, ok: line.hasPrefix("Backed up"),
                 keyFolder: s?.keySaved == false ? r.lastPathComponent : nil)
         }
         out += Shared.paths.map { p in
             let line = GitHubBackup.line(URL(fileURLWithPath: p))
             let u = URL(fileURLWithPath: p)
-            return Row(title: RoomLabel.of(u) ?? RoomMap.roomTitle(u), line: line, ok: line.hasPrefix("Backed up"))
+            return Row(title: RoomMap.roomTitle(u), line: line, ok: line.hasPrefix("Backed up"))
         }
         if let b = GitHubBackup.brainCopy {
             let line = GitHubBackup.line(b)

@@ -174,7 +174,7 @@ struct BotSheet: View {
             } else {
                 Text(b.name).font(.system(size: 22, weight: .semibold)).tracking(-0.3).padding(.top, 4)
                 HStack(spacing: 4) {
-                    Text(RoomLabel.soon(b.roomPath) ?? "\(b.room) room").foregroundStyle(WorldLook.cream.opacity(0.55))
+                    Text(b.room.lowercased().hasSuffix(" room") ? b.room : "\(b.room) room").foregroundStyle(WorldLook.cream.opacity(0.55))
                     if b.archived != nil {
                         Text("· Archived").foregroundStyle(WorldLook.cream.opacity(0.55))
                     } else if h.state == "needsYes" || h.state == "working" {

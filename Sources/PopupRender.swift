@@ -46,7 +46,10 @@ enum PopupRender {
         case "popup-folders":
             PopupStage(close: none) { g in FolderSheet(m: m, done: {}, folders: common, room: g.height) }
         case "popup-connections":
-            PopupStage(close: none) { g in ConnectionsWorld(m: m, fixedT: 40).frame(width: min(760, g.width - 48), height: min(680, g.height - 40)) }
+            PopupStage(close: none) { g in
+                let p = ConnectionsWorld.panel(g)
+                ConnectionsWorld(m: m, fixedT: 40).frame(width: p.width, height: p.height)
+            }
         case "popup-name":
             PopupStage(close: none, align: .topLeading, inset: HomePopups.nameInset(top: 6)) { _ in MeCard(m: m) }
         case "popup-talk":

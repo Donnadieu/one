@@ -53,7 +53,7 @@ struct OffsiteCard: View {
                     "Each night I'd put one locked copy in iCloud Drive, so your notes are safe if something happens to this Mac. Only you can open it."
                 )
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let problem { Text(problem).font(.callout).foregroundStyle(Color(hex: 0xF2A97E)) }
+                if let problem { Text(problem).font(.callout).foregroundStyle(Color(hex: 0xF2A97E)).fixedSize(horizontal: false, vertical: true) }
                 HStack(spacing: 8) {
                     Button("Yes, keep a copy") { yes() }
                         .buttonStyle(.borderedProminent).tint(WorldLook.cream).foregroundStyle(WorldLook.bg)

@@ -149,12 +149,13 @@ struct BotsColumn: View {
         for p in presidents {
             guard let b = p.bot else { continue }
             let mine = plain.first { $0.path == b.roomPath }
-            out.append(Group(name: b.job, path: b.roomPath, isPrivate: Bots.isPrivateSoon(b), bots: mine?.bots ?? [], president: p))
+            out.append(Group(name: b.room, path: b.roomPath, isPrivate: Bots.isPrivateSoon(b), bots: mine?.bots ?? [], president: p))
         }
         return out + plain.filter { g in !presidents.contains { $0.bot?.roomPath == g.path } }
     }
-    /// "Argo · PRESIDENT OF VENTURES"; a room with no president, its name as before ("NYX").
-    static func heading(_ g: Group) -> String { (g.president.map { $0.title + " · " } ?? "") + g.name.uppercased() }
+    /// The room's own name ("CO-FOUNDER", "NYX"), never its president or a role (Omar, Dec 4 2026: "change the name
+    /// back to the rooms, remove the president … they don't have to match my setup").
+    static func heading(_ g: Group) -> String { g.name.uppercased() }
     /// Bots by room, in the order their rooms first appear.
     static func groups(_ bots: [Helper]) -> [Group] {
         var order: [String] = []
@@ -181,6 +182,7 @@ struct BotsColumn: View {
                     if g.isPrivate { Image(systemName: "lock.fill").font(.system(size: 8)) }
                 }
                 .foregroundStyle(WorldLook.cream.opacity(0.32)).padding(.leading, 4)
+                .contextMenu { RoomSoulMenu(m: m, path: g.path) }  // Give it a soul / Change its soul (RoomSoul.swift)
             }
             if locked && !g.bots.isEmpty {
                 Button {
@@ -204,7 +206,7 @@ struct BotsColumn: View {
         }
     }
 
-    /// The room heading that is its president ("Argo · PRESIDENT OF VENTURES"): tap it to open its chat. Orange when it
+    /// The heading of a room with its own AI: the room's name ("CO-FOUNDER"); tap it to open that AI's chat. Orange when it
     /// needs your yes, a cream dot when it has something new; a private room keeps its lock.
     func president(_ g: Group, _ p: Helper) -> some View {
         let yes = p.state == "needsYes" || m.stepWaiting(p)
@@ -212,11 +214,9 @@ struct BotsColumn: View {
         return Button {
             withAnimation(.easeOut(duration: 0.3)) { m.openPresident(p.id) }
         } label: {
-            HStack(spacing: 6) {
-                Text(p.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).layoutPriority(1)
-                    .foregroundStyle(yes ? Color(hex: 0xF6B46E) : WorldLook.cream.opacity(open ? 1 : 0.85))
-                Text(g.name.uppercased()).font(.system(size: 8.5, weight: .semibold)).tracking(0.9).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(WorldLook.cream.opacity(0.32))
+            HStack(spacing: 5) {
+                Text(BotsColumn.heading(g)).font(.system(size: 9.5, weight: .semibold)).tracking(1.1).lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(yes ? Color(hex: 0xF6B46E) : WorldLook.cream.opacity(open ? 0.85 : 0.32))
                 if g.isPrivate { Image(systemName: "lock.fill").font(.system(size: 7.5)).foregroundStyle(WorldLook.cream.opacity(0.32)) }
                 if p.waiting && !yes { Circle().fill(WorldLook.cream).frame(width: 5, height: 5) }
             }
@@ -224,7 +224,8 @@ struct BotsColumn: View {
             .background(RoundedRectangle(cornerRadius: 7).fill(WorldLook.cream.opacity(open ? 0.08 : 0)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("Talk to \(p.title), \(g.name)")
+        .buttonStyle(.plain).help("Open the \(g.name) chat")
+        .contextMenu { RoomSoulMenu(m: m, path: g.path) }  // Give it a soul / Change its soul (RoomSoul.swift)
     }
 
     func row(_ h: Helper, t: Double) -> some View {
@@ -426,7 +427,7 @@ struct KeepBotCard: View {
                             HStack(spacing: 4) {
                                 if room == r.path { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
                                 if r.isPrivate { Image(systemName: "lock.fill").font(.system(size: 8)) }
-                                Text(RoomLabel.soon(r.path) ?? r.name).font(.system(size: 12))
+                                Text(r.name).font(.system(size: 12))
                             }
                             .padding(.horizontal, 9).frame(height: 24)
                             .overlay(Capsule().strokeBorder(WorldLook.cream.opacity(room == r.path ? 0.7 : 0.18)))

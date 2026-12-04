@@ -37,6 +37,7 @@ enum Offsite {
     // MARK: the key
 
     static func storedKey() -> Data? {
+        if Demo.on { return nil }  // One Demo never reads the owner's Keychain
         if Env.selfTest { return testKey ?? ProcessInfo.processInfo.environment["ONE_TEST_BACKUP_KEY"].flatMap { Data(base64Encoded: $0) } }
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: NSUserName(),
@@ -47,6 +48,7 @@ enum Offsite {
         return d
     }
     static func save(_ k: Data) -> Bool {
+        if Demo.on { return false }  // nor writes to it
         if Env.selfTest {
             testKey = k
             return true
@@ -199,6 +201,7 @@ enum Offsite {
 
     /// From the hourly loop: once a day, between 2 and 5 in the morning, or the first quiet 10 minutes after that.
     static func tend(now: Date = Date()) {
+        if Demo.on { return }  // no iCloud copy of a made-up brain
         if FileManager.default.fileExists(atPath: requestFile.path), case .success = turnOn() {
             try? FileManager.default.removeItem(at: requestFile)
             History.log("locked copy turned on (asked from a chat); recovery code waiting on Home")

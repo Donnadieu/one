@@ -18,7 +18,9 @@ enum RepoIndex {
     }
     nonisolated(unsafe) static var override: String?
     /// `~/Repos`; tests and renders use a folder inside their own scratch One folder (under `work/`, where repos may be).
-    static var root: String { override ?? (Env.selfTest ? Env.support.path + "/work/Repos" : NSHomeDirectory() + "/Repos") }
+    static var root: String {
+        override ?? (Env.selfTest ? Env.support.path + "/work/Repos" : (Demo.on ? Demo.home.path : NSHomeDirectory()) + "/Repos")
+    }
     static let everyday: Set<String> = [
         "one", "app", "apps", "site", "web", "www", "api", "docs", "notes", "home", "test", "tests", "demo", "core", "main",
         "work", "tools", "code", "data", "blog", "server", "client", "backend", "frontend", "mobile", "desktop", "scripts",

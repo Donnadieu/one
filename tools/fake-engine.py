@@ -24,11 +24,16 @@ import time
 import uuid
 
 LOG = os.environ.get("ONE_FAKE_ENGINE_LOG", os.path.join(os.getcwd(), "fake-engine.jsonl"))
+# ONE_FAKE_SECS_SCALE: every secs= is multiplied by it. A check whose later run only needs a turn to FINISH (not to be
+# still at work when One is killed) sets it below 1 there, so the suite doesn't wait out the same 30 s twice.
+SCALE = float(os.environ.get("ONE_FAKE_SECS_SCALE", "1") or "1")
 SESS = LOG + ".sessions"
 out_lock = threading.Lock()
 log_lock = threading.Lock()
 cancelled = set()
 c_lock = threading.Lock()
+# The start of One's note when something is handed to the main assistant (Handoffs.chiefNote in Sources/Handoffs.swift).
+HANDED = "something was handed to you just now"
 
 
 def log(**k):
@@ -85,6 +90,22 @@ def prompt(rid, sid, text):
         log(ev="steer", sid=sid, text=text[7:87])  # the check looks for messages held while One was getting ready
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
+    k = text.find(HANDED)
+    if k >= 0:  # Dec 3 2026: One's own turn for the main assistant when a bot or helper hands her something
+        note = text[k:]
+        tags = re.findall(r"^- From [^\n]*?\b(HJOB-[A-Z0-9]+)", note, re.M)
+        held = "looks like a loop" in note
+        gate = all(w in note for w in ("sends", "posts", "spends", "deletes", "merges", "installs", "yes"))
+        title = "handoff:" + ",".join(tags + (["held"] if held else []))
+        log(ev="main-start", sid=sid, title=title, text="gate" if gate else "no gate")
+        time.sleep(0.3)
+        lines = []
+        for t in tags:  # HJOB-ECHO hands it straight back to her: her own handoff line must start nothing
+            lines.append("[handoff: Iris | %s2 again]" % t if t.startswith("HJOB-ECHO") else "[helper: %s | STRESSJOB %s secs=0.3]" % (t, t))
+        chunk(sid, ("Raised it with you." if held else "On it.") + ("\n" + "\n".join(lines) if lines else ""))
+        log(ev="main-end", sid=sid, title=title)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
     m = re.search(r"STRESS(GRANT|RESTARTASK) path=(\S+) token=(\S+)", text)
     if m:  # Nov 17: a helper asks for a folder (or a restart), gets it, says it'll restart, and ends its turn
         kind, path, token = m.group(1), m.group(2), m.group(3)
@@ -104,7 +125,7 @@ def prompt(rid, sid, text):
         return
     m = re.search(r"STRESSSLOWMAIN (\S+) steps=(\d+) secs=(\d+(?:\.\d+)?)", text)
     if m:  # Nov 17 (corrections check): a main-chat turn that takes a while and several steps, then answers in full
-        tag, steps, secs = m.group(1), int(m.group(2)), float(m.group(3))
+        tag, steps, secs = m.group(1), int(m.group(2)), float(m.group(3)) * SCALE
         log(ev="main-start", sid=sid, kind="slow", title=tag, text=text[:400])  # what went: the restart-replay check reads it
         for i in range(steps):
             call = tool(sid, "terminal: step %d of %d" % (i + 1, steps))
@@ -122,7 +143,7 @@ def prompt(rid, sid, text):
         return
     m = re.search(r"STRESSJOB (\S+) secs=(\d+(?:\.\d+)?)( ask=1)?(?: askjob=(\S+))?", text)
     if m:
-        job, secs, ask, askjob = m.group(1), float(m.group(2)), bool(m.group(3)), m.group(4)
+        job, secs, ask, askjob = m.group(1), float(m.group(2)) * SCALE, bool(m.group(3)), m.group(4)
         resumed = "interrupted by a restart" in text or "were interrupted" in text
         log(ev="start", job=job, sid=sid, resumed=resumed)
         call = tool(sid, "terminal: sleep %g" % secs)

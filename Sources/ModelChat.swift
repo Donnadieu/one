@@ -189,7 +189,7 @@ extension Model {
     }
 
     func runHelper(_ id: UUID, _ text: String, images: [String]) async {
-        guard let was = helpers.first(where: { $0.id == id })?.sid else { return }
+        guard case let (was, text)? = await conversation(id, text) else { return }  // One Demo's made-up ones get a real one (ModelDemo)
         // A stopped turn still ending in the engine: this one goes on in a copy of the conversation (HelperControl.swift).
         let sid = TurnRace.inFlight(was) ? (await HelperControl.runner.fork(was) ?? was) : was
         update(id) { $0.sid = sid }
@@ -413,7 +413,7 @@ extension Model {
         if !isReady { gateCheck() }  // the engine may be up a moment before its news arrives
         if !toNova, let hid = openHelper, let h = openedHelper {
             guard var c = compose(text) else { return }
-            liftLookOnly(hid)  // they're talking to it directly: it may do what they ask
+            talkedTo(hid, c.typed)  // they're talking to it directly: it may do what they ask, with their words kept (BotYes.swift)
             carryOnWhenWrittenTo(hid)  // a budget pause ends: their reply is the go-ahead (Budget.swift)
             BrowserGuard.heard(text, after: h.reply)  // "Yes, open it" to a helper's ask unlocks one window
             c.engine += blockedYes(text, helper: hid) + takeRoutineNews(hid)  // its routine's report rides along (BotRoute.swift)

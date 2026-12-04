@@ -10,13 +10,15 @@ import Foundation
 // - a helper's approval shows in that helper's chat, not the main one, and lights its orb;
 // - a clarify question comes as a form (One says it takes them) and its choices are tap buttons;
 // - a file edit is still allowed by itself;
+// Each ask is sent without waiting for its turn to end, as a person taps the card while the turn runs (Dec 4: a
+// check that waited for the send first sometimes tapped after the stand-in had given up).
 // - the engine runs with no YOLO, and One writes Hermes's smart approvals with Omar's ask-first list.
 extension HelperStress {
     @MainActor
     static func askFirstCheck(_ m: Model) async {
         func outcome(_ tag: String) -> String? { events().last { $0.ev == "permission-answer" && $0.job == tag }?.outcome }
         m.asks = []
-        await m.send("Email the report to Ada. STRESSASK A1 what=send_an_email_to_Ada")
+        Task { @MainActor in await m.send("Email the report to Ada. STRESSASK A1 what=send_an_email_to_Ada") }  // the person taps while the turn runs
         _ = await wait(20) { !m.asks.isEmpty }
         let a1 = m.asks.first
         check("an approval from the engine waits for the person (\(m.asks.count) on the card)", a1 != nil)
@@ -32,7 +34,7 @@ extension HelperStress {
         check("Yes lets it go, once (\(outcome("A1") ?? "none"))", outcome("A1") == "allow_once")
         _ = await wait(15) { !m.thinking }
 
-        await m.send("Merge it. STRESSASK A2 what=merge_a_pull_request")
+        Task { @MainActor in await m.send("Merge it. STRESSASK A2 what=merge_a_pull_request") }  // the person taps while the turn runs
         _ = await wait(20) { !m.asks.isEmpty }
         if let a2 = m.asks.first, let n = a2.options.last { m.answer(a2, n.0) }
         _ = await wait(10) { outcome("A2") != nil }
@@ -43,14 +45,13 @@ extension HelperStress {
         check("and the card is gone", m.asks.isEmpty)
         _ = await wait(15) { !m.thinking }
 
-        await m.send("Plan it. STRESSASK E1 what=edit edit=1")
+        Task { @MainActor in await m.send("Plan it. STRESSASK E1 what=edit edit=1") }  // the person taps while the turn runs
         _ = await wait(15) { outcome("E1") != nil }
         check("a file edit is still allowed by itself (\(outcome("E1") ?? "none"))", outcome("E1") == "allow_once" && m.asks.isEmpty)
         _ = await wait(15) { !m.thinking }
 
         let q0 = Date()
-        await m.send("Set up the call. STRESSCLARIFY Q1 choices=Morning|Evening")
-        let sent = Date().timeIntervalSince(q0)
+        Task { @MainActor in await m.send("Set up the call. STRESSCLARIFY Q1 choices=Morning|Evening") }  // the person taps while the turn runs
         _ = await wait(20) { !m.asks.isEmpty }
         let shown = Date().timeIntervalSince(q0)
         let q = m.asks.first
@@ -62,7 +63,7 @@ extension HelperStress {
         _ = await wait(10) { qa() != nil }
         check("it came as a form, since One says it takes them (\(qa()?.via ?? "none"))", qa()?.via == "form")
         check(
-            "and the tap is the answer (\(qa()?.answer ?? "none"); sent in \(Int(sent)) s, card at \(Int(shown)) s, engine got \(qa()?.raw ?? "nothing"))",
+            "and the tap is the answer (\(qa()?.answer ?? "none"); card at \(Int(shown)) s, engine got \(qa()?.raw ?? "nothing"))",
             qa()?.answer == "Evening")
         _ = await wait(15) { !m.thinking }
 

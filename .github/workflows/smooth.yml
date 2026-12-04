@@ -32,7 +32,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 25 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Use the newest Xcode on the runner
         id: xcode
@@ -42,13 +42,13 @@ jobs:
           swiftc --version
           echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
       - name: Apple's framework modules from the last run
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/swift-module-cache
           key: swift-modules-${{ steps.xcode.outputs.key }}
       - name: One's optimized compiled files from an earlier run (only changed files compile again)
         id: built
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/one-opt-cache
           key: one-opt-${{ steps.xcode.outputs.key }}-${{ github.sha }}
@@ -61,7 +61,7 @@ jobs:
       - name: Keep the compiled files for the next run
         if: always()
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/one-opt-cache
           key: one-opt-${{ steps.xcode.outputs.key }}-${{ github.sha }}

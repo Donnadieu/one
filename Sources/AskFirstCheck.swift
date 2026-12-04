@@ -36,7 +36,10 @@ extension HelperStress {
         _ = await wait(20) { !m.asks.isEmpty }
         if let a2 = m.asks.first, let n = a2.options.last { m.answer(a2, n.0) }
         _ = await wait(10) { outcome("A2") != nil }
-        check("No holds it (\(outcome("A2") ?? "none"))", outcome("A2") == "deny")
+        let a2Trail = events().filter { $0.job == "A2" }.map { "\($0.ev)\($0.outcome.map { "=" + $0 } ?? "")" }
+        check(
+            "No holds it (\(outcome("A2") ?? "none"); engine: \(a2Trail), cards: \(m.asks.count), thinking: \(m.thinking))",
+            outcome("A2") == "deny")
         check("and the card is gone", m.asks.isEmpty)
         _ = await wait(15) { !m.thinking }
 

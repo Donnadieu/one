@@ -194,7 +194,8 @@ enum Persona {
         try? now.write(to: f, atomically: true, encoding: .utf8)
     }
     static func write(assistant: String, user: String, connections: [String], passwords: String) {
-        try? soul(assistant: assistant, user: user).write(to: Env.hermesHome.appendingPathComponent("SOUL.md"), atomically: true, encoding: .utf8)
+        // A changed SOUL.md reaches the chats already going (Hermes's refresh-prompts, EngineCompaction.swift).
+        PromptRefresh.writeSoul(soul(assistant: assistant, user: user), to: Env.hermesHome.appendingPathComponent("SOUL.md"))
         writeMemory(assistant: assistant, user: user, connections: connections, passwords: passwords)
     }
     static func soul(assistant: String, user: String) -> String {

@@ -139,6 +139,7 @@ printf 'def other():\n    pass\n' > "$T/ovl/engine/agent/vault_backends/base.py"
 check "reports failure when Hermes changed" bash -c "ONE_SUPPORT_DIR=$T/ovl $BIN --apply-overlay | grep -q 'overlay failed'"
 
 part 5 "Standing goals (/goal)"
+later gov 240 /usr/bin/python3 tools/goal-overlay-check.py  # 75 s of its own stand-in engine: beside the rest of part 5
 check "the goals overlay is bundled" test -f "$APP/Contents/Resources/one_goals.py" -a -f "$APP/Contents/Resources/one_goal_progress.py"
 mkdir -p "$T/goalovl/engine/acp_adapter" "$T/goalovl/engine/hermes_cli"
 cp tests/fixtures/acp_gateway_server_pristine.py "$T/goalovl/engine/acp_adapter/gateway_server.py"
@@ -155,7 +156,6 @@ check "second run changes nothing" cmp "$T/goalovl/once.py" "$T/goalovl/engine/a
 check "second run changes nothing in the goal loop either" cmp "$T/goalovl/once-goals.py" "$T/goalovl/engine/hermes_cli/goals.py"
 check "the hooked connection still loads" /usr/bin/python3 -c "import ast,sys; ast.parse(open('$T/goalovl/engine/acp_adapter/gateway_server.py').read())"
 check "goals keep going while they make progress: more turns while the count moves, the ceiling, a stall pauses, waiting for you, no count (the judge), its own helpers at work" /usr/bin/python3 tools/goal-progress-check.py "$T/goalovl/engine"
-check "notes kept out of the goal, the yes rule added, held only while its goal works, Stop pauses it, mid-goal messages reach it, an answer picks a waiting goal back up, held while its own helpers work" /usr/bin/python3 tools/goal-overlay-check.py
 check "typed /goal commands, Goal: helper jobs, the engine's goal row in plain words, the goal line, Stop" bash -c "ONE_SUPPORT_DIR=$T/goals $TBIN --test-goals | tee $T/goals-out.txt | grep -q '^goals ok'"
 # The real engine with a stand-in model: .github/workflows/fresh-install.yml (tools/goal-engine-check.sh).
 
@@ -567,6 +567,9 @@ fi
 part 3 "A real hidden Chrome keeps its sign-ins (it ran beside the checks above)"
 check_later live "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)"
 grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
+
+part 5 "Standing goals: the overlay check (it ran beside the checks above)"
+check_later gov "notes kept out of the goal, the yes rule added, held only while its goal works, Stop pauses it, mid-goal messages reach it, an answer picks a waiting goal back up, held while its own helpers work"
 
 part 2 "Backup to GitHub (it ran beside the checks above)"
 check_later ghb "$GHB_DESC"

@@ -198,6 +198,7 @@ extension Model {
         update(id) { $0.sid = sid }
         helperLive.remove(id)
         learnHelperStart(id)
+        wireWakes()  // a process it starts can wake it after this turn ends (EngineWake.swift)
         syncLookOnly(id)  // a look-only helper's conversation (new after a restart or Start again) keeps its mark
         update(id) {
             $0.state = "working"

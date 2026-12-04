@@ -8,7 +8,8 @@ working (partial words, like a real helper mid-job), waits n seconds and only th
 `Go STRESSJOB <id> secs=30`, so a tap starts a long job). `STRESSASK <id> what=<words>` asks One's yes the way Hermes 0.23's approval gate does (`session/request_permission`,
 ` edit=1` for a file edit), `STRESSPRICE <id> spent=<n>` asks the way Hermes's MCP spend
 gate does past a chat's limit; `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
-One said it takes one); both log One's answer. `STRESSCLOSE <title>` answers with
+One said it takes one); both log One's answer. `STRESSWAKE <id> after=<n>` ends its turn after starting a "background build", then n seconds later
+runs a turn of its own on that conversation (a process exit, as Hermes 0.23 does). `STRESSCLOSE <title>` answers with
 a [close-helper: <title>] line, `STRESSDONE <title>` with a [done-helper: <title>] line. `STRESSQUOTED <a> <b>` answers with three helper lines quoting
 [close-helper: <a>], [stop-helper: all], [stop-helper: <b>] and [choices: …] inside their jobs. A message to the assistant containing `STRESSSPAWN <n> secs=<a,b,...>` answers with n helper lines, the
 first one written twice, and the whole reply delivered twice (how the real engine doubled a reply on
@@ -208,6 +209,24 @@ def prompt(rid, sid, text):
         log(ev="clarify-answer", job=tag, sid=sid, via=via, answer=answer, raw=json.dumps(r)[:300] if r else "timed out")
         chunk(sid, "ANSWER %s %s" % (tag, answer))
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    m = re.search(r"STRESSWAKE (\S+) after=(\d+(?:\.\d+)?)", text)
+    if m and "Picked back up" not in text:  # Dec 3 2026: a background process exits and Hermes runs the next turn itself
+        tag, after = m.group(1), float(m.group(2))
+        log(ev="start", job=tag, sid=sid, resumed=False)
+        call = tool(sid, "terminal: make build (background, notify when it exits)")
+        tool_done(sid, call)
+        chunk(sid, "Started the build in the background. I'll pick it up when it finishes.")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+
+        def wake():  # gateway/session_completion_notes.py: the exit runs as the session's next turn, no prompt from One
+            log(ev="wake-sent", job=tag, sid=sid)
+            call2 = tool(sid, "terminal: read the build log")
+            tool_done(sid, call2)
+            chunk(sid, "The build finished: all green. ")
+            time.sleep(0.5)
+            chunk(sid, "WOKE %s" % tag)
+        threading.Timer(after, wake).start()
         return
     m = re.search(r"STRESSSLOWMAIN (\S+) steps=(\d+) secs=(\d+(?:\.\d+)?)", text)
     if m:  # Nov 17 (corrections check): a main-chat turn that takes a while and several steps, then answers in full

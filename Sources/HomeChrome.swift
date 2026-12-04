@@ -62,11 +62,10 @@ struct NamePill: View {
     }
 }
 
-/// Voice, Rooms, Connections, Routines, Push to talk, Folders, Switch AI, Stop.
+/// Voice, Rooms, Connections, Routines, Push to talk, Folders, Switch AI, Stop, and the bug button at the far right.
 struct TopBarButtons: View {
     let name: String
     let voiceOff: Bool
-    let paused: Bool
     var voice: () -> Void = {}
     var rooms: () -> Void = {}
     var connections: () -> Void = {}
@@ -75,6 +74,7 @@ struct TopBarButtons: View {
     var folders: () -> Void = {}
     var switchAI: () -> Void = {}
     var stop: () -> Void = {}
+    var bug: () -> Void = {}
     var body: some View {
         HStack(spacing: 2) {
             TopBarButton(
@@ -86,12 +86,12 @@ struct TopBarButtons: View {
             TopBarButton(title: "Push to talk", symbol: "mic", help: "Choose a push-to-talk key", action: talkKey)
             TopBarButton(title: "Folders", symbol: "folder", help: "Folders \(name) can open", action: folders)
             TopBarButton(title: "Switch AI", symbol: "arrow.left.arrow.right", help: "Use a different AI", action: switchAI)
-            TopBarButton(
-                title: paused ? "Turn on" : "Stop", symbol: paused ? "play.fill" : "stop.fill",
-                help: paused ? "Let \(name) work again" : "Stop everything \(name) is doing", outlined: true,
-                tint: paused ? Color(hex: 0x9BD7A0) : WorldLook.cream, action: stop
-            )
-            .padding(.leading, 6)
+            // Stops only the main assistant's turn and voice; helpers keep working (MainStop.swift).
+            TopBarButton(title: "Stop", symbol: "stop.fill", help: MainStop.help(name), outlined: true, tint: WorldLook.cream, action: stop)
+                .padding(.leading, 6)
+            // The bug button: opens the "Report a bug" window (BugReportSheet.swift); the report is sent only on Send.
+            TopBarButton(title: "Report a bug", symbol: "ladybug", help: "Tell One's makers something went wrong", action: bug)
+                .padding(.leading, 4)
         }
     }
 }
@@ -154,7 +154,7 @@ struct HomeTitleRow: ViewModifier {
                 ToolbarItem(placement: .navigation) { NamePill(name: m.name) { m.meCard.toggle() }.modifier(ReadyAside(m: m)) }.noPill()
                 ToolbarItem(placement: .primaryAction) {
                     TopBarButtons(
-                        name: m.name, voiceOff: voiceOff, paused: m.paused,
+                        name: m.name, voiceOff: voiceOff,
                         voice: {
                             voiceOff.toggle()
                             if voiceOff {
@@ -164,7 +164,8 @@ struct HomeTitleRow: ViewModifier {
                         },
                         rooms: { RoomsWindow.show(m) }, connections: { m.connectionsSheet.toggle() },
                         routines: { withAnimation(.easeOut(duration: 0.2)) { m.routinesOpen.toggle() } }, talkKey: { m.talkKeySheet.toggle() },
-                        folders: { m.folderSheet.toggle() }, switchAI: { m.switchingAI = true }, stop: { m.toggleStop() }
+                        folders: { m.folderSheet.toggle() }, switchAI: { m.switchingAI = true }, stop: { m.stopMainTurn() },
+                        bug: { m.startBugReport() }
                     ).modifier(ReadyAside(m: m))
                 }.noPill()
             }

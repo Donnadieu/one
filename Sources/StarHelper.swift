@@ -45,8 +45,11 @@ struct StarHeader: View {
                         Text(sp.name).font(.headline).foregroundStyle(h.bot != nil ? sp.tint : WorldLook.cream).lineLimit(1).layoutPriority(1)
                         Text("· " + status(waiting)).font(.callout).foregroundStyle(waiting ? Color.orange : Color.secondary).lineLimit(1)
                     }
-                    Text(StarPath.since(lines) + (h.bot.map { " · \($0.room) room" } ?? "")).font(.system(size: 11.5))
-                        .foregroundStyle(WorldLook.cream.opacity(0.42)).lineLimit(1)
+                    Text(StarPath.since(lines) + (h.bot.map { $0.president == true ? " · " + Presidents.subtitle($0) : " · \($0.room) room" } ?? ""))
+                        .font(.system(size: 11.5)).foregroundStyle(WorldLook.cream.opacity(0.42)).lineLimit(1)
+                    if let b = h.bot, b.president == true, let owns = Presidents.ownsSoon(b) {  // what it owns, from its soul
+                        Text(owns).font(.system(size: 11.5)).foregroundStyle(WorldLook.cream.opacity(0.42)).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 if !state.searching, state.days(lines).count < 2, lines.count > 4 {  // with more days, the dial's magnifier opens it
@@ -58,7 +61,9 @@ struct StarHeader: View {
                     }
                     .buttonStyle(.plain).help("Search this chat").keyboardShortcut("f", modifiers: .command)
                 }
-                if h.bot != nil && HomeView.still {
+                if h.bot?.president == true {
+                    EmptyView()  // a president isn't edited, archived or deleted like a bot
+                } else if h.bot != nil && HomeView.still {
                     Image(systemName: "ellipsis").foregroundStyle(.secondary)  // renders can't draw a menu
                 } else if h.bot != nil {
                     Menu {

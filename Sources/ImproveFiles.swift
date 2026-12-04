@@ -180,7 +180,8 @@ enum ImproveFiles {
             for r in jobs where (r["enabled"] as? Bool) != false {
                 let status = (r["last_status"] as? String) ?? "ok"
                 let err = r["last_error"] as? String
-                guard status != "ok" || (err?.isEmpty == false) else { continue }
+                // "delivery_queued": the run worked and its message is on the way; the engine makes it ok a second later.
+                guard (status != "ok" && status != "delivery_queued") || (err?.isEmpty == false) else { continue }
                 out.append(
                     ImproveEvent(
                         "health", "routine_failing", at: now, title: r["name"] as? String, place: "routine", quote: err ?? "last run: \(status)"))

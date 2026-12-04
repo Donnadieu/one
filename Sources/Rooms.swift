@@ -223,9 +223,15 @@ struct ShareRoomSheet: View {
                 )
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 0) {
-                    ForEach(alreadyShared, id: \.path) { u in option(u.path, RoomMap.roomTitle(u) + " (already shared: invite someone)") }
+                    ForEach(alreadyShared, id: \.path) { u in
+                        option(u.path, (RoomLabel.of(u) ?? RoomMap.roomTitle(u)) + " (already shared: invite someone)")
+                    }
                     option("new", "A new room")
-                    ForEach(shareable, id: \.path) { u in option(u.path, "My " + RoomMap.roomTitle(u).lowercased() + " (moves into iCloud)") }
+                    ForEach(shareable, id: \.path) { u in
+                        option(
+                            u.path,
+                            RoomLabel.of(u).map { $0 + " (moves into iCloud)" } ?? "My " + RoomMap.roomTitle(u).lowercased() + " (moves into iCloud)")
+                    }
                 }.popupCard()
                 if choice == "new" {
                     Group {

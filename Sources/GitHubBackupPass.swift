@@ -22,6 +22,7 @@ extension GitHubBackup {
         var owner = me
         var name = folder
         let origin = fm.fileExists(atPath: room.appendingPathComponent(".git").path) ? git(["remote", "get-url", "origin"], room).out : ""
+        let ssh = overSSH(origin)
 
         // 1. Its GitHub copy: adopted as it is, or a new private one.
         if !origin.isEmpty {
@@ -43,6 +44,7 @@ extension GitHubBackup {
                 case .publicCopy:
                     return hard("its GitHub copy (\(name)) is public, so I won't back it up there. Make it private on GitHub and I'll carry on.")
                 case .missing: return hard("its GitHub copy (\(name)) can't be found. It may have been renamed or deleted.")
+                case .unreachable(let why) where ssh && why == "not signed in": break  // locked Mac: its key still sends it
                 case .unreachable(let why): return transient(why, &st, room, now)
                 case .privateCopy: st.checked = now
                 }
@@ -95,6 +97,18 @@ extension GitHubBackup {
             return hard("another program left it locked for over an hour.")
         }
 
+        // A shared room's working copy follows iCloud, never GitHub: it starts from GitHub's latest so the send is
+        // never refused, and what's in it now (the room's files) is what goes.
+        if GitHubShared.isMirror(room), let a = signIn(h, owner, origin) {
+            let b = git(["symbolic-ref", "--short", "HEAD"], room).out
+            let ref = "refs/remotes/origin/" + (b.isEmpty ? "main" : b)
+            if git(a.config + ["fetch", "-q", "origin"], room, env: a.env).code == 0, git(["rev-parse", "-q", "--verify", ref], room).code == 0,
+                git(["rev-parse", "HEAD"], room).out != git(["rev-parse", ref], room).out
+            {
+                _ = git(["reset", "-q", "--mixed", ref], room)
+            }
+        }
+
         // 4. Everything that changed, minus secrets and big files.
         guard git(["add", "-A"], room).code == 0 else { return hard("its changes couldn't be gathered (\(short(git(["add", "-A"], room).text))).") }
         var secrets = Set((st.skipped ?? []).filter { fm.fileExists(atPath: room.appendingPathComponent($0).path) })
@@ -130,6 +144,7 @@ extension GitHubBackup {
         }
         st.skipped = secrets.sorted()
         st.big = big.sorted()
+        if isBrain(room) { pointAtBackups(room) }
         if encrypted {
             let s = BackupGit.crypt(["status"], in: room)
             let leaks = s.out.split(separator: "\n").filter {
@@ -159,7 +174,9 @@ extension GitHubBackup {
         }
 
         // 6. Send it to GitHub.
-        guard let a = h.access(owner) else { return hard("GitHub isn't signed in on this Mac as \(owner). Sign in again in Connections › Backup.") }
+        guard let a = signIn(h, owner, origin) else {
+            return hard("GitHub isn't signed in on this Mac as \(owner). Sign in again in Connections › Backup.")
+        }
         let branch = git(["symbolic-ref", "--short", "HEAD"], room).out.isEmpty ? "main" : git(["symbolic-ref", "--short", "HEAD"], room).out
         guard !git(["rev-parse", "--verify", "-q", "HEAD"], room).out.isEmpty else {
             st.last = now
@@ -185,6 +202,14 @@ extension GitHubBackup {
         }
         st.last = now
         return ok(&st)
+    }
+
+    /// A GitHub copy reached over SSH (`git@github.com:owner/name.git`), with the room's own key in its core.sshCommand.
+    static func overSSH(_ origin: String) -> Bool { origin.hasPrefix("git@") || origin.hasPrefix("ssh://") }
+    /// The sign-in a fetch or a send uses. Over SSH it's the copy's own key (no passphrase, no Keychain: Omar, Dec 3
+    /// 2026), so it goes while the Mac is locked and never asks for anything; otherwise gh's sign-in as `owner`.
+    static func signIn(_ h: BackupHost, _ owner: String, _ origin: String) -> (config: [String], env: [String: String])? {
+        overSSH(origin) ? (["-c", "credential.helper="], [:]) : h.access(owner)
     }
 
     static func ok(_ st: inout RoomState) -> RoomState {
@@ -240,6 +265,48 @@ extension GitHubBackup {
     static func hasPrivateFiles(_ room: URL) -> Bool {
         let items = (try? FileManager.default.subpathsOfDirectory(atPath: room.appendingPathComponent("confidential").path)) ?? []
         return items.contains { $0 != "README.md" && !$0.hasPrefix(".") }
+    }
+
+    // MARK: the brain's own files
+
+    /// A room folder inside the brain that isn't linked in (its own history, not in `.gitmodules`) stays out of the
+    /// brain's copy: it is backed up on its own.
+    static func leaveOutRooms(_ brain: URL) {
+        let fm = FileManager.default
+        let linked = Set(submodules(brain))
+        let dirs = (try? fm.contentsOfDirectory(atPath: brain.path)) ?? []
+        let rooms = Set(GitHubBackup.rooms().map(\.lastPathComponent))
+        let own = dirs.filter { d in
+            !linked.contains(d) && d != ".git"
+                && (rooms.contains(d) || d.hasSuffix("-room")
+                    || fm.fileExists(atPath: brain.appendingPathComponent(d).appendingPathComponent(".git").path))
+        }
+        let already = excluded(brain)
+        let missing = own.filter { !already.split(separator: "\n").contains(Substring("/\($0)/")) }
+        if !missing.isEmpty { exclude(brain, missing.map { $0 + "/" }) }
+    }
+    /// Each room linked into the brain points at its own latest backup on GitHub (never at a save that isn't there
+    /// yet), so `git clone --recursive` of the brain brings back every room. A shared room's link points at its
+    /// working copy's latest.
+    static func pointAtBackups(_ brain: URL) {
+        for p in submodules(brain) {
+            let dir = brain.appendingPathComponent(p)
+            var src: URL? = FileManager.default.fileExists(atPath: dir.appendingPathComponent(".git").path) ? dir : nil
+            if src == nil {
+                let url = BackupGit.run(["config", "-f", ".gitmodules", "submodule.\(p).url"], in: brain).out.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                let name = host.parse(url)?.name ?? (url as NSString).lastPathComponent.replacingOccurrences(of: ".git", with: "")
+                let w = GitHubShared.home.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: w.appendingPathComponent(".git").path) { src = w }
+            }
+            guard let src else { continue }
+            let b = git(["symbolic-ref", "--short", "HEAD"], src).out
+            let sha = git(["rev-parse", "-q", "--verify", "refs/remotes/origin/" + (b.isEmpty ? "main" : b)], src).out
+            guard sha.count == 40 else { continue }
+            _ = git(["update-index", "--add", "--cacheinfo", "160000,\(sha),\(p)"], brain)
+            // A room with no folder here (a shared room, in iCloud) stays linked: never seen as removed.
+            if src != dir { _ = git(["update-index", "--skip-worktree", p], brain) }
+        }
     }
 
     // MARK: a new room's first setup

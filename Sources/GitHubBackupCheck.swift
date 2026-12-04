@@ -62,6 +62,14 @@ enum GitHubBackupCheck {
         func shown(_ name: String, _ path: String) -> String { git(copy(name), "show", "main:\(path)") }
         var t = Date()
 
+        print("A copy reached over SSH needs no gh sign-in (it still goes while the Mac is locked)")
+        check("an SSH address is seen as SSH", GitHubBackup.overSSH("git@github.com:tester/garden-room.git"))
+        check("an HTTPS address isn't", !GitHubBackup.overSSH("https://github.com/tester/garden-room.git"))
+        let viaKey = GitHubBackup.signIn(StandInGitHub(dir: fake), me, "git@github.com:tester/garden-room.git")
+        check(
+            "over SSH: no credential helper at all, so never the Keychain",
+            viaKey?.config == ["-c", "credential.helper="] && viaKey?.env.isEmpty == true)
+
         print("A new room gets its own private GitHub copy")
         let garden = brain.appendingPathComponent("garden-room", isDirectory: true)
         write("# Plan\n\nTomatoes by the fence. MARKER-ONE\n", garden.appendingPathComponent("brain/plan.md"))
@@ -254,6 +262,8 @@ enum GitHubBackupCheck {
             check("backed up: \(f) (\(size / 1024) KB)", !GitHubBackup.tooBig(f, size: size, head: Data("text".utf8)))
         }
         check("kept off: any other binary file over a few MB", GitHubBackup.tooBig("x.bin", size: mb6, head: Data([0, 1, 2, 0])))
+
+        _ = GitHubSyncCheck.run(fake: fake, me: me, start: t)
 
         print(fails == 0 ? "github backup ok" : "github backup: \(fails) failed")
         return fails == 0 ? 0 : 1

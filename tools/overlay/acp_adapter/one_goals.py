@@ -251,6 +251,7 @@ class _Watch:
         self.writer = None  # the turn that wrote last
         self.verdicts = []
         self.pin = None  # (the goal's created_at, its own turn limit): kept even if a judge's save lands after it
+        self.ended_at_prompt, self.used_at_prompt = set(), (None, 0)
 
     def running(self):
         return [a for a in self.turns if a not in self.ended]
@@ -330,11 +331,16 @@ def install(cls):
     async def prompt(self, prompt, session_id, **kwargs):
         sid = self._aliases.get(session_id, session_id)
         w = watch(self, sid)
-        if not w.holding:
+        fresh = not w.holding
+        if fresh:
             w.cancelled = False
             w.writer = None
+            w.ended_at_prompt = set(w.ended)  # turns already shown; the hold waits for the ones judged after this
         w.inflight += 1
         try:
+            if fresh:
+                before = await asyncio.to_thread(goal_state, self._home, sid) or {}
+                w.used_at_prompt = (before.get("created_at"), int(before.get("turns_used") or 0))
             if answers_them(prompt_text(prompt)) and await asyncio.to_thread(resume_waiting, self._home, sid):
                 logger.info("one goals: %s answered: its goal picks back up", sid)
             return await held_prompt(self, prompt, session_id, sid, w, **kwargs)
@@ -349,7 +355,10 @@ def install(cls):
             return resp
         if getattr(resp, "stop_reason", None) != "end_turn" or w.cancelled:
             return resp
-        if not is_active(await asyncio.to_thread(goal_state, self._home, sid)):
+        state = await asyncio.to_thread(goal_state, self._home, sid)
+        if not is_active(state):
+            if state and state.get("created_at") is not None:
+                await shown(sid, w, state)  # a fast goal can end before its first turn's prompt returns
             return resp
         w.holding += 1
         try:
@@ -357,6 +366,16 @@ def install(cls):
         finally:
             w.holding -= 1
         return PromptResponse(stop_reason=stop, usage=getattr(resp, "usage", None))
+
+    async def shown(sid, w, state):
+        """Hermes 0.23 saves the judge's verdict before One's event pump has shown the goal's last turn: wait (at most
+        20 s) until every turn judged since this prompt came in has ended here, or the prompt returns without the
+        goal's last words."""
+        born, used = w.used_at_prompt  # a goal set by this prompt counts all its turns
+        need = int((state or {}).get("turns_used") or 0) - (used if (state or {}).get("created_at") == born else 0)
+        settle = time.monotonic()
+        while (len(w.ended - w.ended_at_prompt) < need or w.running()) and time.monotonic() - settle < 20:
+            await asyncio.sleep(POLL_SECONDS)
 
     async def hold(self, sid, w):
         """Wait while the engine's goal loop works on this conversation. "cancelled" when Stop ended it."""
@@ -366,6 +385,7 @@ def install(cls):
         while not w.cancelled and getattr(self, "_failure", None) is None:
             state = await asyncio.to_thread(goal_state, self._home, sid)
             if not is_active(state):
+                await shown(sid, w, state)
                 logger.info("one goals: %s goal %s after %.0f s", sid, (state or {}).get("status"), time.monotonic() - began)
                 break
             pin = w.pin

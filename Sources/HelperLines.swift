@@ -13,16 +13,20 @@ extension Helpers {
     /// The tags in a finished reply, read in one pass, outermost first: helper tags, tell tags, stop and close tags,
     /// each whole. A stop, close or tell quoted inside a helper's job (or a stop or close quoted inside a tell's
     /// message) is part of that job or message, never acted on.
-    typealias Tags = (said: String, jobs: [(String, String)], stops: [String], closes: [String], tells: [(String, String)])
+    /// `acts`: the kill, resume, delete and status lines, each (canonical tag, title) (HelperControl.swift).
+    typealias Tags = (
+        said: String, jobs: [(String, String)], stops: [String], closes: [String], tells: [(String, String)], acts: [(String, String)]
+    )
     static func read(_ reply: String) -> Tags {
         let c = Array(reply)
         let hs = TagLines.hits(c, tags: TagLines.acted, streaming: false)
-        guard !hs.isEmpty else { return (reply, [], [], [], []) }
+        guard !hs.isEmpty else { return (reply, [], [], [], [], []) }
         TagLines.logOpen(hs)
         var jobs: [(String, String)] = []
         var tells: [(String, String)] = []
         var stops: [String] = []
         var closes: [String] = []
+        var acts: [(String, String)] = []
         var seen = Set<String>()
         for h in hs {
             guard let body = h.body else { continue }
@@ -35,10 +39,16 @@ extension Helpers {
             default:
                 let n = body.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
                 guard !n.isEmpty, seen.insert(h.tag + ":" + n.lowercased()).inserted else { continue }  // the same line twice counts once
-                if h.tag == "stop-helper" { stops.append(n) } else { closes.append(n) }  // [done-helper: …] or the older [close-helper: …]
+                if h.tag == "stop-helper" {
+                    stops.append(n)
+                } else if HelperControl.tags.contains(h.tag) {
+                    acts.append((HelperControl.canonical(h.tag), n))  // kill, resume (or restart), delete, status
+                } else {
+                    closes.append(n)  // [done-helper: …] or the older [close-helper: …]
+                }
             }
         }
-        return (TagLines.cut(c, hs), jobs, stops, closes, tells)
+        return (TagLines.cut(c, hs), jobs, stops, closes, tells, acts)
     }
 
     /// Title and job from what's after "[helper:": the title is the text up to the first "|" (one line), the job
@@ -80,13 +90,19 @@ extension Model {
         var misses: [String] = []
         // "[stop-helper: …]": stopped first, so a helper sent in the same reply is never caught by "all".
         for s in tags.stops { if let miss = stopHelpers(named: s) { misses.append(miss) } }
+        // Kills, resumes, deletes (behind their yes) and status lines (HelperControl.swift); every reply, so a
+        // "Delete <title>?" it asks is remembered for their yes.
+        misses += actOnControls(tags.acts, said: tags.said, typed: typed)
         // "[done-helper: …]" (or the older "[close-helper: …]"): asked to take an orb off the screen. The only way besides
         // Got it in its thread. After the stops, so "stop it and clear it" in one reply works.
         for s in tags.closes { if let miss = closeHelpers(named: s) { misses.append(miss) } }
         // "[tell-helper: Title | message]": passes a message into that helper's thread, just as typing in its orb
         // would. After the stops/closes, so a helper stopped or cleared in the same reply is never told anything.
         for (name, msg) in tags.tells { if let miss = tellHelpers(named: name, message: msg) { misses.append(miss) } }
-        let (jobs, skipped) = Helpers.unique(tags.jobs, among: helpers)  // the same job twice starts one helper
+        // A helper line with a stopped helper's title picks that orb back up: never a second, dead orb.
+        let (fresh, back) = HelperControl.revive(tags.jobs, among: helpers)
+        for (id, job) in back { if let miss = resumeHelper(id, extra: job) { misses.append(miss) } }
+        let (jobs, skipped) = Helpers.unique(fresh, among: helpers)  // the same job twice starts one helper
         Helpers.logSkipped(skipped)
         if !jobs.isEmpty {
             // Started after the stops, so a helper sent in the same reply is never caught by "all".

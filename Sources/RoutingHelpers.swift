@@ -9,7 +9,8 @@ extension Model {
     func routeHelper(_ id: UUID, sid: String, title: String, task: String) async -> String {
         // A private or shared room's recipes aren't in the engine's list: say where they are when the job is in one.
         RoomPrivacy.refreshSoon()
-        let recipes = RoomPrivacy.recipesNote(RoomPrivacy.named(in: title + "\n" + task) + RoomPrivacy.claimed(Router.room(task)))
+        let rooms = RoomPrivacy.named(in: title + "\n" + task) + RoomPrivacy.claimed(Router.room(task))
+        let recipes = RoomPrivacy.recipesNote(rooms) + Souls.roomNote(rooms, key: sid)  // and the room AI's soul (Souls.swift)
         guard Routing.on, let r = RouteStore.route(task) else { return recipes }
         RouteStore.began(id, text: task, kind: title, route: r)
         if let p = provider, let m = Router.model(r, provider: p, current: MeCard.currentModel()) {
@@ -27,7 +28,8 @@ extension Model {
         let typed = text.components(separatedBy: "\n\n(").first ?? text
         let recent = bubbles.suffix(8).map(\.text).joined(separator: "\n")
         RoomPrivacy.refreshSoon()
-        let recipes = RoomPrivacy.recipesNote(RoomPrivacy.named(in: typed + "\n" + recent) + RoomPrivacy.claimed(Router.room(typed)))
+        let rooms = RoomPrivacy.named(in: typed + "\n" + recent) + RoomPrivacy.claimed(Router.room(typed))
+        let recipes = RoomPrivacy.recipesNote(rooms) + Souls.roomNote(rooms, key: Engine.shared.mainSession ?? "main")
         guard Routing.on else { return recipes }
         let before = typed.count < 60 ? String((bubbles.last { !$0.fromMe && !$0.text.isEmpty }?.text ?? "").suffix(300)) : ""
         guard let r = RouteStore.route(typed + "\n" + before) else { return recipes }

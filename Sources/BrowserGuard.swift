@@ -49,6 +49,7 @@ enum BrowserGuard {
         }
         try? fm.createDirectory(at: allowDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: LookOnly.dir, withIntermediateDirectories: true)  // the engine reads it, never writes it
+        Activity.writeRoots()  // the brain and shared rooms: a file changed there is a line (BotActivity.swift)
         return true
     }
 

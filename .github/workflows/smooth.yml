@@ -1,15 +1,22 @@
 name: smooth
 # Home stays smooth: `One --test-smooth` on an optimized build (the speed people really get), with 0, 4 and 8 bots and
 # several helpers at work: typing, idle frames and screen changes against the budgets in Sources/SmoothCheck.swift.
-#  - Every pull request that touches Sources/ and every push to main.
+#  - Every push to main that touches Sources/ (each merge, before its release is tagged), every night, and by hand.
+#    Not on pull requests since Dec 2 2026: a pull request's suite has 3 minutes (Omar), and this one needs an
+#    optimized build (0.1 to 6 minutes, by how much changed) plus 2.7 minutes of measuring, on a fifth macOS runner
+#    the four check parts were waiting for. A pull request can still ask for it: `gh workflow run smooth.yml --ref <branch>`.
+#  - The build is optimized per file and incremental (ONE_OPT_CACHE in build.sh): only what changed compiles again, and
+#    it can only be as fast as a release's whole-module build or slower, so a budget it meets, the release meets too.
+#  - The three judged measurements run on every venue; the ones that can't fail (30 frames a second, the two time
+#    profiles) run at night and by hand only.
 #  - By hand (workflow_dispatch) with `compare`: the same measurement on older releases, to see which one got slower.
 #    The check is copied into each old tag (with the one hook line it needs), so every version is measured the same way.
 on:
   push:
     branches: [main]
     paths: ['Sources/**', 'build.sh', 'tools/test-copy.sh', 'tools/smooth-compare.sh', '.github/workflows/smooth.yml']
-  pull_request:
-    paths: ['Sources/**', 'build.sh', 'tools/test-copy.sh', 'tools/smooth-compare.sh', '.github/workflows/smooth.yml']
+  schedule:
+    - cron: '47 7 * * *'  # nightly (3:47 am New York), after check's nightly run
   workflow_dispatch:
     inputs:
       compare:
@@ -18,22 +25,48 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: smooth-${{ github.event.pull_request.number || github.ref }}
+  group: smooth-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   smooth:
     runs-on: macos-26
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 40 }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 25 }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - name: Use the newest Xcode on the runner
+        id: xcode
         run: |
           X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
           swiftc --version
-      - name: Build (optimized, like a release)
+          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+      - name: Apple's framework modules from the last run
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/swift-module-cache
+          key: swift-modules-${{ steps.xcode.outputs.key }}
+      - name: One's optimized compiled files from an earlier run (only changed files compile again)
+        id: built
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/one-opt-cache
+          key: one-opt-${{ steps.xcode.outputs.key }}-${{ github.sha }}
+          restore-keys: one-opt-${{ steps.xcode.outputs.key }}-
+      - name: Build (optimized, like a release, per file)
+        env:
+          ONE_OPT_CACHE: ${{ runner.temp }}/one-opt-cache
+          ONE_MODULE_CACHE: ${{ runner.temp }}/swift-module-cache
         run: ./build.sh 2>&1 | grep -E " error:|compiled in" ; test -x build/app.noindex/One.app/Contents/MacOS/One -o -x build/One.app/Contents/MacOS/One
+      - name: Keep the compiled files for the next run
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/one-opt-cache
+          key: one-opt-${{ steps.xcode.outputs.key }}-${{ github.sha }}
+      - name: Start the measuring clock (the build above is timed by its own line)
+        run: echo "ONE_CLOCK_T0=$(date +%s)" >> "$GITHUB_ENV"
       - name: Home stays smooth (this branch)
         run: |
           APP=$(tools/test-copy.sh smooth "$RUNNER_TEMP/smooth-app.noindex")
@@ -53,14 +86,17 @@ jobs:
           APP=$(tools/test-copy.sh render "$RUNNER_TEMP/smooth-cost-app.noindex")
           mkdir -p "$RUNNER_TEMP/smooth-cost"
           ONE_SUPPORT_DIR="$RUNNER_TEMP/smooth-cost" perl -e 'alarm 180; exec @ARGV' "$APP/Contents/MacOS/One" --render-smooth-cost 200 8 --judge
+      - name: The three measurements ran in 3 minutes or less
+        if: ${{ !cancelled() }}
+        run: tools/suite-clock.sh end 180 "smooth (smooth, idle, one change's cost)"
       - name: The same with the small orbs capped at 30 frames a second (to tell drawing cost from main-thread work)
-        if: always()
+        if: always() && github.event_name != 'push'
         run: |
           APP=$(tools/test-copy.sh smooth "$RUNNER_TEMP/smooth-app.noindex")
           mkdir -p "$RUNNER_TEMP/smooth30"
           ONE_SUPPORT_DIR="$RUNNER_TEMP/smooth30" perl -e 'alarm 240; exec @ARGV' "$APP/Contents/MacOS/One" --test-smooth --fps 30 || true
       - name: Time profiles of a second run (Apple's sample slows what it watches, so its numbers don't count)
-        if: always()
+        if: always() && github.event_name != 'push'
         run: |
           APP=$(tools/test-copy.sh smooth "$RUNNER_TEMP/smooth-app.noindex")
           mkdir -p "$RUNNER_TEMP/smooth2" "$RUNNER_TEMP/smooth-samples"
@@ -79,7 +115,7 @@ jobs:
           wait || true
           ls -la "$D"
       - name: Time profiles of the idle check (a second run, its numbers don't count)
-        if: always()
+        if: always() && github.event_name != 'push'
         run: |
           APP=$(tools/test-copy.sh idle "$RUNNER_TEMP/idle-app.noindex")
           mkdir -p "$RUNNER_TEMP/idle2" "$RUNNER_TEMP/smooth-samples"
@@ -97,7 +133,7 @@ jobs:
           wait || true
           ls -la "$D"
       - name: Keep the profiles
-        if: always()
+        if: always() && github.event_name != 'push'
         uses: actions/upload-artifact@v4
         with: { name: smooth-samples, path: '${{ runner.temp }}/smooth-samples', if-no-files-found: ignore }
       - name: The same measurement on older releases

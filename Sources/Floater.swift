@@ -193,14 +193,14 @@ final class OrbHost: NSView {
             }
             return e
         }
-        // Esc while One is talking stops the voice for this reply only. Only in One's own window with no
-        // pop-up, reader or shelf card open, so their Esc (and the rooms map's, its own window) is untouched.
+        // Esc while One is talking stops the voice for this reply only; while she's thinking, it stops her turn (MainStop.swift).
+        // Only in One's own window with no pop-up, reader or shelf card open, so their Esc (and the rooms map's) is untouched.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             guard e.keyCode == 53, e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
                 let w = NSApp.keyWindow, w === self.mainWindow, w.attachedSheet == nil, PopupLook.open == 0,
-                Model.shared.viewing == nil, Model.shared.openedShelf == nil, Model.shared.voicePlaying
+                Model.shared.viewing == nil, Model.shared.openedShelf == nil, Model.shared.voicePlaying || Model.shared.thinking
             else { return e }
-            Model.shared.hushVoice()
+            Model.shared.hushOrStop()
             return nil
         }
         nc.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { n in

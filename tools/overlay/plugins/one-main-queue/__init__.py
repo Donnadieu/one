@@ -635,7 +635,10 @@ def cwd_for(args: dict, session_id: str = "", task_id: str = "") -> str:
 
         keys = []
         try:
-            from tools.approval import get_current_session_key
+            try:  # Hermes 0.23: approval.context; 0.22: tools.approval
+                from approval.context import get_current_session_key
+            except ImportError:
+                from tools.approval import get_current_session_key
 
             keys.append(get_current_session_key(default=""))
         except Exception:

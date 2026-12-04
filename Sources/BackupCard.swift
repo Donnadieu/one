@@ -38,11 +38,17 @@ struct BackupCard: View {
             let line = GitHubBackup.line(r)
             let s = st[GitHubBackup.key(r)]
             return Row(
-                title: RoomMap.roomTitle(r), line: line, ok: line.hasPrefix("Backed up"),
+                title: RoomLabel.of(r) ?? RoomMap.roomTitle(r), line: line, ok: line.hasPrefix("Backed up"),
                 keyFolder: s?.keySaved == false ? r.lastPathComponent : nil)
         }
         out += Shared.paths.map { p in
-            Row(title: RoomMap.roomTitle(URL(fileURLWithPath: p)), line: GitHubBackup.line(URL(fileURLWithPath: p)), ok: true)
+            let line = GitHubBackup.line(URL(fileURLWithPath: p))
+            let u = URL(fileURLWithPath: p)
+            return Row(title: RoomLabel.of(u) ?? RoomMap.roomTitle(u), line: line, ok: line.hasPrefix("Backed up"))
+        }
+        if let b = GitHubBackup.brainCopy {
+            let line = GitHubBackup.line(b)
+            out.append(Row(title: "Your brain's own files", line: line, ok: line.hasPrefix("Backed up")))
         }
         let o = Offsite.status()
         let copy =
@@ -238,7 +244,9 @@ struct BackupCard: View {
                         line:
                             "Not backed up: its GitHub copy (garden-room) is public, so I won't back it up there. Make it private on GitHub and I'll carry on.",
                         ok: false),
-                    Row(title: "Co-Founder", line: "Shared room · stays in iCloud, not copied to your GitHub", ok: true),
+                    Row(
+                        title: "Co-Founder",
+                        line: "Backed up to GitHub (private) · checked 4 min ago, last change 1 h ago · copied one way, iCloud to GitHub", ok: true),
                 ]
             ).background(RoundedRectangle(cornerRadius: 22).fill(Color(hex: 0x1C1C20))).padding(30).background(WorldLook.bg)
                 .environment(\.colorScheme, .dark))

@@ -8,8 +8,8 @@ extension Helpers {
     static var helperNote: String {
         let user = UserDefaults.standard.string(forKey: "userName") ?? ""
         return
-            "\n\n(One app note, not from the user: You are a helper working on one job. Do the work yourself with your own tools. Never write [helper: …] lines; they do nothing here. If the job truly needs a separate parallel job, say so in one plain line and \(user.isEmpty ? "their" : user + "'s") assistant will send it.)"
-            + BrowserGuard.note
+            "\n\n(One app note, not from the user: You are a helper working on one job. Do the work yourself with your own tools. Never write [helper: …] lines; they do nothing here. If the job truly needs a separate parallel job, say so in one plain line and \(user.isEmpty ? "their" : user + "'s") assistant will send it. To hand a finding or a job to one of their bots or presidents, end your reply with a line exactly like [handoff: <its exact name> | the whole job, with every detail]; One delivers it to its chat and shows \"picked up\" once it starts, and tells you if it can't. Only bots and presidents take one; never say you handed it off before then.)"
+            + BrowserGuard.note + Activity.helperNote(user)
     }
     /// Every helper turn: its first, every follow-up, and one picked back up after a restart or an update (whose
     /// prompt may already carry an older helper note, so the blocked-step rule is checked on its own).

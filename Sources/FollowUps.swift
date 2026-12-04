@@ -68,49 +68,55 @@ extension Model {
 
     /// Can this message go into a running turn right now?
     func canSteer(_ f: FollowUp) -> Bool {
-        guard !paused, isReady, !f.hidden, f.images.isEmpty, editingFollowUp != f.id, Date() >= steerRetryAt else { return false }
+        guard !paused, isReady, !f.hidden, f.images.isEmpty, editingFollowUp != f.id, Date() >= (steerRetryAt[f.steerKey] ?? .distantPast)
+        else { return false }
         if let h = f.helper {
             return helperLive.contains(h) && helpers.first { $0.id == h }.map { $0.state == "working" && !asleep($0) } == true
         }
         return false  // the main chat never takes a message mid-turn: it waits in the one line (SayQueue.swift)
     }
 
-    /// The oldest message still waiting for each conversation, if the engine can take it now.
-    /// A later message never overtakes an earlier one for the same conversation.
-    private func nextSteerable() -> FollowUp? {
-        var seen: Set<String> = []
-        for f in followUps where f.state != .sent && !f.hidden {
-            let key = f.helper?.uuidString ?? "main"
-            if seen.contains(key) { continue }
-            seen.insert(key)
-            if f.state == .next && canSteer(f) { return f }
-        }
-        return nil
+    /// The conversations with a message still waiting, in the order their oldest one came.
+    private func waitingConversations() -> [String] {
+        var keys: [String] = []
+        for f in followUps where f.state != .sent && !f.hidden && !keys.contains(f.steerKey) { keys.append(f.steerKey) }
+        return keys
     }
 
-    /// Hands waiting messages to running turns, one at a time.
+    /// This conversation's oldest message still waiting, if its turn can take it now.
+    /// A later message never overtakes an earlier one for the same conversation.
+    private func nextSteerable(_ key: String) -> FollowUp? {
+        guard let f = followUps.first(where: { $0.steerKey == key && $0.state != .sent && !$0.hidden }) else { return nil }
+        return f.state == .next && canSteer(f) ? f : nil
+    }
+
+    /// Hands waiting messages to running turns: one at a time and in order for each conversation, every conversation
+    /// on its own. Dec 2 2026: one app-wide flag let a single message stuck going into one helper (it waited behind
+    /// that helper's 26-minute turn) hold up every other helper's finish and the main chat's reply for 17 minutes.
     func pumpFollowUps() {
-        guard !steeringNow else { return }
-        steeringNow = true
-        Task { @MainActor in
-            while let f = self.nextSteerable() {
-                var sid: String?
-                if let h = f.helper {
-                    sid = self.helpers.first { $0.id == h }?.sid
-                    if sid == nil { break }
+        for key in waitingConversations() where !steeringNow.contains(key) && nextSteerable(key) != nil {
+            steeringNow.insert(key)
+            Task { @MainActor in
+                while let f = self.nextSteerable(key) {
+                    var sid: String?
+                    if let h = f.helper {
+                        sid = self.helpers.first { $0.id == h }?.sid
+                        if sid == nil { break }
+                    }
+                    self.setState(f.id, .sending)
+                    let r = await Engine.shared.steer(sid == nil ? f.engine : Helpers.forHelper(f.engine), session: sid)
+                    if r.hasPrefix("error") {
+                        // Not taken (e.g. a step that can't take a message): it waits and is tried again shortly.
+                        self.setState(f.id, .next)
+                        self.steerRetryAt[key] = Date().addingTimeInterval(3)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { Task { @MainActor in self.pumpFollowUps() } }
+                        break
+                    }
+                    self.setState(f.id, .sent)
+                    self.handoffTaken(f.engine)  // a handoff it carries is picked up now (HandoffsModel.swift)
                 }
-                self.setState(f.id, .sending)
-                let r = await Engine.shared.steer(sid == nil ? f.engine : Helpers.forHelper(f.engine), session: sid)
-                if r.hasPrefix("error") {
-                    // Not taken (e.g. a step that can't take a message): it waits and is tried again shortly.
-                    self.setState(f.id, .next)
-                    self.steerRetryAt = Date().addingTimeInterval(3)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { Task { @MainActor in self.pumpFollowUps() } }
-                    break
-                }
-                self.setState(f.id, .sent)
+                self.steeringNow.remove(key)
             }
-            self.steeringNow = false
         }
     }
 
@@ -123,7 +129,7 @@ extension Model {
         turnLive = false
         turnStarted = false
         if let p = provider { Task { await checkAccountLimit(p) } }  // Hermes's pool may have failed over mid-turn; say so, once
-        while steeringNow { try? await Task.sleep(for: .milliseconds(100)) }
+        while steeringNow.contains(FollowUp.mainKey) { try? await Task.sleep(for: .milliseconds(100)) }  // only its own
         try? await Task.sleep(for: .milliseconds(150))  // the last words of a message answered on its own
         let sent = followUps.filter { $0.helper == nil && $0.state == .sent }
         followUps.removeAll { f in sent.contains { $0.id == f.id } }
@@ -146,7 +152,7 @@ extension Model {
     /// A helper's turn ended: messages that went in become part of what was asked.
     func helperTurnOver(_ id: UUID) async {
         helperLive.remove(id)
-        while steeringNow { try? await Task.sleep(for: .milliseconds(100)) }
+        while steeringNow.contains(id.uuidString) { try? await Task.sleep(for: .milliseconds(100)) }  // its own messages only
         let sent = followUps.filter { $0.helper == id && $0.state == .sent }
         followUps.removeAll { f in sent.contains { $0.id == f.id } }
         guard !sent.isEmpty else { return }
@@ -157,7 +163,8 @@ extension Model {
     }
 
     func nextUpForHelper(_ id: UUID) {
-        guard !paused, isReady, let h = helpers.first(where: { $0.id == id }), h.state != "working", !asleep(h), h.sid != nil else { return }
+        guard !paused, isReady, let h = helpers.first(where: { $0.id == id }), h.state != "working", !asleep(h) else { return }
+        guard h.sid != nil else { return presidentSession(id) }  // a president's chat opens on first use (Presidents.swift)
         let batch = leadingWaiting(helper: id)
         guard !batch.isEmpty else { return }
         followUps.removeAll { f in batch.contains { $0.id == f.id } }
@@ -166,6 +173,7 @@ extension Model {
             $0.toldState = nil  // asked something new: its next finish gets its own notice
             HelperTrail.took(batch.map(\.engine).joined(separator: "\n\n"), into: &$0, start: true)
         }
+        handoffTaken(batch.map(\.engine).joined(separator: "\n\n"))  // its turn starts on it: picked up (HandoffsModel.swift)
         Task { @MainActor in
             await self.runHelper(id, batch.map(\.engine).joined(separator: "\n\n"), images: batch.flatMap(\.c.images))
         }
@@ -200,6 +208,9 @@ extension Model {
 
 extension FollowUp {
     var images: [String] { c.images }
+    static let mainKey = "main"
+    /// Which conversation it goes to: the main chat or one helper.
+    var steerKey: String { helper?.uuidString ?? FollowUp.mainKey }
 }
 
 // MARK: - How they look: under what was asked, each with a small tag

@@ -12,7 +12,10 @@ spec.loader.exec_module(hs)
 
 import tools.browser_vault_tool as bv  # noqa: E402  (overlay needs this imported first)
 from tools.browser_supervisor import SUPERVISOR_REGISTRY
-from tools.browser_tool_cdp import _get_dialog_policy_config
+try:  # Hermes 0.23: browser.session_cdp; 0.22: tools.browser_tool_cdp
+    from browser.session_cdp import get_dialog_policy_config as _get_dialog_policy_config
+except ImportError:
+    from tools.browser_tool_cdp import _get_dialog_policy_config
 from websockets.sync.client import connect
 
 SIGNED_PORT = 9347

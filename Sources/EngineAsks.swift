@@ -24,10 +24,21 @@ enum AskFirst {
     static let no = "No"
     static let skip = "Skip"
     /// Rules for Hermes's smart guardian (its SYSTEM prompt, the trusted channel), in one line for `config set`.
-    static let policy = ""  // not built yet
+    static let policy =
+        "The user is not a programmer and answers in plain words. ESCALATE (never APPROVE) any command that spends or "
+        + "moves money, sends a message or email, posts or publishes online, deletes files or data the user keeps (their notes, "
+        + "iCloud, Dropbox, email, anything on GitHub), merges code, publishes a release or deploys, or installs or removes "
+        + "software. APPROVE flagged commands that only read, build, test or change files in a work folder, scratch or cache."
 
     /// `config set` calls that put the engine's approvals where One needs them; none when they already are.
-    static func configFixes(_ cfg: String) -> [[String]] { [] }  // not built yet: approvals stay skipped (YOLO)
+    static func configFixes(_ cfg: String) -> [[String]] {
+        var out: [[String]] = []
+        for (key, want) in [("mode", "smart"), ("cron_mode", "deny"), ("smart_policy", policy)]
+        where FrontPage.value(["approvals", key], in: cfg) != want {
+            out.append(["config", "set", "approvals.\(key)", want])
+        }
+        return out
+    }
 
     /// Before every engine start (`ensureEngine`).
     static func sync() async {
@@ -72,7 +83,7 @@ struct EngineAsk: @unchecked Sendable {
 extension Engine {
     static let askMethods: Set<String> = ["session/request_permission", "elicitation/create"]
     /// What One tells Hermes it can do: clarify questions as forms (drawn as tap buttons).
-    static let clientCapabilities: [String: Any] = [:]  // not built yet: One says it takes no forms
+    static let clientCapabilities: [String: Any] = ["elicitation": ["form": [String: Any]()]]
 
     /// A request from Hermes to One: an approval or a clarify question. Answered once, by the person.
     func handleAsk(_ id: Any, _ method: String, _ params: [String: Any]) {
@@ -104,9 +115,8 @@ extension Engine {
             let outcome: [String: Any] = choice.map { ["outcome": "selected", "optionId": $0] } ?? ["outcome": "cancelled"]
             self.write(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])
         }
-        // Not built yet: today's behavior, One allows anything it can by itself.
-        if let ok = all.first(where: { $0.0 == "allow_once" || $0.0.hasPrefix("allow") }) { return reply(ok.0) }
-        let opts = all
+        if AskFirst.isEdit(title, raw), all.contains(where: { $0.0 == "allow_once" }) { return reply("allow_once") }
+        let opts = AskFirst.options(all)
         guard !opts.isEmpty, let ask = onAsk else { return reply(nil) }  // nobody to ask: Hermes fails closed
         ask(EngineAsk(session: sid, question: AskFirst.line(title, raw), options: opts, clarify: false, answer: reply))
     }

@@ -554,6 +554,7 @@ the app still shows its own Authorize box, so the person stays in charge) and `<
 2BUA8C4S2C) and Gatekeeper says notarized; anything else is deleted, nothing from Homebrew or a third party.
 `one_op_app.py` lets Hermes's 1Password backend read through the app's integration when no token or session is set;
 every other path is still Hermes's own. Nothing about a manager is written to the brain.
+
 ## Asking first is enforced by Hermes, not by words (Hermes audit fix 3)
 
 - The engine no longer runs with `HERMES_YOLO_MODE` (which skipped every approval). Hermes's smart guardian judges

@@ -143,7 +143,6 @@ def browser(text: str) -> Optional[tuple[str, str]]:
 
 
 def what(tool_name: str, args: dict[str, Any], tokens: Callable, segments: Callable, command_start: Callable) -> Optional[tuple[str, str]]:
-    return None  # not built yet: nothing is sent to Hermes's approval gate
     if tool_name in ("send_message", "send_email", "gmail_send", "email_send"):
         return _plain("sending", "send a message")
     if tool_name == "terminal":

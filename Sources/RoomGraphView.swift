@@ -20,6 +20,7 @@ struct RoomGraphView: View {
     @State private var press: Press?
     @State private var lastMag: CGFloat = 1
     @State private var monitor: Any?
+    @State private var rightClick: Any?
     struct Press {
         let start: CGPoint
         let node: Int?
@@ -61,12 +62,17 @@ struct RoomGraphView: View {
             .simultaneousGesture(magnify)
             .onAppear {
                 g.frameInWindow = geo.frame(in: .global)
-                if !still { watchScroll() }
+                if !still {
+                    watchScroll()
+                    watchRightClick()
+                }
             }
             .onChange(of: geo.size) { _, _ in g.frameInWindow = geo.frame(in: .global) }
             .onDisappear {
                 if let monitor { NSEvent.removeMonitor(monitor) }
+                if let rightClick { NSEvent.removeMonitor(rightClick) }
                 monitor = nil
+                rightClick = nil
             }
         }
     }
@@ -110,6 +116,28 @@ struct RoomGraphView: View {
                 lastMag = v.magnification
             }
             .onEnded { _ in lastMag = 1 }
+    }
+    /// A right-click on a room (its circle or one of its notes): "Give it a soul", or "Change its soul" (RoomSoul.swift).
+    func watchRightClick() {
+        guard rightClick == nil else { return }
+        let g = self.g
+        rightClick = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { e in
+            guard let w = e.window, w.identifier?.rawValue == RoomsWindow.id, let cv = w.contentView else { return e }
+            let lp = e.locationInWindow
+            let pt = CGPoint(x: lp.x - g.frameInWindow.minX, y: cv.bounds.height - lp.y - g.frameInWindow.minY)
+            guard CGRect(origin: .zero, size: g.size).contains(pt), let i = g.roomUnder(pt), let path = g.roomFolder(i) else { return e }
+            let room = URL(fileURLWithPath: path, isDirectory: true)
+            guard let it = RoomSoul.item(room) else { return e }
+            let menu = NSMenu()
+            menu.addItem(
+                ClosureMenuItem(it.title) {
+                    RoomsWindow.panel?.close()
+                    Floater.shared.openMain()
+                    Model.shared.startRoomSoul(room)
+                })
+            NSMenu.popUpContextMenu(menu, with: e, for: cv)
+            return nil
+        }
     }
     /// A mouse wheel zooms; a trackpad's two-finger scroll looks around (pinch zooms).
     func watchScroll() {

@@ -153,7 +153,7 @@ mkdir -p "$T/rp/support" "$T/rp/cloud"
 check "room.yaml privacy: Nyx and the personal room never offered for sharing or in the global recipe list; room.yaml only where missing; assistant/ never overwritten" bash -c "ONE_SUPPORT_DIR=$T/rp/support ONE_CLOUD_DIR=$T/rp/cloud $TBIN --test-rooms-privacy | tee $T/rp/out.txt | grep -q '^rooms privacy ok'"
 grep "✗" "$T/rp/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/rl/support" "$T/rl/cloud"
-check "room labels: the left list, Rooms and Routines show each room's role; [bot: …] lines and search --room keep the old names; a shared room's label stays on this Mac and its folder is never written" bash -c "ONE_SUPPORT_DIR=$T/rl/support ONE_CLOUD_DIR=$T/rl/cloud $TBIN --test-room-labels | tee $T/rl/out.txt | grep -q '^room labels ok'"
+check "room labels: the left list, Rooms and Routines show each room's own name, never a role; [bot: …] lines and search --room keep the old names; a shared room's label stays on this Mac and its folder is never written" bash -c "ONE_SUPPORT_DIR=$T/rl/support ONE_CLOUD_DIR=$T/rl/cloud $TBIN --test-room-labels | tee $T/rl/out.txt | grep -q '^room labels ok'"
 grep "✗" "$T/rl/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 3 "Instant copies, earlier versions, putting one back, the locked copy in iCloud"

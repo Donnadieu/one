@@ -227,6 +227,23 @@ extension RoomGraph {
             select(nil)
         }
     }
+    /// The room under a point (a right-click, RoomSoul.swift): a note's room, else a room's circle, else the room
+    /// you're in. Nil off the map (its header and footer, the open note) or in empty space outside every room.
+    func roomUnder(_ p: CGPoint) -> Int? {
+        ptr = p
+        ptrInside = true
+        hitTest()
+        if let n = hoverNode { return nodes[n].room }
+        guard p.y > 70, p.y < size.height - 72, !(readerOpen && p.x > size.width - 400) else { return nil }
+        for i in rooms.indices.reversed() where disp.indices.contains(i) {
+            let d = disp[i]
+            let rad = d.mini > 0.5 ? 38 : rooms[i].R * 1.15 * d.s
+            if hypot(p.x - d.p.x, p.y - d.p.y) < rad { return i }
+        }
+        return focus
+    }
+    /// A room's folder on the map.
+    func roomFolder(_ i: Int) -> String? { infos.indices.contains(i) && !infos[i].path.isEmpty ? infos[i].path : nil }
     func dragNote(_ i: Int, to p: CGPoint) {
         let d = disp[nodes[i].room]
         let rb = rooms[nodes[i].room].b

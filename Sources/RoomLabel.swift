@@ -1,11 +1,14 @@
 import Foundation
 
-// MARK: - What a room is shown as (Omar, Dec 1 2026: "Instead of saying Co-Founder, Work Room and all that, we
+// MARK: - A room's role (Omar, Dec 1 2026: "Instead of saying Co-Founder, Work Room and all that, we
 // should put what they are: President of Ventures, President of …")
+// Dec 4 2026, Omar: "change the name back to the rooms, remove the president … they don't have to match my setup".
+// One SHOWS every room by its own name again. The role still says which rooms have a president (Presidents.swift),
+// is how the assistant can name a room ("the President of Work"), and finds the room in a [bot: …] line.
 //
 // A room's NAME stays what it is: its folder, room.yaml `title`, a shared room's one-room.json title. The [bot: …]
 // lines, `One --search --room`, held files, backups, GitHub repo names and the assistant's notes keep using it. The
-// label only changes what One SHOWS: the bots on the left, the Rooms map, a bot's card, the Routines list, Backup.
+// label no longer changes what One shows (Dec 4 2026): the left side, the Rooms map, a bot's card, Routines, Backup.
 // Two places say it:
 // - a local room's `room.yaml` `role:` line (backed up with the room);
 // - this Mac's own list, `<One folder>/room-labels.json` ({"<room name or folder>": "<label>"}), set with

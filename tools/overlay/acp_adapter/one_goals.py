@@ -366,6 +366,11 @@ def install(cls):
         while not w.cancelled and getattr(self, "_failure", None) is None:
             state = await asyncio.to_thread(goal_state, self._home, sid)
             if not is_active(state):
+                # Hermes 0.23 can save the judge's verdict before the last turn's words are projected to One: let a
+                # turn still writing finish (bounded), or the prompt returns without the goal's last words.
+                settle = time.monotonic()
+                while (w.running() or time.monotonic() - w.last < 1.0) and time.monotonic() - settle < 15:
+                    await asyncio.sleep(POLL_SECONDS)
                 logger.info("one goals: %s goal %s after %.0f s", sid, (state or {}).get("status"), time.monotonic() - began)
                 break
             pin = w.pin

@@ -248,7 +248,7 @@ def load(goals, sid):
     if db is None:
         return {}
     try:
-        raw = db.get_meta(META + sid)
+        raw = db.state_meta.get(META + sid) if hasattr(db, "state_meta") else db.get_meta(META + sid)  # 0.23 / 0.22
         return json.loads(raw) if raw else {}
     except Exception:
         return {}
@@ -258,7 +258,8 @@ def save(goals, sid, rec):
     db = _db(goals)
     if db is not None:
         try:
-            db.set_meta(META + sid, json.dumps(rec, ensure_ascii=False))
+            text = json.dumps(rec, ensure_ascii=False)
+            db.state_meta.set(META + sid, text) if hasattr(db, "state_meta") else db.set_meta(META + sid, text)
         except Exception:
             logger.debug("one goal progress: save failed", exc_info=True)
 

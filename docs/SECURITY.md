@@ -246,6 +246,20 @@ tool-execution privilege":
 - `BackupGit.token` never asks the Keychain while the screen is locked (`BackupGit.screenLocked`), so a locked Mac
   can't get a Keychain window from the backup.
 
+## The engine moves to the Hermes this One was tested with (Hermes 0.23.6 pin)
+
+- Each One carries one Hermes commit (`build.sh` HERMES_COMMIT, `Resources/hermes-commit.txt`) and the installer from
+  that same commit (`Resources/hermes-install.sh`, fetched at build time from `raw.githubusercontent.com/NousResearch/hermes-agent/<commit>`).
+  `EngineUpgrade.swift` moves an installed engine on another commit to it at launch, before the engine starts, by
+  rerunning that installer with `--commit` (Hermes's own rerun path: local changes stashed, the pinned commit checked
+  out). Nothing newer than the pin is ever fetched: `hermes update` (which follows Hermes's newest release) is never run.
+- The move runs with the installer's scratch HOME (`Installer.run`), never the person's shell files, and never while a
+  routine is at work (that launch keeps the old engine). The phone chat's background helper is stopped first
+  (`GatewayGuard.stopForNewAccess`) and `Messenger.tend` doesn't start it again until the move is over
+  (`EngineUpgrade.running`), so no gateway runs on half-moved files. One's own text patches are put back to Hermes's
+  first (`git checkout` of `EngineUpgrade.patchedFiles` only) and re-applied after.
+- A failed move is said once in the chat and the existing engine keeps working with One's patches re-applied.
+
 ## Resolved findings (fixed as of 0.9.81 — kept here as the record of what closed)
 
 These three were tracked as open, unfixed findings as of the 0.9.79 security

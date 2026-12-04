@@ -60,8 +60,47 @@ enum EngineUpgrade {
         "agent/account_usage.py", "cron/scheduler.py", "agent/prompt_builder.py", "agent/skill_utils.py",
     ]
 
-    /// At launch, before the engine starts. Today: nothing moves an installed engine (the check shows it).
-    static func atLaunch(progress: @escaping @Sendable (String) -> Void = { _ in }) async -> String? { nil }
+    /// At launch, before the engine starts. Returns a plain line when the move failed (said once), else nil.
+    static func atLaunch(progress: @escaping @Sendable (String) -> Void = { _ in }) async -> String? {
+        let v = verdict(installed: installed, pinned: pinned, routinesAtWork: Routines.inFlight())
+        switch v {
+        case .none: return nil
+        case .wait(let at):
+            log("engine move waits: \(at.joined(separator: ", ")) at work")
+            return nil
+        case .upgrade(let from, let to):
+            return await move(from: from, to: to, progress: progress)
+        }
+    }
+
+    static func move(from: String, to: String, progress: @escaping @Sendable (String) -> Void) async -> String? {
+        running = true
+        defer { running = false }
+        log("moving the engine from \(from.prefix(10)) to \(to.prefix(10))")
+        GatewayGuard.stopForNewAccess(previousEngine: nil)  // the old engine's background helper goes first
+        let restore = Process()
+        restore.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        restore.arguments =
+            ["-C", Env.engineDir.path, "checkout", "--"]
+            + patchedFiles.filter {
+                FileManager.default.fileExists(atPath: Env.engineDir.appendingPathComponent($0).path)
+            }
+        restore.standardOutput = FileHandle.nullDevice
+        restore.standardError = FileHandle.nullDevice
+        try? restore.run()
+        restore.waitUntilExit()
+        let err = await Installer.run { _, line in progress(line) }
+        let now = installed
+        if err == nil, now == to {
+            log("engine moved to \(to.prefix(10))")
+            return nil
+        }
+        let why = err ?? "the engine is on \(now?.prefix(10) ?? "nothing") after the move"
+        log("engine move failed: \(why)")
+        _ = Installer.applyOverlay()  // whatever engine is there keeps One's patches
+        _ = Installer.hooksReport()
+        return "I couldn't update my engine this time (\(why)). Everything keeps working on the one I have; I'll try again next time One opens."
+    }
 
     static func log(_ line: String) {
         let f = Env.hermesHome.appendingPathComponent("logs/one-engine-upgrade.log")

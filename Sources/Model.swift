@@ -40,8 +40,10 @@ struct Bubble: Identifiable, Equatable {
 struct Ask: Identifiable {
     let id = UUID()
     let question: String
-    let options: [(String, String)]
+    let options: [(String, String)]  // (what goes back to the engine, what the button says)
     let answer: @Sendable (String?) -> Void
+    var helper: UUID? = nil  // the chat it came from: nil = the main chat (EngineAsks.swift)
+    var clarify = false  // a question with choices (or a box), not a yes
 }
 
 enum Step: Equatable {

@@ -1,0 +1,4 @@
+name: one-keepass
+version: "1.0.0"
+description: "One: KeePass (KeePassXC) logins for Hermes's browser vault, through Hermes's own login-backend plugin API (ctx.register_login_backend). Its master password comes from the macOS Keychain; Hermes's files are left as Hermes wrote them."
+author: "One (Donnadieu/one)"

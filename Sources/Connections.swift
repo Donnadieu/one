@@ -382,26 +382,7 @@ struct ConnectionsWorld: View {
     /// ("Something else…" = build a new connection together, experimental).
     func connect(_ id: String, _ with: String) {
         note = nil
-        if id == "Passwords" && with == "KeePass" {
-            let p = NSOpenPanel()
-            p.message = "Pick your KeePass file (.kdbx)"
-            p.allowedContentTypes = []
-            p.allowsOtherFileTypes = true
-            guard p.runModal() == .OK, let db = p.url else { return }
-            var reads = (UserDefaults.standard.string(forKey: "connectorReads") ?? "").split(separator: "\n").map(String.init)
-            if !reads.contains(db.path) { reads.append(db.path) }
-            UserDefaults.standard.set(reads.joined(separator: "\n"), forKey: "connectorReads")
-            UserDefaults.standard.set("KeePass", forKey: "passwordsWith")
-            Task { @MainActor in
-                _ = await hermesRun(["config", "set", "vault.keepass.database", db.path])
-                _ = await Engine.shared.start()
-                close()
-                await m.send(
-                    "I just connected my KeePass file (\(db.lastPathComponent)). Check that you can see my logins (names only), and if it needs my master password or a key file, help me set that up.",
-                    toNova: true)
-            }
-            return
-        }
+        if id == "Passwords" && with == "KeePass" { return connectKeePass() }  // KeePassPlugin.swift
         if GoogleSignIn.enabled && ((id == "Email" && with == "Gmail") || (id == "Calendar" && with == "Google")) {
             note = "Opening Google in your browser. Sign in there, then come back."
             Task { @MainActor in

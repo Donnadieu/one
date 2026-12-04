@@ -88,7 +88,7 @@ fi
 part 1 "Bundle"
 check "version matches VERSION" bash -c "[ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $APP/Contents/Info.plist)\" = \"\$(tr -d '[:space:]' < VERSION)\" ]"
 check "Hermes version pinned" test -s "$APP/Contents/Resources/hermes-commit.txt"
-check "KeePass backend bundled" test -f "$APP/Contents/Resources/keepass.py"
+check "KeePass plugin bundled (Hermes login-backend plugin)" test -f "$APP/Contents/Resources/one-keepass/__init__.py" -a -f "$APP/Contents/Resources/one-keepass/backend.py" -a -f "$APP/Contents/Resources/one-keepass/plugin.yaml"
 check "a KeePass login fills on its own site's sign-in hosts (google.com on accounts.google.com), never another site" /usr/bin/python3 tools/keepass-origins-check.py
 check "the engine's learning cap bundled" test -f "$APP/Contents/Resources/one-learning-cap/__init__.py"
 check "the missed-messages plugin bundled" test -f "$APP/Contents/Resources/one-missed-messages/__init__.py"
@@ -100,16 +100,20 @@ check "shipped skill descriptions are short (60 max)" bash -c "for f in \$(find 
 check "no Google secret or sign-in in the app" bash -c "! ls $APP/Contents/Resources | grep -q google"
 check "no keys or tokens bundled" bash -c "! grep -rlI -E 'BEGIN (RSA |OPENSSH )?PRIVATE KEY|sk-ant-|ghp_[A-Za-z0-9]{20}' $APP/Contents/Resources"
 
-part 1 "KeePass overlay"
+part 1 "KeePass as a Hermes plugin (one-keepass, register_login_backend)"
 mkdir -p "$T/ovl/engine/agent/vault_backends"
 cp tests/fixtures/vault_base_pristine.py "$T/ovl/engine/agent/vault_backends/base.py"
 check "applies to a clean engine" bash -c "ONE_SUPPORT_DIR=$T/ovl $BIN --apply-overlay | grep -q 'overlay ok'"
-check "registers KeePass" grep -q "KeePassLoginBackend" "$T/ovl/engine/agent/vault_backends/base.py"
-cp "$T/ovl/engine/agent/vault_backends/base.py" "$T/once.py"
+check "Hermes's own base.py is left as Hermes wrote it" cmp tests/fixtures/vault_base_pristine.py "$T/ovl/engine/agent/vault_backends/base.py"
+check "the plugin goes in the engine home" test -f "$T/ovl/hermes/plugins/one-keepass/backend.py" -a -f "$T/ovl/hermes/plugins/one-keepass/__init__.py"
+cp tests/fixtures/vault_base_old_one_patch.py "$T/ovl/engine/agent/vault_backends/base.py"
+touch "$T/ovl/engine/agent/vault_backends/keepass.py"
 ONE_SUPPORT_DIR="$T/ovl" "$BIN" --apply-overlay >/dev/null
-check "second run changes nothing" cmp "$T/once.py" "$T/ovl/engine/agent/vault_backends/base.py"
-printf 'def other():\n    pass\n' > "$T/ovl/engine/agent/vault_backends/base.py"
-check "reports failure when Hermes changed" bash -c "ONE_SUPPORT_DIR=$T/ovl $BIN --apply-overlay | grep -q 'overlay failed'"
+check "an older One's base.py patch is taken back out" cmp tests/fixtures/vault_base_pristine.py "$T/ovl/engine/agent/vault_backends/base.py"
+check "and its copied keepass.py with it" test ! -e "$T/ovl/engine/agent/vault_backends/keepass.py"
+cp -R "$T/ovl/hermes/plugins/one-keepass" "$T/once"
+ONE_SUPPORT_DIR="$T/ovl" "$BIN" --apply-overlay >/dev/null
+check "second run changes nothing" diff -r "$T/once" "$T/ovl/hermes/plugins/one-keepass"
 
 part 1 "Standing goals (/goal)"
 check "the goals overlay is bundled" test -f "$APP/Contents/Resources/one_goals.py" -a -f "$APP/Contents/Resources/one_goal_progress.py"

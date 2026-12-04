@@ -61,8 +61,7 @@ enum HelperWatch {
 extension Model {
     /// After a watch helper's first turn: Hermes's loop goes on its conversation (once), unless it already found it.
     func startWatchIfNeeded(_ id: UUID) async {
-        guard HelperWatch.tag == "not built yet",  // not built yet: a watch is an ordinary helper (routines, sleep loops)
-            let h = helpers.first(where: { $0.id == id }), let w = HelperWatch.parse(h.task), h.watching == nil,
+        guard let h = helpers.first(where: { $0.id == id }), let w = HelperWatch.parse(h.task), h.watching == nil,
             h.stoppedByYou != true, let sid = h.sid
         else { return }
         if HelperWatch.found(h.reply) {

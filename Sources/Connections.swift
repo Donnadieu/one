@@ -560,7 +560,7 @@ struct ConnectionsWorld: View {
                             WorldLook.cream.opacity(0.55))
                     }
                 case "off":
-                    let with = option ?? ConnectionsWorld.how[n.id]?.first ?? n.id
+                    let with = ConnectFlow.button(n.id, "off", option, checked) ?? n.id
                     Button {
                         connect(n.id, with)
                     } label: {

@@ -1,0 +1,4 @@
+name: one-vault
+version: "1.0.0"
+description: "One: Connections › Passwords unlocks a password manager in the engine from One's own masked box (Hermes's vault backends, served as plugin RPC in the session gateway where the browser tools run). Nothing is logged or kept but Hermes's own session token."
+author: "One (Donnadieu/one)"

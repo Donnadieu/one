@@ -43,6 +43,7 @@ extension Model {
         FolderApprovals.migrateExisting()  // one-time: logs every folder already allowed, never re-asks, never removes one
         await BrowserGuard.sync()  // no visible browser window without their yes (engine plugin + hidden browser tools)
         await StopPlugin.sync()  // learning cap (LearningCap.swift) + stop means stop (JobTree.swift)
+        await EnginePlugins.sync("one-vault")  // Bitwarden unlocked from One's own box (EngineVault.swift)
         BundledSkills.sync()  // skills that ship with One; never overwrites one changed here
         sweepCopies()  // repo copies left by helpers no longer on the screen (HelperRepos.swift)
         Task.detached { _ = GoogleSignIn.ensureVenv() }

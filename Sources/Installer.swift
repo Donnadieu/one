@@ -204,7 +204,9 @@ enum Installer {
         (applyHumanStep() ? "human-step overlay ok" : "human-step overlay failed") + "\n"
             + (applyGoals() ? "goals overlay ok" : "goals overlay failed") + "\n"
             + (applyUsageMeter() ? "usage overlay ok" : "usage overlay failed") + "\n"
-            + (applyRoutineStall() ? "routine stall overlay ok" : "routine stall overlay failed")
+            + (applyRoutineStall() ? "routine stall overlay ok" : "routine stall overlay failed") + "\n"
+            + (applyOnePasswordApp() ? "1password overlay ok" : "1password overlay failed") + "\n"
+            + (applyRPC() ? "rpc overlay ok" : "rpc overlay failed")
     }
     /// Runs the installer, reporting (finished steps, latest line). Returns nil on success or an error.
     static func run(progress: @escaping @Sendable (Int, String) -> Void) async -> String? {
@@ -270,6 +272,8 @@ enum Installer {
                     applyGoals()
                     applyUsageMeter()
                     applyRoutineStall()
+                    applyOnePasswordApp()
+                    applyRPC()
                     BundledSkills.sync()
                     _ = GoogleSignIn.ensureVenv()
                     cont.resume(returning: nil)

@@ -108,7 +108,13 @@ jobs:
           ONE_FAST_BUILD: '1'
           ONE_BUILD_CACHE: ${{ runner.temp }}/one-build-cache
           ONE_MODULE_CACHE: ${{ runner.temp }}/swift-module-cache
-        run: tools/red-first.sh "$BASE"
+        # Its own builds of older commits aren't the suite: their time is kept off the part's 3-minute clock (said in
+        # the clock's line), and each red check still has its own 240 s limit inside tools/red-first.sh.
+        run: |
+          S=$(date +%s); rc=0
+          tools/red-first.sh "$BASE" || rc=$?
+          echo "ONE_CLOCK_SKIP=$(($(date +%s) - S))" >> "$GITHUB_ENV"
+          exit $rc
       - name: Keep the compiled files for the next run
         if: always() && matrix.part == 1
         continue-on-error: true

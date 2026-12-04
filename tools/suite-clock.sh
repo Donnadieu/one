@@ -11,8 +11,11 @@ set -u
 [ "${1:-}" = end ] || { echo "usage: tools/suite-clock.sh end <limit-seconds> <label>"; exit 2; }
 LIMIT=${2:?limit}; LABEL=${3:?label}
 [ -n "${ONE_CLOCK_T0:-}" ] || { echo "✗ ONE_CLOCK_T0 isn't set: the job's first step starts the clock"; exit 1; }
-took=$(($(date +%s) - ONE_CLOCK_T0))
+# ONE_CLOCK_SKIP: seconds the test-first proof spent building older commits (tools/red-first.sh); not the suite's.
+skip=${ONE_CLOCK_SKIP:-0}
+took=$(($(date +%s) - ONE_CLOCK_T0 - skip))
 line="$LABEL took $((took / 60)) min $((took % 60)) s (limit $((LIMIT / 60)) min $((LIMIT % 60)) s)"
+[ "$skip" -gt 0 ] && line="$line; the test-first proof's $skip s not counted"
 echo "$line"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "- $line" >> "$GITHUB_STEP_SUMMARY"
 [ "$took" -le "$LIMIT" ] && exit 0

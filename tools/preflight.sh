@@ -150,8 +150,7 @@ check "the hooked connection still loads" /usr/bin/python3 -c "import ast,sys; a
 check "goals keep going while they make progress: more turns while the count moves, the ceiling, a stall pauses, waiting for you, no count (the judge), its own helpers at work" /usr/bin/python3 tools/goal-progress-check.py "$T/goalovl/engine"
 check "notes kept out of the goal, the yes rule added, held only while its goal works, Stop pauses it, mid-goal messages reach it, an answer picks a waiting goal back up, held while its own helpers work" /usr/bin/python3 tools/goal-overlay-check.py
 check "typed /goal commands, Goal: helper jobs, the engine's goal row in plain words, the goal line, Stop" bash -c "ONE_SUPPORT_DIR=$T/goals $TBIN --test-goals | tee $T/goals-out.txt | grep -q '^goals ok'"
-# The real engine with a stand-in model: runs in .github/workflows/fresh-install.yml (tools/goal-engine-check.sh),
-# which is the only venue with One's engine installed.
+# The real engine with a stand-in model: .github/workflows/fresh-install.yml (tools/goal-engine-check.sh).
 
 part 3 "Skill folders: a link back up never loops the engine"
 mkdir -p "$T/sw/engine/agent"
@@ -461,10 +460,8 @@ check "Ready for you search: titles, the text inside a file, day grouping, the O
 grep "✗" "$T/ss/out.txt" 2>/dev/null | sed 's/^/    /'
 grep "✗" "$T/sk/out.txt" 2>/dev/null | sed 's/^/    /'
 
-# Home glass: tools/glass-check.sh (`make glass`). It reads the window's live visual-effect layers,
-# which a macOS runner has no compositing window server behind — every reading comes back blur -1.0 —
-# so it is owner-only and runnable by name, rather than the `[ $CI = 0 ]` line it used to be here,
-# which every venue bypassed with --ci.
+# Home glass: tools/glass-check.sh (`make glass`), owner-only: a runner has no compositing window server, so every
+# reading comes back blur -1.0 (it used to be a `[ $CI = 0 ]` line here, which every venue bypassed with --ci).
 
 part 1 "Long messages and pastes"
 if true; then  # a real window on the CI runner's own screen
@@ -510,9 +507,8 @@ part 3 "No browser window without their yes"
 check "visible launches blocked (open -a, AppleScript, no --headless), logged, one window per yes" /usr/bin/python3 tools/browser-guard-check.py
 check "a bot's or helper's routine edits, posts, messages, installs and room changes are noted; reading and its own scratch aren't" /usr/bin/python3 tools/activity-check.py
 check "no hand-made restart or reinstall of One while it's open or a routine is at work; One --update allowed" /usr/bin/python3 tools/restart-guard-check.py
-# The real engine LOADS the browser guard: runs in .github/workflows/fresh-install.yml
-# (tools/browser-guard-engine-check.sh). Until PER-33 it was named only here, behind `[ $CI = 0 ]`,
-# so the one check proving the guard is loaded by Hermes ran nowhere.
+# The real engine LOADS the browser guard: .github/workflows/fresh-install.yml (tools/browser-guard-engine-check.sh).
+# Until PER-33 it was named only here, behind `[ $CI = 0 ]`, so it ran nowhere.
 
 part 3 "Updater"
 if mine; then
@@ -538,14 +534,11 @@ mkdir -p "$T/rcare"
 check "a routine that fails on a sign-in raises one needs-you item and one phone ping, a pre-flight an hour before catches a missing cookie, later failures stay quiet while it's open, reminders never at night, and a fix catches the missed runs up one at a time" bash -c "ONE_SUPPORT_DIR=$T/rcare $TBIN --test-routine-care | tee $T/rcare/out.txt | grep -q '^routine care ok'"
 grep "✗" "$T/rcare/out.txt" 2>/dev/null | sed 's/^/    /'
 
-# Screens: the renders read the real brain, so they say nothing on a runner, and `[ $CI = 0 ] && mine`
-# meant no venue ever ran them. A visual change is rendered on purpose and shown before it lands —
-# `One --render-world <prefix>` (AGENTS.md) — so that is where this belongs, not in a dead branch here.
+# Screens: the renders read the real brain, so they say nothing on a runner. A visual change is rendered on purpose
+# and shown before it lands (`One --render-world <prefix>`, AGENTS.md), not in a dead branch here.
 
-# Fresh install into an empty folder: runs in .github/workflows/fresh-install.yml, on a machine that
-# has no One on it. It carries all five assertions that used to be here (install ok, the empty folder,
-# the pinned engine commit, KeePass, the tools Python). This block was `[ $FULL = 1 ] && [ $CI = 0 ]`,
-# and no venue could satisfy both, so `make full` ran it nowhere.
+# Fresh install into an empty folder: .github/workflows/fresh-install.yml, on a machine with no One on it (install ok,
+# the empty folder, the pinned engine commit, KeePass, the tools Python). It was a block no venue could run.
 
 part 1 "Your files and settings are production"
 mkdir -p "$T/prod"

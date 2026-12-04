@@ -111,6 +111,9 @@ jobs:
       - name: "The Claude meter's percent fix as a Hermes plugin: the real engine's plugin loader picks it up, Hermes's file untouched"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/usage-plugin-engine-check.sh
+      - name: "Gmail and Calendar on Hermes's own Google sign-in: One's calls and token shape match the pinned engine's google-workspace skill"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/google-engine-check.sh
       - name: The real engine's Telegram adapter turns a reply's choices line into tap buttons (one-phone-tags)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-choices-engine-check.sh

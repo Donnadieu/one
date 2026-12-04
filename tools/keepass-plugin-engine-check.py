@@ -20,6 +20,11 @@ P.discover_plugins(force=True)
 from agent.vault_backends.base import enabled_backends  # noqa: E402
 
 names = [b.name for b in enabled_backends()]
+if "keepass" not in names:  # say why, so a red run is readable
+    from agent import vault_backend_registry as R
+
+    print("    plugins:", [p for p in P.get_plugin_manager().list_plugins() if "keepass" in p["name"]])
+    print("    login backends registered:", sorted(R._registry.merged()))
 check("Hermes's vault lists KeePass from One's plugin (%s)" % names, "keepass" in names)
 kp = next((b for b in enabled_backends() if b.name == "keepass"), None)
 items = []

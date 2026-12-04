@@ -33,13 +33,13 @@ build() { ./build.sh > "$W/build.txt" 2>&1 || { grep " error:" "$W/build.txt" | 
 # One check run in this checkout: $1 = the trailer's value, $2 = scratch name. Output in $W/<name>.txt, exit code back.
 run_check() {
   local what=$1 name=$2 app
-  mkdir -p "$W/$name"
+  mkdir -p "$W/$name" "$W/$name-cloud"  # a check that reads a cloud folder (shared rooms) gets an empty one too
   if [[ $what == tools/* || $what == "python3 tools/"* ]]; then
-    ONE_SUPPORT_DIR="$W/$name" perl -e 'alarm 240; exec @ARGV' bash -c "$what" > "$W/$name.txt" 2>&1
+    ONE_SUPPORT_DIR="$W/$name" ONE_CLOUD_DIR="$W/$name-cloud" perl -e 'alarm 240; exec @ARGV' bash -c "$what" > "$W/$name.txt" 2>&1
   else
     app=$(tools/test-copy.sh "red-first-$name" "$W/$name-app.noindex") || return 99
     # shellcheck disable=SC2086  # the trailer's value is the arguments, split on spaces on purpose
-    ONE_SUPPORT_DIR="$W/$name" perl -e 'alarm 240; exec @ARGV' "$app/Contents/MacOS/One" $what > "$W/$name.txt" 2>&1
+    ONE_SUPPORT_DIR="$W/$name" ONE_CLOUD_DIR="$W/$name-cloud" perl -e 'alarm 240; exec @ARGV' "$app/Contents/MacOS/One" $what > "$W/$name.txt" 2>&1
   fi
 }
 # Every (commit, check) first, read before the checkout moves.

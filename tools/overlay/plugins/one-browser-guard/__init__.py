@@ -6,19 +6,18 @@ port 9223, Project Ledger's on 9333, both headless).
 
 It also keeps look-only helpers from changing anything (see "Look-only helpers" below).
 
-This ``pre_tool_call`` hook reads every ``terminal`` command and ``execute_code`` script (and the
-shell scripts they run) before it runs, and blocks anything that would open, show or drive a visible
-browser:
+This ``pre_tool_call`` hook reads every ``terminal`` command and ``execute_code`` script (and the shell scripts they
+run) before it runs, and blocks anything that would open, show or drive a visible browser:
 - ``open`` with a browser app, bundle id, web address or web page. Inside One's folder lock macOS
   drops ``--args`` from ``open``, so even ``open -g -n -a "Google Chrome" --args --headless=new``
   starts a plain, visible Chrome window. That is what opened windows over the person's work.
 - ``osascript`` that talks to a browser (activate, open location, quit, new window...).
 - a browser's own program started without ``--headless``.
 - ``webbrowser.open``, ``headless=False`` / ``headless: false``, ``--headed``, ``AGENT_BROWSER_HEADED``.
-Each block is logged to ``<hermes home>/logs/one-browser-guard.log`` and leaves ``guard/ask.json``
-so One knows what is waiting for a yes. When the person says yes in One's chat, One (outside the
-folder lock) writes ``guard/allow/<id>.json``; the engine can read that folder but not write it, so
-only a real yes unlocks one window, once.
+Each block is logged to ``<hermes home>/logs/one-browser-guard.log`` and leaves ``guard/ask.json`` so One knows what
+is waiting for a yes. When the person says yes in One's chat, One (outside the folder lock) writes
+``guard/allow/<id>.json``; the engine can read that folder but not write it, so only a real yes unlocks one window, once.
+Its ``tabs.py`` notes which conversation opened or used each tab in One's hidden browsers (One closes them).
 """
 
 from __future__ import annotations
@@ -798,7 +797,30 @@ def restart_log(line: str) -> None:
         pass
 
 
-def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **_: Any):
+def _sibling(name: str, fallback: Any) -> Any:
+    """tabs.py, words.py, activity.py next to this file, also loaded as a plain file (tools/*-check.py). One that won't
+    load never costs the guard itself: only what it adds is missing."""
+    try:
+        import importlib
+        return importlib.import_module(f".{name}", __package__)
+    except Exception:
+        try:
+            import importlib.util as u
+            spec = u.spec_from_file_location(f"one_browser_guard_{name}", Path(__file__).with_name(f"{name}.py"))
+            mod = u.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+        except Exception:
+            return fallback
+
+
+TABS = _sibling("tabs", type("NoTabs", (), {"safely": staticmethod(lambda fn, log=None: lambda **kw: None), "before": None, "after": None, "session_end": None}))
+WORDS = _sibling("words", None)  # words.py: One's own buttons in place of screens One doesn't have, in tool results
+ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
+
+
+def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
+    TABS.safely(TABS.before, log)(tool_name=tool_name, args=args, session_id=session_id, **kw)
     try:
         args = args if isinstance(args, dict) else {}
         what = restart_tool(tool_name, args)
@@ -839,42 +861,18 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
         return None
 
 
-# --- One's own words for the engine's tool messages -------------------------------------------------------------
-# The engine's tools were written for another app: they tell the model to send people to "Desktop → Settings →
-# Passwords & Logins", "Settings → Credential Vault", `hermes vault add` or "the desktop Settings → Browser section".
-# One has none of those, and the model repeats them to the person (EK was sent hunting for a Settings screen). Every
-# tool result passes through here before the model sees it; the screens are swapped for One's real buttons.
-_ARROW = r"\s*(?:→|\\u2192|->)\s*"
-_PASSWORDS = "click Connections at the top of One, then Passwords, and connect their password manager (or sign in themselves on the site in the hidden browser)"
-SCREEN_FIXES = [
-    (re.compile(r"run `hermes vault add`(?: in a terminal)?,? or (?:use|in the desktop app open) (?:Desktop" + _ARROW + r")?Settings" + _ARROW
-                + r"(?:Passwords (?:&|\\u0026|and) Logins|Credential Vault)"), _PASSWORDS),
-    (re.compile(r"(?:Enable it in config\.yaml \(browser\.use_real_profile: true\) or )?the desktop Settings" + _ARROW + r"Browser section"),
-     "Their own Chrome is connected in Connections at the top of One (Browser, then Chrome, then Connect; One copies its sign-ins into a hidden browser)"),
-    (re.compile(r"(?:Desktop" + _ARROW + r")?Settings" + _ARROW + r"(?:Passwords (?:&|\\u0026|and) Logins|Credential Vault)"), "Connections, then Passwords"),
-    (re.compile(r"(?:Desktop" + _ARROW + r")?Settings" + _ARROW + r"Browser"), "Connections, then Browser"),
-    (re.compile(r"`hermes vault add`"), "Connections, then Passwords"),
-]
+def on_transform_tool_result(**kw: Any):
+    return WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
 
 
-def one_words(text: str) -> str:
-    """The same message with One's real buttons in place of screens One doesn't have."""
-    for rx, to in SCREEN_FIXES:
-        text = rx.sub(to, text)
-    return text
-
-
-def on_transform_tool_result(tool_name: str = "", result: Any = None, **_: Any):
-    try:
-        if not isinstance(result, str) or ("Settings" not in result and "hermes vault" not in result):
-            return None
-        fixed = one_words(result)
-        return fixed if fixed != result else None
-    except Exception as e:  # never break a tool result because the rewrite failed
-        log(f"screen-words error on {tool_name}: {e}")
-        return None
+on_post_tool_call = TABS.safely(TABS.after, log)
+if ACTIVITY:
+    on_post_tool_call = ACTIVITY.hook(on_post_tool_call, log, change=change_tool, home=hermes_home, segments=split_segments, tokens=_tokens)
+on_session_end = TABS.safely(TABS.session_end, log)
 
 
 def register(ctx) -> None:
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("transform_tool_result", on_transform_tool_result)
+    ctx.register_hook("post_tool_call", on_post_tool_call)
+    ctx.register_hook("on_session_end", on_session_end)

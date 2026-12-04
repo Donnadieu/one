@@ -3,6 +3,380 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A GitHub backup over SSH needs no Keychain (0.9.166, Dec 3 2026)
+
+Dec 3, 02:51 AM: with the Mac locked, every GitHub backup stopped. gh keeps its sign-in in the login Keychain, which
+locks with the Mac, so `gh auth token` gave nothing; the brain's own backup said "GitHub isn't signed in" every hour,
+and a plain `git` falls back to the osxkeychain helper, which can put a Keychain window up. Omar: take the backups' sign-in
+out of the Keychain, and no Keychain window from them.
+
+**Picked: a copy whose `origin` is SSH (`git@github.com:owner/name.git`) is sent with its own key** (the room's
+`core.sshCommand`, no passphrase, no agent, `credential.helper` empty), never through gh: `GitHubBackup.signIn`. Its hourly
+look at GitHub (private? shared?) still uses gh and simply waits while the Mac is locked. The daily and hourly checks (`GitHubVerify.fetch`, `confirm`) read an SSH copy with its key too, so a
+working key counts as signed in and no "GitHub isn't signed in" alert goes out (Omar got one for Co-Founder at 7:03 AM). `BackupGit.token` doesn't ask the
+Keychain at all while the screen is locked. **Rejected:** reading the token from KeePass (One opens KeePass with a master
+password kept in the same Keychain, also shut while the Mac is locked) and keeping a token in a plain file. HTTPS copies
+work as before. Guarded by the SSH lines in `--test-github-backup`.
+
+## A message going into one helper holds up nobody else (0.9.165, Dec 2 2026)
+
+Dec 2, 10:38 to 10:55 PM: a tell to one helper waited behind that helper's 26-minute turn (the engine runs a `/steer`
+that finds no turn of its own to steer as a queued prompt). While it waited, the main chat's reply, ready in the engine
+at 10:46:44, only showed after Omar pressed the top Stop, and two finished helpers said "No progress" until nudged.
+Every turn's end waited on one app-wide `steeringNow`.
+
+**Picked: one in-flight message per conversation** (the main chat or one helper). A turn's end waits only for its own
+conversation's message, and messages to different helpers go in side by side, still one at a time and in order for each.
+**Rejected:** a time cap on the wait (a message still on its way into that same helper belongs to its turn; cutting the
+wait would mark it done while the engine runs the message). Guarded by `SteerGateCheck` in `--test-helpers`.
+
+## The bug button opens a Report a bug window (0.9.163, Dec 2 2026)
+
+Omar: "All I saw was what went wrong at the bottom of the chat but it was not clear to me that I was entering a bug
+report… I don't have the audio set up right now so it's very silent."
+
+**Picked: one window, the same glass sheet as a bot's About/Edit** (Claude Design "Report a bug - Glass sheet", approved
+by Omar). Its ladybug, title and boxes say "bug report", so it reads with the sound off. They must write what went wrong:
+Send stays off until they do. The assistant asks at most two short questions inside the window, in a conversation of
+its own; nothing goes to the main chat. The exact report, then Send. **Rejected:** the chat flow of 0.9.161 (it looked
+like any other message), and attaching a picture of the window (Omar: "no attaching pictures or anything like that";
+a picture can show the chat, and the report is public). Guarded by `--test-bug-report` parts 4 and 5, which render
+each step and read its words back.
+
+## Connections icons stay tappable while one is open (0.9.162, Dec 2 2026)
+
+EK: "When I'm selected in email I can't click to the other icon." Connections and the setup tour share one canvas
+(`WorldCanvas`). Its `picking` flag means two things: the look (the others dim) and, before, whether taps land.
+
+**Picked: taps are their own flag (`tapAlways`), on for Connections, off for the tour.** The tour keeps ignoring taps
+while the assistant talks over the icons; Connections dims the others but every icon answers, and switching clears
+the way picked under the last one. **Rejected:** `picking: true` in Connections, which would lose the dimming that
+shows which one is open. Guarded by `--test-connections-switch` (real clicks, a picture after each switch).
+
+## The bug button (0.9.161, Dec 2 2026)
+
+A user asked for an easy way to report bugs; Omar approved the design.
+
+**Picked: one ladybug at the top right, and the chat does the rest.** No form, no new screen or setting. The
+assistant asks "What went wrong?" and at most two follow-ups, then writes one hidden `[bug-report: …]` line. One adds
+its own facts (version, macOS, what it was doing, its AI, the week's ERROR lines), so the person is never asked for
+logs.
+
+**Picked: show the exact report, send only on Send.** The ask-before-posting rule: the card under the reply is the
+whole report, already cleaned of names, emails, phones, home folders, keys and passwords. Don't send means nothing
+leaves. The assistant can't send it.
+
+**Picked: a tiny relay, not a GitHub key in the app.** A Cloudflare Worker (`relay/one-bugs`) holds a fine-grained
+key that can only touch this repo's issues, and limits each random install id to 5 reports a day. A key inside a
+public app would be anyone's.
+
+**Rejected: an email address or a form on the website.** Both need the person to leave One and type it all again,
+and neither can add One's facts.
+
+## Every bot and every room's AI has a soul (0.9.157, Dec 1 2026)
+
+Omar: "every agent and every room will need to have a soul." A soul (`SOUL.md`) says what a bot or room AI owns, the
+goal it answers to (with a date), where it comes from, and what it does alone, asks first and never does.
+
+**Picked: One reads it; the gate is said after it.** A bot's sits next to its `bot.md`; a room AI's at
+`<room>/agents/<ai>/SOUL.md`, where Omar's rooms and the kit keep it (0.9.158; 0.9.157 read `<room>/SOUL.md`, which
+still counts). It goes into a bot's rules
+once per conversation (NoteCache), into its routines' runs (engine plugin `one-souls`: routines run in the gateway under
+`local-…` ids, so the plugin finds the job by the engine's admission or its stored prompt), and into a room AI's prompt
+once per conversation, then one line. Cut at 4,000 characters. `Souls.gate` follows every soul: policy.yaml and asking
+before sending, spending, posting or deleting win.
+
+**Picked: the flows end in a tag line and One writes the file** (`[bot-soul: …]`, `[room-soul: …]`), so the shape is
+the same every time and a check can prove it. A rebuild keeps the old one as `SOUL.before-<date>.md`.
+
+**Picked: one "needs a soul" item a day at most, each bot or room AI once ever, never Nyx** (unless `soulNyx`), only on
+this Mac's screen. More than that reads as nagging.
+
+**Rejected: shipping the course kit's soul-builder.** Its license forbids it (see "Never bundle the Next Badge Kit");
+One ships its own recipe in its own words, and never overwrites a room's own copy.
+
+**Guard.** `SoulsCheck` (in `--test-helpers`) and `tools/souls-check.py` (preflight). Red on the checks-only commit
+(run 46800719217), green with the change.
+
+## Backup: shared rooms and the brain's own files to GitHub too, and a verify command (0.9.156, Nov 30 2026)
+
+**Asked (Omar, Nov 30 2026).** "Complete synchronization between iCloud (or whatever we have locally) and GitHub. If
+we ever get iCloud deleted or something happens to my local computer, we always can go and load my brain anywhere in
+the world." Shared rooms to his own private copy (never shared with anyone), every file, placeholders downloaded
+first and never sent empty, `confidential/` encrypted, a verify command, a daily check, the brain's own files too.
+
+**Picked.**
+- A shared room's working copy lives in One's folder (`<support>/backup/shared/<copy>`), never in iCloud; files go
+  one way, iCloud to the working copy. It starts each send from GitHub's latest, so iCloud always wins and nothing
+  from GitHub ever reaches the room. This replaces the old mirror routine (`cofounder_room_sync.py`), which is paused
+  once this ships, so there is one writer.
+- Its copy: the one it has, else a private copy whose `one-room.json` has the same title (Co-Founder's
+  `cofounder-room`), else a new `<title>-room`. Refused when public or shared with anyone (collaborators or invites).
+- A file gone from the room leaves the latest copy (history keeps it), but never when most of the room is gone at
+  once: that is iCloud lost, the very thing the backup is for. The owner's own `confidential/` kept only on GitHub stays.
+- iCloud stand-ins (`.<name>.icloud`) and files whose contents are still in iCloud (`SF_DATALESS`) are asked for and
+  left as they are on GitHub; tried again each minute until they arrive.
+- The brain's own files back up only when the brain already has a GitHub copy (adopted, never made). Room folders not
+  linked in stay out; linked rooms point at their own latest backup, so `git clone --recursive` brings all back.
+- `verify` fetches and compares file lists and contents; files kept on the Mac on purpose and the owner-only folder
+  are counted apart. The daily check says each room over a day behind once a day, in One and on the phone.
+
+## The main assistant knows what every bot did (0.9.155, Nov 30 2026)
+
+**Problem.** Omar changed his X profile to VCFG through the VCFG bot's own chat, and the main chat didn't know. Omar:
+"You are my chief of staff, so you should know what every single bot is doing at any time." Her bot note only said
+each bot's state and where its room lines were; nothing told her what a bot had changed.
+
+**Picked.**
+- One log of actions (`<support>/activity/log.jsonl`: time, who, what, where, link), fed two ways: the bot's or
+  helper's own `[did: what | where | link]` lines (hidden, taken out of its reply), and what the engine plugin saw it
+  do (`one-browser-guard/activity.py`: routines added, changed, paused or removed; posts, messages, pushes, releases,
+  installs; files changed or deleted in a room). What a browser click did can't be read from a tool call, so the
+  helper's own line is the main way in; the plugin is the backstop for the clear-cut tools.
+- Every line she hasn't seen goes in her next turn's note, "Bots since you last looked", at most 10 with "and N more".
+  A good morning or status report gets one line per bot from the log and its room's tagged lines.
+- A private room's bot (Personal, Nyx) is a headline everywhere outside its room, the log included; the detail is
+  written only to its own room's memory, tagged with the bot.
+- Cheap: the same thing again in a day is dropped (seen again: counted on its line), and a said line about something
+  the plugin already saw takes that line over instead of adding one. A bot's own room notes add nothing.
+
+**Rejected.** Telling her every bot's whole chat each turn (costly, and private rooms would leak). Only the plugin
+(misses the browser, which is how the X profile was changed). Only the bot's own line (misses a bot that forgets).
+
+**Evidence.** BotActivityCheck (part of `--test-helpers`) and tools/activity-check.py, red on the stubs first
+(PR #183), green with the fix.
+
+## Setup takes one answer per step (0.9.154, Nov 29 2026)
+
+**Problem.** A friend setting One up tapped an option that didn't answer at once, kept tapping, and on the next
+screen every tap had gone to the assistant as a message: it replied several times in a row. Each tap started its own
+answer, the step functions took every one, and the chat sent the same words again as Next up.
+
+**Picked.**
+- One entry point for every setup tap and Enter (`Model.setupAnswer`, SetupTaps.swift). The first one locks the
+  screen before any wait (dimmed, "Working…"); the lock opens when the step is over, moved on or not. A failure leaves
+  the same screen unlocked with a plain line (setting up the memory failing used to move on anyway).
+- A tap whose event is older than the screen, or lands in its first half second, was meant for the screen before.
+- Underneath the lock, each step function takes one answer at a time and only for its own step (`answering`), and
+  `send` drops the same words again while the first are still on their way (3 s, waiting Next up, or the turn being
+  answered); a choice row is off while one of its choices waits Next up.
+
+**Rejected.** A timer that ignores taps for a fixed time after each tap: too short and the slow step still takes
+them, too long and a quick person is ignored. Disabling only the tapped button: the next screen still took the taps.
+
+**Evidence.** Scenario `setup-taps` of the corrections check (SetupTapsCheck.swift): red on 0.9.153 (five Enters
+showed five answers, a chat choice tapped five times sent twice, a failure gave no line), green with the fix.
+
+## Backup: each room to its own private GitHub copy, quiet on success (0.9.153, Nov 29 2026)
+
+**Asked (Omar, Nov 29 2026).** Backup places in One, two for now so nothing broken ships: the nightly locked copy in
+iCloud (kept as it was) and GitHub. A Backup card in Connections (there is no settings screen). Each room its own
+private copy, rooms made later too; a public one refused; `confidential/` encrypted with its key for the password
+manager; backed up on every save, a nightly catch-up and retries; only a failure is ever said, in One and on the phone;
+secrets never sent; rooms already backed up adopted as they are. Then (same day): GitHub is for a room's notes, never
+for general folders such as Made by Iris, and big or media files stay on the Mac until he decides.
+
+**Picked.**
+- Only `My Brain/<name>-room` folders. A shared room stays in iCloud: its notes belong to every member, and Omar's
+  Co-Founder room already has its own mirror routine (`cofounder_room_sync.py`) that a second writer would fight
+  (it would read One's copies as edits made on GitHub).
+- A room with an `origin` on GitHub is adopted untouched (copy, history, `.gitattributes`); with nothing waiting it
+  makes no trip to GitHub at all. A new room: `git init`, `confidential/**` encrypted, key exported to
+  `~/Documents/brain-keys/` (owner only), a private copy named after its folder; a same-named copy that is public or
+  already holds notes is refused, never mixed.
+- Secrets by name and by content and big files (`tooBig`: every video and sound file, pictures and documents over
+  5 MB, any binary over 5 MB, anything over 25 MB) are unstaged and listed in the room's own `info/exclude`, never in
+  its `.gitignore`; the card says how many stay on the Mac.
+- Debounce by the room's `git status` plus each changed file's size and time: 30 s quiet, 10 min at most. Offline or
+  asleep: retries at 1, 5, 15, 30, 60 min and on wake; one notice for every room held up after an hour. What only
+  they can fix (public, not signed in, newer changes from another computer, encryption) is said at once, once.
+- Sign-in: GitHub's own device flow through gh (a one-time code typed on github.com), and git uses only gh's helper
+  with the backup's own account, never the Mac's other saved GitHub accounts.
+
+**Rejected.** A `.git` inside a shared iCloud room (it would sync to every member); copying the Co-Founder room into a
+second repo (a duplicate next to its routine's); a message on success.
+
+**Guard.** `One --test-github-backup` (preflight part 2, stand-in GitHub of local folders, real git-crypt). Red on the
+stub (run 46302470162), green with the feature (run 46305235496).
+
+## Routines: one fixer per shared cause; none when the next run already worked (0.9.152, Nov 29 2026)
+
+**Problem.** On Nov 28 Claude's sign-in went missing for the engine ("[blocked_config] provider credential missing: No
+Anthropic credentials found"). "Email triage (4 PM + 8 PM)" failed at 5:44 PM, "Forge X replies (evening)" and "Forge
+release" at 6:57 PM, and each got its own fixer helper (`care-log.jsonl`: three `fixer` events), all chasing the same
+cause. The same night "Co-Founder room sync" (every 6 minutes) failed on "Could not resolve host: github.com" and got a
+fixer, though its next run minutes later worked.
+
+**Picked.**
+- A shared cause is read from the run's own words (`sharedCause`): the AI's sign-in or the network. The first routine
+  failing on it starts ONE fixer about the cause ("Fix the AI sign-in", "Fix the network"); another failing on it within
+  2 hours joins it (`State.causeFixers`): no new helper, the fixer is told about it (`tell`, the [tell-helper: …] path).
+  Several in the same minute get one fixer whose brief names them all. A routine of the group working again ends it.
+- A failed routine whose next run is under 15 minutes away waits for it (`State.waiting`): the run works, no fixer
+  (`fixer_skipped`, "next run worked"); it fails too, or doesn't come within 10 minutes of its time, the fixer starts.
+  Not while a blocker holds the routine (it's paused, so no run is coming).
+- The weekly line names these causes ("AI signed out", "Network down") instead of "Signed out" and "Other".
+
+**Rejected.** Delaying every fixer a few minutes to gather failures (a daily routine's fixer would wait for nothing, and
+the join already catches later ones); grouping every cause ("Other" or a rate limit on one site says nothing about
+another routine's failure).
+
+## Release checks: one red check never hides the rest (every workflow); the routine check installs its Anthropic SDK; smooth takes 3 tries (0.9.150, Nov 28 2026)
+
+**Problem.** Since 0.9.148 the fresh-install check failed on every tag and release (v0.9.148, v0.9.149) at "Routines
+through the real engine", with only "engine python not found", and GitHub skipped the eight real-engine checks after it.
+The cause: `tools/routine-stall-check.sh` looked for an engine python that already imports `anthropic`. The Anthropic
+SDK is an optional engine extra that the engine installs itself on the first Claude call (`pm.ensure_import`), so a
+brand-new engine never has it; the check passed only on a Mac that had used Claude. Separately, the `smooth` check
+failed about 1 push to main in 3, each time one budget by a hair on its single try (keystroke p95 40.2-48.5 ms of 40,
+a bot's chat opening 127-137 ms of 120, hitches 8.2-9.7% of 8%), a different budget each time: runner noise.
+
+**Picked.**
+- The routine check boots onto the engine's committed dependency set the way the engine's own processes do
+  (`pm.environments.activate_dependencies`, as `hermes_bootstrap` and `cron/worker_bootstrap.py` do): on the newer
+  engine layout a python started directly has only the base venv (no ruamel.yaml). The Anthropic SDK the engine pins
+  (its pyproject's `anthropic` extra) goes in a throwaway folder, added with the engine's own uv when it is missing
+  and searched after the engine's own packages (the engine is never changed); then it runs with lazy installs off as
+  before. Tried first on the runner and dropped: the engine's own lazy install (refused from a python started
+  directly), `hermes pm install --extra anthropic` (stops on a test install without ffmpeg, node and ripgrep), and a
+  `uv pip install` into the venv (lands in the base venv the engine doesn't boot from).
+  It prints the import error if it still finds no python.
+- In fresh-install, every check after the install runs `if: !cancelled() && steps.install.outcome == 'success'`, so
+  each check reports on its own and the job still fails if any did. Nothing runs without an engine.
+- The same hole sat in every other workflow: in `rules.yml` a red identity check skipped all nine rules after it, and
+  in `preflight.yml` a red formatting check skipped preflight part 1. Every step after a job's first check now says
+  `if: !cancelled()` (plus `steps.<id>.outcome` when it needs an earlier step), and the new
+  `one-lint: red-step-hides-rest` refuses a workflow step after a check that relies on the default `success()`, so
+  the next workflow change can't bring it back.
+- `smooth`: a measurement over budget is taken again, up to 3 tries, and fails only when every try is over. Budgets are
+  unchanged. A shared runner only adds time; a real slowdown is over on every try.
+
+**Rejected.** Raising the 120 ms / 40 ms budgets (the passing runs sit far under them: a bot's chat opens in 40-96 ms,
+keystroke p95 12-36 ms, so they're not wrong); preinstalling every engine extra in `--install-test` (a real person gets
+the SDK on first use, and the check should not hide a different install path); `continue-on-error` (it would turn a
+failed check green).
+
+## The phone chat saves helper lines as written; a promise with no line gets one silent correction (0.9.149, Nov 28 2026)
+
+**Problem.** On Nov 28 the Telegram chat got five or more "Nothing started… Say go" notes in one morning, twice right
+after Omar complained: replies said "I'm sending a helper to set up Cal.com:" or ended in a hand-written "↳ Passed on
+to Cal.com booking setup", with no line. The cause was One's own phone plugin: it cut the helper lines out in
+`transform_llm_output`, whose result is what the engine stores and replays, so a long chat showed only "↳" receipts
+and never a real line, and the model copied the receipt.
+
+**Picked.** What's saved is the reply as written, with its real lines, and never a receipt (a "↳" line the assistant
+typed itself comes off first). The cut and One's receipts happen only on the way out, inside the gateway's last step
+before sending (`gateway.run._sanitize_gateway_final_response`, wrapped once by the plugin; every delivery path,
+crash-left replies included, imports it by name). A reply that says a helper is being sent or told with no line gets
+one silent correction turn (the same main model, this chat's recent messages) that must answer with only the missing
+line(s); they're added to the reply, handed to One, and the person sees only the fixed reply. Only if that fails too
+do they get a one-line note. **Rejected:** more prompt text (it was already there and was copied around), saving the
+cut text with a different receipt shape (still a finished-job shape to copy), and patching the engine's gateway files
+(lost on every engine bump). **Evidence:** `tools/phone-tags-check.py` replays the Nov 28 replies
+(`tests/fixtures/phone-tags/nov28-missing.json`) with a stand-in assistant: 42 checks failed before, all pass after;
+`tools/phone-choices-engine-check.sh` runs the same through the pinned engine's own turn end and send step. Not tested:
+a live correction turn against a real model.
+## A routine's quiet reply is cut off at 4 minutes and the same turn goes again (0.9.148, Nov 28 2026)
+
+**Problem.** Nov 25 2026 "Forge release" and "Forge X replies (afternoon)" failed after 4343 s (72 min), Nov 27
+"Then It Clicked: long video" after 661 s, all with "Operation interrupted: waiting for model response", and every
+step they had done went with the run. The logs (agent.log, pmset): the Mac was in lid-shut sleep with dark wakes.
+The model reply sent nothing while it slept; at each dark wake the engine's stall timer fired late (940-1023 s past
+its 240 s), its retries ran into a network that was not back yet, and then the session lease, whose 300 s deadline
+had passed during the sleep, hard-stopped the turn ("Session turn lease refresh stayed locked through its lifetime"
+then "interrupted_during_api_call(session_turn_lease_lost)"). The engine also allows 900 s of silence for a model
+on this Mac. Cron runs a failed turn again only when it never reached the model (`cron/unreachable_retry.py`), and
+then from scratch.
+
+**Picked.** An engine overlay hooked into `cron/scheduler.py` (`tools/overlay/cron/one_routine_stall.py`,
+`Installer.applyRoutineStall`), routines and their own helpers only. A streamed reply quiet for
+`ONE_ROUTINE_STALL_SECONDS` (240 s) is cut off. A turn that still ends on the model with no person behind it (a
+lapsed lease, the turn watchdog, retries run out on an unreachable AI) waits until the AI's address takes a
+connection (every 15 s, up to 30 min, its run claim kept fresh) and runs the same turn again, its messages so far as
+history, so a finished upload or post is not done twice; at most 3 times a run.
+
+**Rejected.** Changing the lease (it guards the transcript against a second process; a new turn takes a fresh
+one). Capping non-streamed calls (they send nothing until done, so silence there is not a stall). Re-running the
+whole routine (redoes finished steps). A Stop, a gateway restart, a rate limit, a billing or sign-in wall: never
+retried.
+
+**Checked.** `tools/routine-stall-check.py`, the real engine with a stand-in Anthropic model: a stalled stream is
+cut off in 3 s (the test limit) and, the Mac "sleeping" through one (the lease's own path), the routine waits for
+the stand-in to listen again and finishes with its upload done once. Before the overlay: still waiting at 60 s, and
+"Operation interrupted: waiting for model response".
+
+## No third-party course material in One; the co-founder room is a normal room (0.9.147, Nov 27 2026)
+
+**Problem.** `build.sh` bundled the whole private brain starter with `git archive HEAD`, and the starter carries a
+third-party course kit in `templates/cofounder-room/` (framework cards, its own skills, `kit.yaml`, its licence) that
+may not be passed on. It shipped inside every public One from 0.4 (Oct 23 2026) to 0.9.146, and a new co-founder
+room was copied from it.
+
+**Picked.** One bundles the starter's own files only. `tools/brain-starter-bundle.py` archives the starter without
+`templates/cofounder-room`, takes out the few lines of its docs that pointed at the kit, swaps its private licence
+note for One's MIT terms (the starter's own files are by One's author), and fails the build if any kit file or word
+is left. Every room kind, the co-founder room too, is built from `templates/room` (with its own `brain/company.md`
+hub). A room that already exists is never touched: no delete, move or rewrite on install or update. The rooms, the
+personal room by default, a new room only when the rules differ, AGENTS.md/BRAIN.md/HELP.md, owner.yaml,
+starter.yaml and the brain's own skills are unchanged. Every release before 0.9.147 was deleted from GitHub (the tags
+stay: the repo itself never held the kit). **Rejected:** keeping the kit for licensed members only (One is public
+and has no way to tell), and rewriting the starter repo (the owner keeps his own licensed copy there). **Evidence:**
+`make check` (`brainstarter`: a poisoned stand-in comes out clean, and each kind of leftover is caught),
+`BrainKitCheck` in `One --test-guards`, the fresh-install workflow's check on the released app, and unzip-and-grep of
+the released One.dmg and One.zip.
+
+## A bot's room is its only source of truth (0.9.147, Nov 25 2026)
+
+**Problem.** Omar, Nov 25 2026: "Ideally we want to have the brain and the rooms be the source of truth and never have
+a discrepancy between bots and rooms." Bots kept their own log in `bots/<slug>/memory.md`, so what a bot knew and what
+its room said drifted apart.
+
+**Picked.** A bot's start context (`BotRoom.context`) = its memory.md **Rules** and **Working state** (never the
+Archive) plus the room's lines tagged `[<bot name>]` from the last 14 days of `memory/*.md` and `vault/` (never
+`confidential/`, newest 60). New facts are appended to `<room>/memory/<today>.md`, tagged; `BotRoom.record` does the
+same for a kept helper's first line. Renames keep old tags via `BotInfo.was`. **Rejected:** keeping memory.md as the
+log and syncing it into the room (two copies drift again). **Evidence:** `BotRoomCheck` and `BotsManageCheck` in
+`One --test-helpers` (PR 172, RED run 45656844793 then green).
+
+## A turn a restart cuts is picked back up at the root, on every surface (0.9.146, Nov 22 2026)
+
+**Problem.** Nov 10-22, One's nightly review saw "your answer was lost to a restart" 12 times, after PR 150 (0.9.134)
+too. Evidence (state.db, gateway.log, one-gateway-guard.log): 40 engine stops, ~20 of them One update installs; each
+ran the engine's drain with `agent.restart_drain_timeout: 0`, settled every person's turn in flight `interrupted`
+(333 admissions) and wrote "this turn was interrupted and will not be run again. Send your message again" into the
+conversation and onto the stream (`owner_stop_notice`). The engine never runs that turn again. PR 150 only hid those
+words on One's screen and carried a helper's own words into its pick-up: the conversation still said them (so the
+review kept counting), the phone chat was never covered (Nov 11 "Yes go ahead" was lost), and the main chat's retry and
+every Next up message (taps included) lived in memory only, so a One restart dropped them.
+
+**Picked.** Durable before the turn starts, replayed once after any restart: One writes the main chat's turn and
+everything waiting to `<support>/turns/pending.json` (fsync'd) before it goes to the engine and sends what's left again
+once at launch (`TurnJournal.swift`; the engine's own record decides "answered after all"; 2 pick-ups max; stale after
+2 h). The engine plugin `one-restart-replay` replaces the engine's words at their one source with One's line, keeps a
+phone-chat turn the restart cut on disk and sends it again once when Telegram is back. **Rejected:** a non-zero
+`restart_drain_timeout` (updates and quits would hang on long helper turns, and a kill still cuts them); patching the
+engine's admission state machine to re-queue interrupted turns (deep, version-bound, and One already re-sends its own
+turns, so ACP turns would run twice); hiding the words again in more places (PR 150's approach). **Evidence:**
+`tools/restart-replay-check.sh`, `tools/restart-replay-plugin-check.py`, `tools/restart-replay-engine-check.sh`,
+`TurnJournalCheck` in `One --test-helpers`.
+
+## Recipes stay small by themselves; lessons live next to them (0.9.145, Nov 22 2026)
+
+**Problem.** Recipes (SKILL.md) only grow. The nightly review could add a lesson only to a recipe under 12 KB and
+listed the rest as "too big", so the most used ones never learned: one-assistant-dev reached 98 KB and 26 of the
+brain's recipes were over the limit. A lesson that came back was written as a new line each time.
+
+**Picked.** A size limit in code (12 KB, `RecipeTidy.limit`). Before every nightly review, on suggestion nights too,
+any recipe over it is split: `SKILL.md.bak-<date>` first, long sections word for word into new `references/<topic>.md`
+files (never written over), the frontmatter, overview, key-rule sections that fit and a one-line index left in
+SKILL.md. Every non-empty line of the old SKILL.md must be in the new files, checked in memory and again from disk;
+otherwise it is put back exactly as it was. Lessons live in `LESSONS.md` next to the recipe, linked from it, one line
+per lesson id: `One --improve lesson add` merges a repeat (dates widen, count goes up), and it is the review's only way
+to add one. Old `## Lessons` sections move there. One line in the morning brief, no question. **Rejected:** asking
+the person before each split (he asked for it to happen by itself), summarising sections (loses words), and capping
+lessons inside SKILL.md (they'd still compete with the recipe for space). **Evidence:** `RecipeTidyCheck` in
+`One --test-nightly` (preflight), red on the stub commit, green after.
+
 ## Bots: a helper you keep, as moons on the left (0.9.123, Nov 17 2026)
 
 **Problem.** Omar's friends use Grok Bot, Meta's Muse and OpenAI's dots; his friend Danny keeps a Growth bot and an

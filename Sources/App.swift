@@ -14,6 +14,11 @@ import UniformTypeIdentifiers
 
 final class OneDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A test or a render prints one line at a time, even into a file or a pipe: CI's log then stamps each line
+        // with the moment it happened, so a slow check shows where its time goes (buffered, it all came at the end).
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--test") || $0.hasPrefix("--render") }) {
+            setvbuf(stdout, nil, _IOLBF, 0)
+        }
         if CommandLine.arguments.contains("--print-profile") {
             print(Access.profile())
             exit(0)
@@ -66,7 +71,8 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
         }
         if HumanCheckLive.launch() || HandoffQA.launch() || HelperStress.launch() || WindowGuardCheck.launch() { return }  // test modes
         if MessageHistoryCheck.launch() || MessageHistoryClickCheck.launch() || MessageTypingPerfCheck.launch() { return }  // --test-message-* checks
-        if ResetCheck.launch() { return }  // --test-reset (tools/reset-check.sh)
+        if ResetCheck.launch() || BugReportCheck.launch() { return }  // --test-reset (tools/reset-check.sh), --test-bug-report
+        if ConnectionsSwitchCheck.launch() { return }  // --test-connections-switch (ConnectionsCheck.swift)
         if CommandLine.arguments.contains("--test-helpers") {
             TestWorld.enter()  // stand-in engine calls, in-memory saved helpers; run with ONE_SUPPORT_DIR set to an empty folder
             guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {
@@ -349,6 +355,7 @@ struct Entry {
                     ("cw-passwords", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Passwords"))),
                     ("cw-calendar", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Calendar"))),
                     ("cw-news", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "News"))),
+                    ("cw-backup", BackupCard.render()),
                     (
                         "reader-noscroll",
                         AnyView(
@@ -402,13 +409,17 @@ struct Entry {
                     ("long-panel", AnyView(EmptyView())),
                     ("message-history", MessageHistoryRender.scene(open: true)), ("message-history-closed", MessageHistoryRender.scene(open: false)),
                 ]
-                for (name, v) in views + HelperStopScene.renders + (GoalRender.names + BotsRender.names).map { ($0, AnyView(EmptyView())) } {
+                for (name, v) in views + HelperStopScene.renders
+                    + (GoalRender.names + BotsRender.names + BugRender.names).map { ($0, AnyView(EmptyView())) }
+                {
                     if name.hasPrefix("rooms-") {
                         RoomsRender.png(v, "\(out)-\(name).png")
                         print("wrote \(out)-\(name).png")
                         continue
                     }
-                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) { continue }
+                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) || BugRender.draw(name, out) {
+                        continue
+                    }
                     if name.hasPrefix("home-") {
                         let n = Int(name.dropFirst(5)) ?? 10
                         HomeRender.pointFirst = name == "home-pointed"
@@ -464,6 +475,18 @@ struct Entry {
             print(Installer.applyOverlay() ? "overlay ok" : "overlay failed")
             print(Installer.hooksReport())  // human step + standing goals
             exit(0)
+        }
+        if args.contains("--engine-upgrade-test") {
+            // Like --install-test: the engine home stays `hermes` (not the self-test one), so the move is the real one.
+            // CI only, from a test copy, into ONE_SUPPORT_DIR (fresh-install.yml installs an older pin there first).
+            let env = ProcessInfo.processInfo.environment
+            guard env["ONE_SUPPORT_DIR"] != nil, !TestWorld.isProduction(Env.support), env["GITHUB_ACTIONS"] == "true",
+                Bundle.main.bundleIdentifier != TestWorld.productionID
+            else {
+                print("refusing: --engine-upgrade-test runs in CI only, from a test copy, with ONE_SUPPORT_DIR set to a scratch folder")
+                exit(2)
+            }
+            runHeadless { exit(await EngineUpgradeCheck.run()) }
         }
         if args.contains("--install-test") {
             // Fresh-user test: set ONE_SUPPORT_DIR to an empty folder and OPENROUTER_API_KEY.

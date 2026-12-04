@@ -8,7 +8,10 @@ sys.modules["tools.one_human_step"] = hs
 spec.loader.exec_module(hs)
 import tools.browser_vault_tool as bv
 from tools.browser_supervisor import SUPERVISOR_REGISTRY
-from tools.browser_tool_cdp import _get_dialog_policy_config
+try:  # Hermes 0.23: browser.session_cdp; 0.22: tools.browser_tool_cdp
+    from browser.session_cdp import get_dialog_policy_config as _get_dialog_policy_config
+except ImportError:
+    from tools.browser_tool_cdp import _get_dialog_policy_config
 import agent.vault_backends as vb
 
 port = int(os.environ["ONE_HANDOFF_CDP"].rsplit(":", 1)[1])

@@ -28,7 +28,10 @@ enum GateWords {
     static let helper = "starting again"
     static let failed = "I couldn't get ready."
     static let slow = "This is taking longer than usual"
-    static func line(total: Int) -> String { total == 0 ? "Getting ready…" : "Getting ready… picking up \(total) helper\(total == 1 ? "" : "s")" }
+    static func line(total: Int) -> String {
+        if EngineUpgrade.running { return "Getting ready… updating my engine (a few minutes, once)" }
+        return total == 0 ? "Getting ready…" : "Getting ready… picking up \(total) helper\(total == 1 ? "" : "s")"
+    }
     static func back(_ back: Int, of total: Int) -> String { "· \(back) of \(total) back" }
 }
 
@@ -108,7 +111,7 @@ extension Model {
                 let waited = Date().timeIntervalSince(since)
                 if Engine.shared.running, waited > GateTiming.helpersMax {
                     self.openGate()
-                } else if !Engine.shared.running, waited > GateTiming.stuckAfter {
+                } else if !Engine.shared.running, !EngineUpgrade.running, waited > GateTiming.stuckAfter {
                     self.gate = .stuck(GateWords.slow)
                 }
             }
@@ -136,6 +139,7 @@ extension Model {
     /// whenever a helper finishes. Tells the person once per helper, in the chat, on the orb and out loud.
     /// Each one sleeps (`waking`) until its conversation is re-attached, then wakes; the last one opens One.
     func resumeInterrupted() {
+        if Engine.shared.running { replayPending() }  // the main chat's and Next up's, once per launch (TurnJournal.swift)
         guard Engine.shared.running, !paused, helpers.contains(where: { $0.resumeQueued == true }) else { return }
         let picked = HelperTrail.pick(&helpers) { Helpers.brief(assistant: self.assistantName, user: self.userName, task: $0) }
         waking.formUnion(picked.map(\.id))

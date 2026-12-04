@@ -11,6 +11,9 @@ import Foundation
 ///   2026-11-18 night-ask          The nightly review's question shows once in the chat with Yes / Not now; Yes sends
 ///                                 a helper with the ask's own title and job; Not now holds that topic for 7 days; an
 ///                                 ask already answered is never shown again. Red before 0.9.128 (no ask in the chat).
+///   2026-11-29 setup-taps         Five rapid taps on one setup choice with a slow reply send one message and get one
+///                                 reply; the screen locks at the first tap, a failure unlocks it with a plain line,
+///                                 the next screen starts clean (SetupTapsCheck.swift). Red on 0.9.153.
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -99,6 +102,10 @@ extension HelperStress {
             ImproveAsk.section().contains("engine-restart-drops-answer") && ImproveAsk.section().contains("not now"))
         check("a tap on another reply's Yes is left alone", !m.nightAskPick(ImproveAsk.yes))
         _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
+
+        // 2026-11-29 setup-taps
+        print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")
+        await setupTapsCheck(m)
 
         print(fails == 0 ? "corrections ok" : "corrections failed: \(fails)")
         return fails == 0 ? 0 : 1

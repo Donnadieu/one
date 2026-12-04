@@ -29,10 +29,13 @@ enum HiddenTabs {
     }
 
     /// What to do with a browser's pages: nil = leave them, otherwise the pages to close (and whether to open a blank one).
-    static func decide(pages: [BlockedAsk.Page], before: (pages: [String], since: Date)?, now: Date) -> (close: [String], blank: Bool)? {
-        let busy = pages.filter { !blank($0.url) }
+    /// `keep`: tabs a hand-off is on, never closed (TabOwners.neverClose).
+    static func decide(pages: [BlockedAsk.Page], before: (pages: [String], since: Date)?, now: Date, keep: Set<String> = []) -> (
+        close: [String], blank: Bool
+    )? {
+        let busy = pages.filter { !blank($0.url) && !keep.contains($0.target) }
         guard !busy.isEmpty, let before, before.pages == signature(pages), now.timeIntervalSince(before.since) >= after else { return nil }
-        return (busy.map(\.target), !pages.contains { blank($0.url) })
+        return (busy.map(\.target), !pages.contains { blank($0.url) || keep.contains($0.target) })
     }
 
     static func blank(_ url: String) -> Bool { url.isEmpty || url == "about:blank" || url.hasPrefix("chrome://newtab") }
@@ -44,7 +47,7 @@ enum HiddenTabs {
             seen[port] = nil
             return
         }
-        guard let act = decide(pages: pages, before: seen[port], now: now) else {
+        guard let act = decide(pages: pages, before: seen[port], now: now, keep: TabOwners.neverClose(port: port)) else {
             if seen[port]?.pages != signature(pages) { seen[port] = (signature(pages), now) }
             return
         }

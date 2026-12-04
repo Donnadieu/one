@@ -11,6 +11,9 @@ import Foundation
 /// assistant leaves `browser/resync`, never on a plain restart: sign-ins made in the hidden browser itself
 /// (X, through One's window) live only there, and copying Chrome over them signed X out twice on Nov 18 2026.
 /// A copy keeps those sign-ins (one_my_chrome.py merges them back), and a failed one leaves them untouched.
+/// Since 0.9.142 a copy never takes away a sign-in the hidden browser has, and never brings in rows it can't
+/// read (their Chrome seals v10, the hidden browser v11: one such row and Chrome drops the whole site on start).
+/// Proved with a real Chrome in tools/chrome-copy-live-check.py.
 enum MyChrome {
     static var copyDir: URL { Env.support.appendingPathComponent("browser/my-chrome") }
     static var resyncFile: URL { Env.support.appendingPathComponent("browser/resync") }
@@ -76,7 +79,8 @@ enum MyChrome {
         }
         if code == 0, j["ok"] as? Bool == true {
             let n = (j["signs"] as? [Any])?.count ?? 0
-            BrowserKeeper.log("copied Chrome's sign-ins (profile \(j["profile"] as? String ?? "?"), \(n) known sign-ins) into \(copyDir.path)")
+            let kept = j["merged"] as? Bool == false ? "; couldn't merge, so the hidden browser's own cookies were put back as they were" : ""
+            BrowserKeeper.log("copied Chrome's sign-ins (profile \(j["profile"] as? String ?? "?"), \(n) known sign-ins) into \(copyDir.path)\(kept)")
             return nil
         }
         let why = (j["error"] as? String) ?? String(out.suffix(300))
@@ -210,12 +214,15 @@ enum MyChrome {
                 "I use Arc and want you to use my signed-in sites. Say plainly in one line that One copies sign-ins only from Chrome so far, so Arc isn't built yet. Then offer the two ways that work today: if I also have Chrome, I sign in there and connect it in Connections › Browser › Chrome; or you save a login for one site at a time (I type it into the secure box, never this chat)."
         case ("Passwords", "1Password"):
             return """
-                Connect my 1Password. Do it one step at a time and do every part you can yourself:
-                1. Check that the 1Password app and its command-line tool are on this Mac (`op --version`). If the tool is missing and Homebrew is there, install it with `brew install 1password-cli`; if not, tell me to get "1Password CLI" from 1password.com/downloads/command-line.
-                2. Ask me to open the 1Password app, then Settings, Developer, and turn on "Integrate with 1Password CLI". 1Password must be unlocked.
-                3. Run `op vault list`. 1Password may show its own "Allow access" box: tell me to click Authorize there. Never ask for my 1Password password in this chat.
-                4. Check you can see my logins (names only, never a password). If op says it can't read its settings, say exactly what it said.
-                5. Only when that works, run `defaults write ai.forjado.one passwordsWith 1Password` so Connections shows it, and tell me in one line it's connected.
+                Connect my 1Password. One checks it itself; do it one step at a time and do every part you can yourself:
+                1. Run `\(Bridge.exe) --check-connections Passwords 1Password` and tell me its one line in plain words. It asks the engine's own 1Password connection and makes a harmless read through `op` (it counts my logins; never a name or a password). 1Password may show its own Authorize box: tell me to click Authorize there.
+                2. If it says 1Password's command-line tool isn't on this Mac, ask me "Install it now?". Only after my yes, run `\(Bridge.exe) --install-op` (the official, notarized tool from 1Password, into One's own folder; no Homebrew), then run step 1 again.
+                3. If it says to turn on "Integrate with 1Password CLI", that's the one step only I can do: the 1Password app, then Settings, then Developer. Then run step 1 again.
+                4. Never ask for my 1Password password in this chat, and never run `defaults write` for Connections: One shows 1Password as connected only when its own check passes.
+                """
+        case ("Passwords", "Bitwarden"):
+            return """
+                Connect my Bitwarden. Run `\(Bridge.exe) --check-connections Passwords Bitwarden` and tell me its one line in plain words. If Bitwarden's command-line tool isn't on this Mac or isn't signed in, say so and that it comes from bitwarden.com/download (One doesn't install it yet). If it says Bitwarden is locked, say plainly that One can't unlock Bitwarden for me yet, and that KeePass or 1Password work today. Never ask for my master password in this chat, and never run `defaults write` for Connections: One shows Bitwarden as connected only when its own check passes.
                 """
         default: return nil
         }

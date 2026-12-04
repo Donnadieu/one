@@ -21,6 +21,12 @@ extension Model {
 
     /// Started once at launch (App.swift), and by `--test-idle` so the idle cost it measures includes them.
     func startTending() {
+        // Each room to its own private GitHub copy; only a failure is ever said, as One's own line (GitHubBackup.swift).
+        GitHubBackup.notice = { t in Task { @MainActor in Model.shared.enqueue(.line(bubble: t, spoken: t)) } }
+        GitHubBackup.loop()
+        // Every connection's real check once an hour; one that worked and broke is said once (ConnectionCheck.swift).
+        ConnectionCheck.notice = { t in GitHubBackup.say(t) }
+        ConnectionCheck.loop()
         // A step only the person can do (a code, a passkey…) within a second while anything works; a robot check
         // every 4 ticks (BlockedAsk). With nothing at work, every 3 s (a reply starting makes it quick again at once).
         Task { @MainActor in

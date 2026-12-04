@@ -5,6 +5,8 @@ name: fresh-install
 # appears with no questions. A stand-in `git` first on PATH records every call: the brain steps must make none.
 # Branch and tag pushes build One with a stand-in brain starter (the real one is a private repo);
 # a published release is tested as shipped: its own One.zip, which carries the real starter.
+# Every check after the install runs even when an earlier one failed (`!cancelled()`), so one red check never hides
+# the others (0.9.148 and 0.9.149: the routine check stopped the eight after it). None runs without an engine.
 on:
   push:
     tags: ['v*']
@@ -48,7 +50,11 @@ jobs:
           mkdir -p build/app.noindex
           ditto -x -k "$RUNNER_TEMP/rel/One.zip" build/app.noindex
           test -d build/app.noindex/One.app/Contents/Resources/brain-starter
+      - name: The bundled brain starter has no third-party kit material (no templates/cofounder-room, kit.yaml, frameworks)
+        run: python3 tools/brain-starter-bundle.py check build/app.noindex/One.app/Contents/Resources/brain-starter
       - name: Install the engine into an empty One folder
+        if: ${{ !cancelled() }}
+        id: install
         run: |
           APP=$(tools/test-copy.sh fresh "$RUNNER_TEMP/app")
           echo "TBIN=$APP/Contents/MacOS/One" >> "$GITHUB_ENV"
@@ -64,26 +70,43 @@ jobs:
           grep -q KeePassLoginBackend "$RUNNER_TEMP/fresh/engine/agent/vault_backends/base.py"
           test -x "$RUNNER_TEMP/fresh/tools-venv/bin/python"
       - name: The real engine loads the learning cap and holds the review's 6th edit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/learning-cap-engine-check.sh
       - name: Standing goals through the real engine (stand-in model)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/goal-engine-check.sh
+      - name: "Routines through the real engine (stand-in model): a quiet reply is cut off within the idle limit, the same turn runs again once the AI answers, work kept"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/routine-stall-check.sh
       - name: "Hand-offs on pages that exist only in their tab (make handoff): a code from One's card lands in that same tab, a step done in the page is shown live, nothing reopened"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 15
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/handoff-check.sh --no-build
       - name: The real engine answers recent phone messages and lists old ones (one-missed-messages)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/missed-messages-engine-check.sh
       # Was named only on a `[ $CI = 0 ]` line in tools/preflight.sh, which every venue runs with
       # --ci: so the plugin-level check passed while nothing proved the real engine LOADS the guard.
       - name: The real engine loads the browser guard and blocks a visible browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/browser-guard-engine-check.sh
+      - name: "Bitwarden unlocked from One's own box through the real engine (one-vault plugin, _one/rpc): wrong password refused and never echoed, right one unlocks"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/vault-engine-check.sh
       - name: The real engine's Telegram adapter turns a reply's choices line into tap buttons (one-phone-tags)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-choices-engine-check.sh
+      - name: "The real engine never tells a person their turn 'will not be run again'; a phone message a restart cut goes again exactly once (one-restart-replay)"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/restart-replay-engine-check.sh
       - name: Other AIs and thinking levels through the real engine (its list, a key saved its way, levels for chats, helpers and routines)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           cd "$RUNNER_TEMP/fresh"
           ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" perl -e 'alarm 300; exec @ARGV' "$TBIN" --test-other-ais-engine | tee other-ais.txt
           grep -q "^other ais engine ok" other-ais.txt
       - name: First launch on an empty brain (no questions, no git)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/fakebin"
           printf '#!/bin/bash\necho "git $*" >> "%s"\nexit 1\n' "$RUNNER_TEMP/git.log" > "$RUNNER_TEMP/fakebin/git"
@@ -93,3 +116,60 @@ jobs:
           PATH="$RUNNER_TEMP/fakebin:$PATH" ONE_GIT_LOG="$RUNNER_TEMP/git.log" ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" \
             ONE_CLOUD_DIR="$RUNNER_TEMP/cloud" perl -e 'alarm 600; exec @ARGV' "$TBIN" --test-first-launch | tee first.txt
           grep -q "^first launch ok" first.txt
+
+  # An installed One keeps the Hermes it was first installed with unless One moves it (EngineUpgrade.swift). Until
+  # Dec 2026 nothing did: Omar's One ran Hermes 0.22.5 for six weeks after 0.23 shipped (One vs Hermes audit, fix 1).
+  # This installs the PREVIOUS pin into an empty One folder (with its own installer, as the One that shipped it did),
+  # then launches this One on it: the engine must end on this One's pin with every One patch back on.
+  upgrade:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      # The pin of the last released One. Bump it with every HERMES_COMMIT change in build.sh.
+      HERMES_PREVIOUS: bf0203a794a07aac3ff764972ab9087baa4e4f4e
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode on the runner
+        if: github.event_name != 'release'
+        run: |
+          X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+      - name: Build (stand-in brain starter)
+        if: github.event_name != 'release'
+        env:
+          ONE_FAST_BUILD: '1'
+        run: |
+          BS="$RUNNER_TEMP/brain-starter"
+          cp -R tests/fixtures/brain-starter-min "$BS"
+          git -C "$BS" init -q && git -C "$BS" add -A && git -C "$BS" -c user.name=ci -c user.email=ci@localhost commit -qm starter
+          BRAIN_STARTER="$BS" ./build.sh
+      - name: The released app, as shipped
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$TAG" -p One.zip -D "$RUNNER_TEMP/rel"
+          mkdir -p build/app.noindex
+          ditto -x -k "$RUNNER_TEMP/rel/One.zip" build/app.noindex
+      - name: Install the previous Hermes pin, as every installed One has it
+        id: old
+        run: |
+          OLD=$(tools/test-copy.sh upgrade-old "$RUNNER_TEMP/oldapp")
+          echo "$HERMES_PREVIOUS" > "$OLD/Contents/Resources/hermes-commit.txt"
+          curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors \
+            "https://raw.githubusercontent.com/NousResearch/hermes-agent/$HERMES_PREVIOUS/scripts/install.sh" \
+            -o "$OLD/Contents/Resources/hermes-install.sh"
+          codesign --force -s - "$OLD" >/dev/null 2>&1
+          mkdir -p "$RUNNER_TEMP/up"
+          cd "$RUNNER_TEMP/up"
+          ONE_SUPPORT_DIR="$RUNNER_TEMP/up" ONE_INSTALL_ONLY=1 perl -e 'alarm 1200; exec @ARGV' "$OLD/Contents/MacOS/One" --install-test | tee install.txt
+          grep -q "^install: ok" install.txt
+          test "$(git -C "$RUNNER_TEMP/up/engine" rev-parse HEAD)" = "$HERMES_PREVIOUS"
+      - name: "This One moves that engine to its own pin at launch (Hermes's installer), every One patch back on, no recipe on a removed browser tool"
+        if: ${{ !cancelled() && steps.old.outcome == 'success' }}
+        run: |
+          APP=$(tools/test-copy.sh upgrade "$RUNNER_TEMP/app")
+          cd "$RUNNER_TEMP/up"
+          ONE_SUPPORT_DIR="$RUNNER_TEMP/up" perl -e 'alarm 1500; exec @ARGV' "$APP/Contents/MacOS/One" --engine-upgrade-test | tee up.txt
+          grep -q "^engine upgrade ok" up.txt

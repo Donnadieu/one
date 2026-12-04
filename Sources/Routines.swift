@@ -44,6 +44,8 @@ struct Routine: Identifiable, Equatable {
     var shownName: String?
     var shownLine: String?
     var room: String?
+    /// Its failed last run already had a helper on it, so no fixer was started (RoutineCare): who, in plain words.
+    var onIt: String?
 
     /// How the panel draws it. Only a real failure gets the alarm (orange, an X); a routine that finished on purpose,
     /// a paused one, a missed time (the Mac asleep or closed) and one that never ran yet each look calm.
@@ -164,16 +166,22 @@ enum Routines {
         r.times = rep?["times"] as? Int
         r.quiet = quietLately(dir.appendingPathComponent("output/\(id)"))
         r.script = !((j["script"] as? String) ?? "").isEmpty
+        if st == .failed, dir.standardizedFileURL == cron.standardizedFileURL {
+            r.onIt = RoutineCare.onItLine(RoutineCare.load(), job: id, run: j["last_run_at"] as? String ?? "")
+        }
         return r
     }
 
     /// The engine's own record says the last run failed: its status (anything but ok; a report that worked but
-    /// couldn't be delivered still worked), a failure streak, an error left on the job, a schedule it can't work out,
-    /// or the run's report starting with the job's own `[CRON_FAILURE]` line. Nothing else is a failure: a time missed
-    /// while the Mac was asleep or closed, a pause, or a routine that ran all the times it was set to.
+    /// couldn't be delivered still worked, and so does one whose message is still on its way, "delivery_queued", which
+    /// the engine turns into ok or delivery_failed about a second later), a failure streak, an error left on the job, a
+    /// schedule it can't work out, or the run's report starting with the job's own `[CRON_FAILURE]` line. Nothing else is
+    /// a failure: a time missed while the Mac was asleep or closed, a pause, or a routine that ran all the times it was
+    /// set to.
     static func failedRecord(_ j: [String: Any], out: URL?) -> Bool {
         let status = j["last_status"] as? String
-        if let status, !status.isEmpty, status != "ok", status != "delivery_failed" { return true }
+        let worked: Set<String> = ["ok", "delivery_failed", "delivery_queued"]
+        if let status, !status.isEmpty, !worked.contains(status) { return true }
         if ((j["failure_streak"] as? Int) ?? 0) > 0 && status != "delivery_failed" { return true }
         if let e = j["last_error"] as? String, !e.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         if (j["state"] as? String) == "error" { return true }

@@ -56,6 +56,9 @@ final class Model: ObservableObject {
     @AppStorage("userName") var userName = ""
     @AppStorage("interviewOffered") var interviewOffered = false
     @Published var roomInvites: [URL] = []
+    @Published var soulAsk: Souls.Missing? = nil  // a bot or room AI with no soul: one item, once (Souls.swift)
+    @Published var bug = BugGate()  // the bug button's report: shown, then sent only on Send (BugReport.swift)
+    @Published var bugSheet: BugSheet?  // the "Report a bug" window, open (BugSheet.swift, BugReportSheet.swift)
     var clashes: [String] = []
 
     /// `--reset` (devs only): clears ONLY onboarding/setup so the next launch runs the welcome flow again.
@@ -94,6 +97,9 @@ final class Model: ObservableObject {
         }
         reviveRoutines()
         tendRoutineCare()  // a failed routine gets a fixer; a missing sign-in gets ONE needs-you item (RoutineCareTend.swift)
+        tendSouls()  // the recipe in each room, bots' routines with their soul, one "needs a soul" item a day at most
+        tendPresidents()  // each room's president: its chat, kept up to date with the rooms (Presidents.swift)
+        tendHandoffs()  // new request-board rows wake the bot they name; a handoff not picked up gets one flag (HandoffsModel.swift)
     }
 
     /// A routine the engine switched off for good after a cut-off run (RoutineRevive): turn it back on, and say so.
@@ -207,24 +213,42 @@ final class Model: ObservableObject {
             forKey: "bubbles")
         ChatArchive.keep(bubbles)  // everything, by day, so earlier messages go all the way back
     }
-    @Published var step: Step = .pickAI
+    @Published var step: Step = .pickAI {
+        didSet {
+            guard step != oldValue else { return }
+            stepShownAt = ProcessInfo.processInfo.systemUptime  // a tap from before this moment was for the screen before
+            setupProblem = nil
+        }
+    }
+    var stepShownAt: TimeInterval = 0
+    /// A setup step function is at work on an answer (SetupTaps.swift, `answering`).
+    var setupInFlight = false
+    /// The last words sent from the chat, and when (SetupTaps.swift, `repeatSend`).
+    var lastSend: (text: String, at: Date)?
     @Published var signedIn: [Provider: Bool] = [:]
     @Published var signInCode: String?
     @Published var signInNeedsPaste = false
     @Published var signInProblem: String?
     @Published var busy = false
+    /// A setup answer is being worked on: its screen is dimmed and takes no tap or Enter (SetupTaps.swift).
+    @Published var setupWorking = false
+    /// The plain line shown under a setup screen when its answer didn't go through.
+    @Published var setupProblem: String?
     /// Busy with a turn (including the moment before its voice starts). When it ends, waiting messages go next.
     @Published var thinking = false {
         didSet { if oldValue && !thinking { Task { @MainActor in self.nextUpReady() } } }
     }
     /// Messages sent while busy: "Sent to <name>" (went into the running turn) or "Next up" (waiting).
-    @Published var followUps: [FollowUp] = []
+    @Published var followUps: [FollowUp] = [] { didSet { TurnJournal.save(self) } }  // on disk: a restart never loses one
     @Published var editingFollowUp: UUID?
     /// The main conversation's turn is with the engine right now, and has started answering.
     var turnLive = false
     var turnStarted = false
-    var steeringNow = false
-    var steerRetryAt = Date.distantPast
+    /// Conversations ("main" or a helper's id) with a message on its way into their running turn right now. Each one
+    /// on its own: a message stuck going into one helper never holds up another, or the main chat (FollowUps.swift).
+    var steeringNow: Set<String> = []
+    /// A message a conversation's turn couldn't take is tried again after this (per conversation).
+    var steerRetryAt: [String: Date] = [:]
     /// Helpers whose current turn has started answering (they can take a message mid-turn).
     var helperLive: Set<UUID> = []
     /// Everything the main assistant says, in one first-in, first-out line (SayQueue.swift).

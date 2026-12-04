@@ -27,12 +27,19 @@ if [ -n "$LOCK" ]; then echo $$ > "$LOCK/pid"; trap 'rm -rf "$LOCK"' EXIT; fi
 # in <dir>. CI saves that folder between runs, so a pull request only recompiles the files it changed (and what
 # depends on them): seconds instead of about two minutes. File contents are hashed, so a fresh checkout's new file
 # times don't count as changes.
+# ONE_OPT_CACHE=<dir> (the smooth check in CI): optimized like a release, but per file instead of whole-module, so it can
+# be incremental the same way: a pull request recompiles only what it changed instead of 9 to 12 minutes from scratch.
+# Per-file optimizing inlines less across files than a release does, so it can only be as fast or slower: a speed
+# budget it meets, the release meets too.
 OPT=(-O)
 [ "${ONE_FAST_BUILD:-0}" = 1 ] && OPT=(-Onone -wmo -num-threads "$(sysctl -n hw.ncpu)")
 OUT="$APP/Contents/MacOS/One"
-if [ "${ONE_FAST_BUILD:-0}" = 1 ] && [ -n "${ONE_BUILD_CACHE:-}" ]; then
-  mkdir -p "$ONE_BUILD_CACHE/o"
-  /usr/bin/python3 - "$ONE_BUILD_CACHE" "$PWD" Sources/*.swift <<'PY'
+CACHE=""; LEVEL=-Onone
+[ "${ONE_FAST_BUILD:-0}" = 1 ] && [ -n "${ONE_BUILD_CACHE:-}" ] && CACHE="$ONE_BUILD_CACHE"
+[ "${ONE_FAST_BUILD:-0}" != 1 ] && [ -n "${ONE_OPT_CACHE:-}" ] && { CACHE="$ONE_OPT_CACHE"; LEVEL=-O; }
+if [ -n "$CACHE" ]; then
+  mkdir -p "$CACHE/o"
+  /usr/bin/python3 - "$CACHE" "$PWD" Sources/*.swift <<'PY'
 import json, os, sys
 d, root, files = sys.argv[1], sys.argv[2], sys.argv[3:]
 m = {"": {"swift-dependencies": f"{d}/o/master.swiftdeps"}}
@@ -41,8 +48,8 @@ for f in files:
     m[f"{root}/{f}"] = {k: f"{d}/o/{b}.{e}" for k, e in (("object", "o"), ("swift-dependencies", "swiftdeps"), ("dependencies", "d"))}
 json.dump(m, open(f"{d}/output-file-map.json", "w"))
 PY
-  OPT=(-Onone -incremental -enable-incremental-file-hashing -j "$(sysctl -n hw.ncpu)" -output-file-map "$ONE_BUILD_CACHE/output-file-map.json")
-  OUT="$ONE_BUILD_CACHE/One"
+  OPT=("$LEVEL" -incremental -enable-incremental-file-hashing -j "$(sysctl -n hw.ncpu)" -output-file-map "$CACHE/output-file-map.json")
+  OUT="$CACHE/One"
 fi
 [ -n "${ONE_MODULE_CACHE:-}" ] && OPT+=(-module-cache-path "$ONE_MODULE_CACHE")
 # Sources/ObjC: the one Objective-C helper (catching audio exceptions from Apple frameworks, OneCatch.h), linked in.
@@ -87,8 +94,14 @@ cp tools/overlay/agent/vault_backends/keepass.py tools/overlay/agent/one_account
 cp tools/overlay/tools/one_human_step.py tools/overlay/tools/one_own_tab.py "$APP/Contents/Resources/"
 cp tools/overlay/acp_adapter/one_goals.py tools/overlay/hermes_cli/one_goal_progress.py "$APP/Contents/Resources/"
 cp tools/overlay/tools/one_my_chrome.py tools/overlay/tools/one_ai_catalog.py "$APP/Contents/Resources/"
+cp tools/overlay/cron/one_routine_stall.py "$APP/Contents/Resources/"
+cp tools/overlay/one_retire_recipes.py "$APP/Contents/Resources/"
+cp tools/overlay/agent/vault_backends/one_op_app.py tools/overlay/agent/vault_backends/one_vault_status.py "$APP/Contents/Resources/"
+cp tools/overlay/acp_adapter/one_rpc.py "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/one-vault"
+cp tools/overlay/plugins/one-vault/__init__.py tools/overlay/plugins/one-vault/plugin.yaml "$APP/Contents/Resources/one-vault/"
 mkdir -p "$APP/Contents/Resources/one-browser-guard"
-cp tools/overlay/plugins/one-browser-guard/__init__.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$APP/Contents/Resources/one-browser-guard/"
+cp tools/overlay/plugins/one-browser-guard/*.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$APP/Contents/Resources/one-browser-guard/"
 mkdir -p "$APP/Contents/Resources/one-learning-cap"
 cp tools/overlay/plugins/one-learning-cap/__init__.py tools/overlay/plugins/one-learning-cap/plugin.yaml "$APP/Contents/Resources/one-learning-cap/"
 cp tools/usage_meter.py "$APP/Contents/Resources/"
@@ -98,8 +111,12 @@ mkdir -p "$APP/Contents/Resources/one-main-queue"
 cp tools/overlay/plugins/one-main-queue/__init__.py tools/overlay/plugins/one-main-queue/plugin.yaml "$APP/Contents/Resources/one-main-queue/"
 mkdir -p "$APP/Contents/Resources/one-missed-messages"
 cp tools/overlay/plugins/one-missed-messages/__init__.py tools/overlay/plugins/one-missed-messages/plugin.yaml "$APP/Contents/Resources/one-missed-messages/"
+mkdir -p "$APP/Contents/Resources/one-restart-replay"
+cp tools/overlay/plugins/one-restart-replay/__init__.py tools/overlay/plugins/one-restart-replay/plugin.yaml "$APP/Contents/Resources/one-restart-replay/"
+mkdir -p "$APP/Contents/Resources/one-souls"
+cp tools/overlay/plugins/one-souls/__init__.py tools/overlay/plugins/one-souls/plugin.yaml "$APP/Contents/Resources/one-souls/"
 mkdir -p "$APP/Contents/Resources/one-phone-tags"
-cp tools/overlay/plugins/one-phone-tags/__init__.py tools/overlay/plugins/one-phone-tags/plugin.yaml "$APP/Contents/Resources/one-phone-tags/"
+cp tools/overlay/plugins/one-phone-tags/*.py tools/overlay/plugins/one-phone-tags/plugin.yaml "$APP/Contents/Resources/one-phone-tags/"
 # The keeper: macOS runs One --keeper every minute and it opens One again if it ended without being asked to
 # (Sources/Keeper.swift, registered with SMAppService at launch). Must live in Contents/Library/LaunchAgents.
 mkdir -p "$APP/Contents/Library/LaunchAgents"
@@ -113,15 +130,18 @@ if [ "${ONE_GOOGLE:-0}" = 1 ] && [ -f "$HOME/.hermes/google_client_secret.json" 
 fi
 cp assets/One.icns "$APP/Contents/Resources/One.icns"
 # Hermes's official installer (MIT, Nous Research), run by One on first launch.
-# The Hermes version One is tested with (v0.22.5). Bump only after tools/preflight.sh --full passes on the new one.
-HERMES_COMMIT="${HERMES_COMMIT:-bf0203a794a07aac3ff764972ab9087baa4e4f4e}"
+# The Hermes version One is tested with (v0.23.6). Bump only after tools/preflight.sh --full passes on the new one.
+HERMES_COMMIT="${HERMES_COMMIT:-a6d60eda2aa6d0bf59189a79647ca8e35600a141}"
 echo "$HERMES_COMMIT" > "$APP/Contents/Resources/hermes-commit.txt"
 HERMES_INSTALL_URL="${HERMES_INSTALL_URL:-https://raw.githubusercontent.com/NousResearch/hermes-agent/$HERMES_COMMIT/scripts/install.sh}"
 curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors "$HERMES_INSTALL_URL" -o "$APP/Contents/Resources/hermes-install.sh"
 # Memory templates (rooms). Point BRAIN_STARTER at a checkout of the brain starter.
+# Only the files its author wrote: the third-party kit (templates/cofounder-room) is never bundled, and the build
+# fails if any kit file or word is left (tools/brain-starter-bundle.py; `make check` proves the check works).
 BRAIN_STARTER="${BRAIN_STARTER:-$HOME/Repos/brain-starter}"
 if [ -d "$BRAIN_STARTER/.git" ]; then
-  git -C "$BRAIN_STARTER" archive --prefix=brain-starter/ HEAD | tar -x -C "$APP/Contents/Resources"
+  /usr/bin/python3 tools/brain-starter-bundle.py bundle "$BRAIN_STARTER" "$APP/Contents/Resources" \
+    || { echo "error: the bundled brain starter still has third-party kit material (see above)" >&2; exit 1; }
 else
   echo "note: no brain starter at $BRAIN_STARTER; memory rooms will be unavailable in this build" >&2
 fi

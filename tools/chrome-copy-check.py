@@ -159,9 +159,9 @@ after = rows(cookies)
 check("the copy worked (exit 0)", code == 0 and '"ok": true' in out)
 check("X stays signed in (it lives only in the hidden browser)", after.get((".x.com", "auth_token")) == b"hidden-auth")
 check("the same cookie in both: the newer one wins (the hidden browser's X ct0)", after.get((".x.com", "ct0")) == b"hidden-ct0")
-check("the same cookie in both: the newer one wins (Chrome's Google sign-in)", after.get((".google.com", "SID")) == b"chrome-sid")
+check("a sign-in the hidden browser has is never replaced, even by a newer one in their Chrome (Google)", after.get((".google.com", "SID")) == b"hidden-sid")
 check("sites only Chrome has come in", after.get((".amazon.com", "at-main")) == b"chrome-amazon")
-check("the report counts the kept sign-ins", '"kept": 3' in out)
+check("the report counts the rows put back", '"kept": 4' in out and '"merged": true' in out)
 
 print("Putting the cookies from before the copy back (the Mac's keychain said no)")
 code, out = run("restore", str(dst))
@@ -176,6 +176,75 @@ code, out = run("chrome", str(dst), "--src", str(src))
 check("first copy: Chrome's cookies, nothing else", code == 0 and rows(cookies) == {(h, n): v.encode() for h, n, v, _ in CHROME})
 code, out = run("restore", str(dst))
 check("restore with nothing kept changes nothing and says so", code == 1 and rows(cookies) == {(h, n): v.encode() for h, n, v, _ in CHROME})
+
+
+# Nov 20 2026: a helper ran "use my Chrome" twice (9:07 and 9:11 AM) and X was signed out of the hidden
+# browser both times, though the merge above was in. Their Chrome opens x.com as a guest every day, so its
+# x.com cookies (ct0, guest_id...) were NEWER than the hidden browser's sign-in: per cookie "newer wins" put
+# Chrome's guest ct0 next to the hidden browser's auth_token, and X ended the session. And their Chrome's
+# rows are sealed with another key (v10) than the hidden browser's own (v11): the hidden browser can't read
+# them and drops them on start, so a site whose rows came from Chrome loses them all (x.com, google.com,
+# youtube.com: 55 rows each time). A site is kept whole, from one side, never mixed.
+def scenario(chrome_rows, hidden_rows):
+    make_db(src / "Default/Network/Cookies", chrome_rows)
+    if dst.exists():
+        shutil.rmtree(dst)
+    make_db(dst / "Default/Network/Cookies", hidden_rows)
+    (dst / ".hermes-snapshot-complete").write_text("Default")
+    MODE["v"] = "ok"
+    code, out = run("chrome", str(dst), "--src", str(src))
+    return code, out, rows(cookies)
+
+
+print("Their Chrome visited X as a guest AFTER the hidden browser signed in")
+code, out, after = scenario(
+    [(".x.com", "guest_id", "chrome-guest", 900), (".x.com", "ct0", "chrome-guest-ct0", 900), (".x.com", "gt", "chrome-gt", 900)],
+    [(".x.com", "auth_token", "hidden-auth", 200), (".x.com", "ct0", "hidden-ct0", 200), (".x.com", "twid", "hidden-twid", 200),
+     (".x.com", "guest_id", "hidden-guest", 100)],
+)
+check("the copy worked (exit 0)", code == 0)
+check("X keeps the hidden browser's whole sign-in (auth_token, ct0, twid)",
+      [after.get((".x.com", n)) for n in ("auth_token", "ct0", "twid")] == [b"hidden-auth", b"hidden-ct0", b"hidden-twid"])
+check("no guest cookie from their Chrome mixed into the signed-in X", after.get((".x.com", "gt")) is None
+      and after.get((".x.com", "guest_id")) == b"hidden-guest")
+
+print("Any site signed in only in the hidden browser, with newer guest cookies in their Chrome")
+code, out, after = scenario(
+    [(".shop.example", "visitor", "chrome-visitor", 900), (".shop.example", "csrf", "chrome-csrf", 900)],
+    [(".shop.example", "sessionid", "hidden-session", 200), (".shop.example", "csrf", "hidden-csrf", 200)],
+)
+check("its sign-in stays, with its own csrf", after.get((".shop.example", "sessionid")) == b"hidden-session"
+      and after.get((".shop.example", "csrf")) == b"hidden-csrf" and (".shop.example", "visitor") not in after)
+
+print("Both signed in to Google, their Chrome newer: the hidden browser's whole Google stays, not a mix")
+code, out, after = scenario(
+    [(".google.com", "SID", "chrome-sid", 300), (".google.com", "HSID", "chrome-hsid", 300)],
+    [(".google.com", "SID", "hidden-sid", 10), (".google.com", "HSID", "hidden-hsid", 10), (".google.com", "__Secure-3PSIDTS", "hidden-ts", 10)],
+)
+check("the hidden browser's Google sign-in stays (a copy never takes one away)", after.get((".google.com", "SID")) == b"hidden-sid" and after.get((".google.com", "HSID")) == b"hidden-hsid")
+check("all of it, nothing of their Chrome's mixed in", after.get((".google.com", "__Secure-3PSIDTS")) == b"hidden-ts")
+
+print("Their Chrome's cookies are sealed with a key the hidden browser doesn't use (v10 vs v11)")
+code, out, after = scenario(
+    [(".x.com", "auth_token", "v10chrome-auth", 900), (".x.com", "ct0", "v10chrome-ct0", 900), (".amazon.com", "at-main", "v10chrome-amazon", 900),
+     (".etsy.com", "session-key-www", "v11chrome-etsy", 900)],
+    [(".x.com", "auth_token", "v11hidden-auth", 200), (".x.com", "ct0", "v11hidden-ct0", 200), (".x.com", "twid", "v11hidden-twid", 200)],
+)
+check("X keeps the rows the hidden browser can read", [after.get((".x.com", n)) for n in ("auth_token", "ct0", "twid")]
+      == [b"v11hidden-auth", b"v11hidden-ct0", b"v11hidden-twid"])
+check("a site only Chrome has comes in when the hidden browser can read it", after.get((".etsy.com", "session-key-www")) == b"v11chrome-etsy")
+check("and not when it can't (it would only be dropped on start)", (".amazon.com", "at-main") not in after)
+
+print("A copy whose merge can't run (their Chrome's cookie table is a version ahead)")
+make_db(src / "Default/Network/Cookies", [(".x.com", "guest_id", "chrome-guest", 900)])
+c = sqlite3.connect(str(src / "Default/Network/Cookies"))
+c.execute("alter table cookies add column newer integer not null default 0")
+c.commit()
+c.close()
+reset_copy()
+code, out = run("chrome", str(dst), "--src", str(src))
+check("the hidden browser's cookies are back exactly as before the copy", rows(cookies) == {(h, n): v.encode() for h, n, v, _ in HIDDEN})
+check("and the report says the merge didn't run", '"merged": false' in out)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("chrome copy ok" if not fails else f"chrome copy FAILED: {fails}")

@@ -42,13 +42,19 @@ extension Model {
         Task {
             defer { RoutineCareRun.busy = false }
             let now = Date()
-            let (jobs, needs, start) = await Task.detached { (RoutineCare.liveJobs(), RoutineCare.needs(), RoutineCare.load()) }.value
+            // Every helper today, on screen or put away: one already on a failed run means no fixer for it.
+            let live = helpers.map { RoutineCare.HelperRef(title: $0.title, task: $0.task, started: $0.started ?? .distantPast, state: $0.state) }
+            let shown = Set(helpers.map(\.id.uuidString))
+            let (jobs, needs, start, put) = await Task.detached {
+                (RoutineCare.liveJobs(), RoutineCare.needs(), RoutineCare.load(), RoutineCare.trailHelpers(skip: shown, since: now - 2 * 86400))
+            }.value
             var signed: [String: Bool] = [:]
             for n in RoutineCare.wanted(start, jobs: jobs, needs: needs, now: now) {
                 if let v = await RoutineCare.signedIn(n) { signed[n.key] = v }
             }
             var s = start
-            let effects = RoutineCare.step(&s, jobs: jobs, needs: needs, signedIn: signed, now: now, quiet: RoutineCare.quiet(now))
+            let effects = RoutineCare.step(
+                &s, jobs: jobs, needs: needs, signedIn: signed, now: now, quiet: RoutineCare.quiet(now), helpers: live + put)
             var targets: [String: String] = [:]
             let asking = Set(effects.filter { $0.kind == "ask" }.map(\.blocker))
             for b in s.open where asking.contains(b.key) || RoutineCare.askStale(b) { targets[b.key] = await RoutineCareRun.target(b) ?? "" }
@@ -73,7 +79,11 @@ extension Model {
                     Floater.shared.note(line)
                     self?.enqueue(.line(bubble: line, spoken: line))
                 },
-                target: { targets[$0.key] })
+                target: { targets[$0.key] },
+                tell: { [weak self] title, line in
+                    RoutineCareRun.log("tell: \(title)")
+                    if let miss = self?.tellHelpers(named: title, message: line) { RoutineCareRun.log("tell: \(miss)") }
+                })
             RoutineCare.perform(effects, state: s, doer: doer, now: now)
             for b in s.open where RoutineCare.askStale(b) { RoutineCare.writeAsk(b, target: targets[b.key] ?? "") }
             let byID = Dictionary(jobs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

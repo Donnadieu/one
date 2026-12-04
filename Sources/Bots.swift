@@ -6,7 +6,8 @@ import Foundation
 // after a restart and the ask-first rules all work the way they do for helpers. It never goes on the constellation:
 // it lives in the moons column on the left (BotsColumn.swift). Made by saying it ("make me a growth bot": the
 // assistant asks three questions, then writes a [bot: …] line) or with "Keep as a bot" on a finished helper.
-// Its memory is a plain file in its room: `<room>/bots/<name>/memory.md`, next to `bot.md` (its job and rules).
+// Its facts live in its room (BotRoom.swift): lines tagged `[<name>]` in the room's memory and notes. Its own
+// `<room>/bots/<name>/memory.md`, next to `bot.md` (its job), keeps only its Rules and Working state.
 // A bot is who, a routine is when: a routine the bot sets up in its own conversation belongs to it (the engine
 // records that conversation as the routine's origin), and the Routines dial filters and tints by bot.
 
@@ -22,6 +23,8 @@ struct BotInfo: Codable, Equatable {
     var from = "chat"  // "chat" or "helper"
     var archived: Date? = nil  // put away: off the left, kept, its routines paused (BotsManage.swift)
     var paused: [String]? = nil  // the routines archiving paused, turned back on by restore
+    var was: [String]? = nil  // its earlier names: room lines tagged with them are still its (BotRoom.swift)
+    var president: Bool? = nil  // the room's own AI (Presidents.swift): its heading on the left, never a moon
 }
 
 enum Bots {
@@ -60,15 +63,21 @@ enum Bots {
         let s = folder.hasSuffix("-room") ? String(folder.dropLast(5)) : folder
         return s.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
-    /// A room named loosely ("co-founder", "Work room", "work-room"): its name or folder, any case.
-    static func room(named n: String, in all: [Room]) -> Room? {
-        func key(_ s: String) -> String {
-            var k = s.lowercased().replacingOccurrences(of: "-", with: " ").trimmingCharacters(in: .whitespaces)
-            if k.hasSuffix(" room") { k = String(k.dropLast(5)) }
-            return k.replacingOccurrences(of: " ", with: "")
-        }
+    /// A room named loosely ("co-founder", "Work room", "work-room"): its name or folder, any case; then what it's
+    /// shown as ("President of Ventures", RoomLabel.swift), so either one works in a [bot: …] line.
+    static func room(named n: String, in all: [Room], labels: Bool = true) -> Room? {
+        let key = RoomLabel.key
         let want = key(n)
-        return all.first { key($0.name) == want || key(URL(fileURLWithPath: $0.path).lastPathComponent) == want }
+        if let r = all.first(where: { key($0.name) == want || key(URL(fileURLWithPath: $0.path).lastPathComponent) == want }) { return r }
+        guard labels else { return nil }
+        return all.first { RoomLabel.of(URL(fileURLWithPath: $0.path, isDirectory: true)).map(key) == want }
+    }
+    /// What the room is shown as (its role, RoomLabel.swift), else its name.
+    static func roomShown(_ b: BotInfo) -> String { RoomLabel.soon(b.roomPath) ?? b.room }
+    /// For the assistant: "President of Ventures (the Co-Founder room)", or "Co-Founder room".
+    static func roomWords(_ b: BotInfo) -> String {
+        let named = b.room.lowercased().hasSuffix(" room") ? b.room : b.room + " room"
+        return RoomLabel.soon(b.roomPath).map { "\($0) (the \(named))" } ?? named
     }
     static func isPrivate(_ b: BotInfo) -> Bool {
         !Shared.paths.contains(b.roomPath) && RoomPrivacy.isPrivate(URL(fileURLWithPath: b.roomPath, isDirectory: true))
@@ -100,13 +109,15 @@ enum Bots {
     static func memory(_ b: BotInfo) -> URL { folder(b).appendingPathComponent("memory.md") }
     static func card(_ b: BotInfo) -> URL { folder(b).appendingPathComponent("bot.md") }
 
-    /// How many things it keeps: the lines of its memory that start with "- ".
+    /// How many things it keeps: its rules and working state lines, and the room's lines tagged with it.
     static func remembered(_ b: BotInfo) -> Int {
-        guard let t = try? String(contentsOf: memory(b), encoding: .utf8) else { return 0 }
-        return t.components(separatedBy: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- ") }.count
+        let how = BotRoom.howItWorks(b).components(separatedBy: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- ") }
+        return how.count + BotRoom.lines(b, notes: false).count
     }
-    /// What it did, newest last: the last few "## YYYY-MM-DD" days of its memory with their first line.
+    /// What it did, newest last: its tagged room lines by day; a bot whose room has none yet shows the last few
+    /// "## YYYY-MM-DD" days of its old memory log with their first line.
     static func days(_ b: BotInfo, max n: Int = 4) -> [(day: String, what: String)] {
+        if let fromRoom = BotRoom.days(b, max: n) { return fromRoom }
         guard let t = try? String(contentsOf: memory(b), encoding: .utf8) else { return [] }
         var out: [(String, String)] = []
         var day: String?
@@ -145,7 +156,8 @@ enum Bots {
         return "Uses: \(uses) · Checks in: \(checkWord(b.checkIn)) · Remembers \(n) thing\(n == 1 ? "" : "s")"
     }
 
-    /// Writes `bot.md` (its job, what it may use, when it checks in, its rules) and starts `memory.md`.
+    /// Writes `bot.md` (its job, what it may use, when it checks in, its rules) and starts `memory.md` (its Rules and
+    /// Working state only). A first fact (a kept helper's result) goes to the room, tagged (BotRoom.record).
     static func writeCard(_ b: BotInfo, seed: String? = nil) {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder(b), withIntermediateDirectories: true)
@@ -159,13 +171,13 @@ enum Bots {
             - Checks in: \(checkWord(b.checkIn))
             - Always asks before sending, spending, posting or deleting.
 
-            What it did is in [memory.md](memory.md).
+            What it did lives in the room, in lines tagged [\(b.name)]. How it works (its rules, what it's waiting on) is in [memory.md](memory.md).
 
             """
         try? card.write(to: self.card(b), atomically: true, encoding: .utf8)
+        if let seed, !seed.isEmpty { BotRoom.record(b, seed) }
         guard !fm.fileExists(atPath: memory(b).path) else { return }
-        var mem = "# What \(b.name) did\n\n## Rules\n\n"
-        if let seed, !seed.isEmpty { mem += "## \(today())\n\n- \(seed)\n" }
+        let mem = "# How \(b.name) works\n\nIts facts live in the room, in lines tagged [\(b.name)].\n\n## Rules\n\n## Working state\n\n"
         try? mem.write(to: memory(b), atomically: true, encoding: .utf8)
     }
     static func today(_ d: Date = Date()) -> String {
@@ -191,17 +203,18 @@ enum Bots {
 
     /// The main assistant's rule for making a bot (every prompt via `Helpers.note`, and SOUL).
     static let soul = """
-        Bots: a bot is a helper they keep for one job, with its own chat that stays, its own memory and only what it needs; it sits on the left of the screen, and its routines show on the Routines dial in its colour. When they ask for a bot ("make me a growth bot", "I'd like a new bot"), ask three quick questions, one per message: 1) its one job, 2) what it may use (end with [choices: Browser | Email drafts | Calendar | Files] or what fits), 3) whether it checks in on its own, ending with [choices: Every morning | When something comes in | Only when I ask]. Then show a short preview (its name, its room, its job, what it uses, when it checks in, and that it asks before sending, spending or posting) ending with [choices: Make the bot | Change something]. Only after "Make the bot", add one line exactly like [bot: Growth bot | amber | Co-Founder | Find new customers for the heating business | Browser, Email drafts | morning] (name | colour: amber, teal, rose, sage, sky or lilac | the room it lives in | its one job | what it may use | morning, incoming or asked) and say in one line it's on the left. The room is the one you're talking in; ask only if it could be two. "tell <bot> …" works like a helper: [tell-helper: <bot name> | message]. To change a bot when they ask ("rename Growth bot to Leads bot", "let Growth bot use email drafts", "make it check in every morning"), add one line like [edit-bot: Growth bot | name: Leads bot] with only what changes: name, colour, job, uses (the whole new list), add uses, remove uses, check-in (morning, incoming or asked); its chat, memory and routines stay with it, and it can't move to another room yet. To put one away when they ask: [archive-bot: Growth bot] (off the left, kept, its routines paused); [restore-bot: Growth bot] brings it back. Deleting removes its memory, chat and routines for good: first ask exactly "Delete Growth bot? Its memory and routines go too." ending with [choices: Delete it | Keep it], and only after they answer Delete it add [delete-bot: Growth bot]; One deletes nothing without that yes. They can also right-click a bot on the left for all of this. In a good morning or status report, add one line per bot on what it did (from its memory file); a bot in a private room only as a headline.
+        Bots: a bot is a helper they keep for one job, with its own chat that stays, its own memory, its own soul (SOUL.md: who it is, what it owns, its goal, how it decides) and only what it needs; it sits on the left of the screen, and its routines show on the Routines dial in its colour. When they ask for a bot (\"make me a growth bot\", \"I'd like a new bot\"), ask its soul's five questions, one per message, each with one short example and a [choices: ...] line whose last answer is Skip: 1) its name (e.g. \"Scout\"; [choices: Suggest a name | Skip]); 2) the area it owns, what's inside and outside: that's its one job (e.g. \"From a new lead to a booked call. Inside: replies, follow-ups. Outside: pricing.\"; [choices: Skip]); 3) its goal: one result with a number, a date and an early sign (e.g. \"5 booked calls a month by 2027-03-31; early sign: 15 good replies a month\"; [choices: Suggest one | Skip]); 4) its background: a past career that shapes its judgment (e.g. \"Ten years at a busy clinic's front desk\"; [choices: Suggest one | Skip]); 5) what it does alone, asks first, never does, does if they don't reply, its voice, and what it may use (e.g. \"Alone: answer questions. Ask first: price. Never: promise results. No reply: hold. Voice: mine, plain.\"; [choices: Browser | Email drafts | Calendar | Skip]). A skip moves straight on; a skipped area means its job is what they first asked for; a skipped name means you pick one. Then show a short preview (its name, its room, its job, its goal, what it uses, that it checks in only when asked, and that it asks before sending, spending or posting) ending with [choices: Make the bot | Check in each morning | Change something]. Only after \"Make the bot\" (or \"Check in each morning\": then morning), add one line exactly like [bot: Growth bot | amber | Co-Founder | Find new customers for the heating business | Browser, Email drafts | morning] (name | colour: amber, teal, rose, sage, sky or lilac | the room it lives in | its one job | what it may use | morning, incoming or asked) and right under it one line like [bot-soul: Growth bot | area: … | inside: … | outside: … | goal: … | by: 2027-03-31 | early sign: … | background: … | alone: … | ask first: … | never: … | if no reply: … | voice: …] with only what they answered (dates as YYYY-MM-DD); One writes its SOUL.md. Say in one line it's on the left. To build a soul for a bot or a room's AI that has none (\"Build a soul for Growth bot\"), ask questions 2 to 5 the same way, then add [bot-soul: <bot> | …] or [room-soul: <room> | ai: <its AI's name> | …]. A soul never loosens the room's policy.yaml or asking first. The room is the one you're talking in; ask only if it could be two. "tell <bot> …" works like a helper: [tell-helper: <bot name> | message]. To change a bot when they ask ("rename Growth bot to Leads bot", "let Growth bot use email drafts", "make it check in every morning"), add one line like [edit-bot: Growth bot | name: Leads bot] with only what changes: name, colour, job, uses (the whole new list), add uses, remove uses, check-in (morning, incoming or asked); its chat, memory and routines stay with it, and it can't move to another room yet. To put one away when they ask: [archive-bot: Growth bot] (off the left, kept, its routines paused); [restore-bot: Growth bot] brings it back. Deleting removes its memory, chat and routines for good: first ask exactly "Delete Growth bot? Its memory and routines go too." ending with [choices: Delete it | Keep it], and only after they answer Delete it add [delete-bot: Growth bot]; One deletes nothing without that yes. They can also right-click a bot on the left for all of this. In a good morning or status report, add one line per bot on what it did (One's BOTS note gives each one's lines); a bot in a private room only as a headline.
         """
     static var note: String { "\n\n(One app note, not from the user: " + soul + ")" }
 
     /// Every turn of a bot's own conversation.
     static func rules(_ b: BotInfo, user: String) -> String {
+        if b.president == true { return Presidents.rules(b, user: user) }  // the room's own AI (Presidents.swift)
         let who = user.isEmpty ? "them" : user
         return """
 
 
-            (One app note, not from the user: You are \(b.name), a bot \(who) keeps for one job: \(b.job). You live in the room at \(b.roomPath) and follow its rules; write only there. You may use: \(b.uses.isEmpty ? "only what they give you" : b.uses.joined(separator: ", ")); don't reach for anything else without asking. Always ask before sending, spending, posting or deleting, ending with a [choices: ...] line. Your memory is \(memory(b).path): after each piece of work add one short line under a "## \(today())" heading for today (make it if it's missing), like "- Answered 2 new leads, booked 1 visit"; lasting rules they give you go under "## Rules". Read it when you start a turn. Files you make for them (drafts, lists, documents) go in \(folder(b).path)/ (a subfolder like drafts/ is fine), never in your memory file; One shows each one in your chat and under Ready for you, tagged with your name, so just say it's there, without the folder path. A routine you set up with your scheduling tool belongs to you; name it "\(b.name): …", and make it only check and draft, never send, buy or delete. Reply in a few plain lines.)
+            (One app note, not from the user: You are \(b.name), a bot \(who) keeps for one job: \(b.job).\(Souls.botNote(b)) You live in the room at \(b.roomPath) and follow its rules; write only there. You may use: \(b.uses.isEmpty ? "only what they give you" : b.uses.joined(separator: ", ")); don't reach for anything else without asking. Always ask before sending, spending, posting or deleting, ending with a [choices: ...] line.\(Handoffs.rule) \(BotRoom.context(b)) Files you make for them (drafts, lists, documents) go in \(folder(b).path)/ (a subfolder like drafts/ is fine), never in your memory file; One shows each one in your chat and under Ready for you, tagged with your name, so just say it's there, without the folder path. A routine you set up with your scheduling tool belongs to you; name it "\(b.name): …", and make it only check and draft, never send, buy or delete. Reply in a few plain lines.)
             """
     }
     /// A new bot's first turn: it reads its card, sets up its check-in, and says hello in two lines.
@@ -218,7 +231,7 @@ enum Bots {
         }
         return
             "You're \(b.name), just made. Your one job: \(b.job). Read \(card(b).path). \(check) Then say hello to \(user.isEmpty ? "them" : user) in two short lines: what you'll do and when you'll check in."
-            + rules(b, user: user)
+        // Its rules (and its soul) come with this first turn once, from runHelper (NoteCache), never twice.
     }
 }
 
@@ -292,17 +305,19 @@ extension Model {
         guard helpers.contains(where: { $0.bot != nil }) else { return "" }
         let lines = bots.compactMap { h -> String? in
             guard let b = h.bot else { return nil }
-            if Bots.isPrivate(b) { return "- A bot in the private room \(b.room) (\(h.state == "working" ? "working" : "resting")): headline only." }
+            if Bots.isPrivate(b) {
+                return "- A bot in the private room \(Bots.roomShown(b)) (\(h.state == "working" ? "working" : "resting")): headline only."
+            }
             let state =
                 h.state == "working"
                 ? "working (\(h.line))" : h.state == "needsYes" ? "waiting for \(userName)'s yes" : h.waiting ? "has something new" : "resting"
             let uses = b.uses.isEmpty ? "nothing named" : b.uses.joined(separator: ", ")
             return
-                "- \(b.name) (\(b.room) room, \(b.color), job: \(b.job); uses: \(uses); checks in: \(b.checkIn)): \(state). What it did is in \(Bots.memory(b).path)."
+                "- \(b.name) (\(Bots.roomWords(b)), \(b.color), job: \(b.job); uses: \(uses); checks in: \(b.checkIn)): \(state). What it did is in its room's lines tagged \(BotRoom.tag(b)); how it works is in \(Bots.memory(b).path)."
         }
         let away = archivedBots.compactMap(\.bot?.name)
         let archived = away.isEmpty ? "" : "\nArchived (off the left, kept; [restore-bot: …] brings one back): " + away.joined(separator: ", ")
         return "\n\n(One app note, not from the user: their bots right now. Don't repeat a bot's result; tap its orb on the left to see it.\n"
-            + lines.joined(separator: "\n") + archived + ")"
+            + lines.joined(separator: "\n") + archived + presidentNews() + ")"
     }
 }

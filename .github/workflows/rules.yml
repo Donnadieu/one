@@ -72,12 +72,16 @@ jobs:
           tools/check-identity.sh --ci "$RANGE"
 
       - name: One's own rules (tools/lint/one-lint.py)
+        if: ${{ !cancelled() }}
         run: python3 tools/lint/one-lint.py
 
       - name: Every rule still blocks, and lets its allow block through (one canary per rule)
+        if: ${{ !cancelled() }}
         run: python3 tools/lint/one-lint.py --prove
 
       - name: Install ruff and shellcheck
+        id: tools
+        if: ${{ !cancelled() }}
         run: |
           python3 -m pip install --quiet --disable-pip-version-check "ruff==$RUFF_VERSION"
           # Pinned, and not from apt: the image's shellcheck moves with the image, so an unrelated
@@ -95,22 +99,30 @@ jobs:
           shellcheck --version | grep -q "$SHELLCHECK_VERSION"
 
       - name: Python and shell lint (ruff, shellcheck; their own baseline only shrinks)
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: python3 tools/lint/ext-lint.py
 
       - name: Every baseline only shrinks
+        if: ${{ !cancelled() }}
         env:
           BASE: ${{ github.event.pull_request.base.sha || 'HEAD~1' }}
         run: tools/lint/check-baseline.sh --all "$BASE"
 
+      - name: The bundled brain starter never carries third-party kit material (the clean step and its check)
+        if: ${{ !cancelled() }}
+        run: python3 tools/brain-starter-bundle.py selftest
+
       - name: The hook, make check and this workflow haven't drifted apart
+        if: ${{ !cancelled() }}
         run: tools/hooks-check.sh --ci
 
       - name: Doc drift (sensitive code changed without its matching doc)
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 tools/doc-drift-check.py "$BASE" "$HEAD"
 
       - name: Knowledge base (mandated docs, no broken or orphaned docs/INDEX.md entries)
+        if: ${{ !cancelled() }}
         run: tools/knowledge-base-check.sh

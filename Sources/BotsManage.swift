@@ -186,6 +186,7 @@ enum BotStore {
         if let c = e.checkIn { b.checkIn = BotEdit.checkIn(c) }
         var out = Edited()
         if b.name != old.name {
+            b.was = ((old.was ?? []) + [old.name]).filter { $0.lowercased() != b.name.lowercased() }  // its room lines keep its old tag
             move(old, to: b)
             for r in owned(hs[i], in: routines) where r.title.lowercased().hasPrefix(old.name.lowercased() + ":") {
                 out.steps.append(["cron", "edit", r.id, "--name", b.name + r.title.dropFirst(old.name.count)])
@@ -209,9 +210,11 @@ enum BotStore {
             try? fm.moveItem(at: from, to: to)
         }
         let mem = Bots.memory(b)
-        if var t = try? String(contentsOf: mem, encoding: .utf8), t.hasPrefix("# What \(old.name) did") {
-            t = "# What \(b.name) did" + t.dropFirst("# What \(old.name) did".count)
-            try? t.write(to: mem, atomically: true, encoding: .utf8)
+        for (from, to) in [("# What \(old.name) did", "# What \(b.name) did"), ("# How \(old.name) works", "# How \(b.name) works")] {
+            if var t = try? String(contentsOf: mem, encoding: .utf8), t.hasPrefix(from) {
+                t = to + t.dropFirst(from.count)
+                try? t.write(to: mem, atomically: true, encoding: .utf8)
+            }
         }
     }
 
@@ -259,7 +262,7 @@ enum BotStore {
 
 extension Bots {
     /// On the left: every bot that isn't archived.
-    static func active(_ hs: [Helper]) -> [Helper] { hs.filter { $0.bot != nil && $0.bot?.archived == nil } }
+    static func active(_ hs: [Helper]) -> [Helper] { hs.filter { $0.bot != nil && $0.bot?.archived == nil && $0.bot?.president != true } }
     static func archived(_ hs: [Helper]) -> [Helper] { hs.filter { $0.bot?.archived != nil } }
 }
 
@@ -278,7 +281,7 @@ extension Model {
     /// A bot by name, archived ones too.
     func botID(named n: String) -> UUID? {
         let k = n.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        return helpers.first { $0.bot?.name.lowercased() == k }?.id
+        return helpers.first { $0.bot?.name.lowercased() == k && $0.bot?.president != true }?.id  // never a president
     }
     /// One's own routines (the engine's jobs.json), for what a bot owns.
     nonisolated static func ownRoutines() -> [Routine] { Routines.jobs(at: Routines.cron, now: Date()) }
@@ -347,7 +350,7 @@ extension Model {
 
     /// A finished reply's bot lines: [bot: …] makes, then edits, archives, restores, and deletes behind the gate.
     func botLines(_ text: String, typed: String) -> String {
-        let t = BotTags.read(makeBots(from: text))
+        let t = BotTags.read(soulLines(makeBots(from: text)))  // bots first, then their souls (SoulsModel.swift)
         var full = t.said
         var misses: [String] = []
         func each(_ names: [String], _ act: (UUID) -> Void) {

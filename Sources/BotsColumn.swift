@@ -83,8 +83,9 @@ struct BotsColumn: View {
     nonisolated(unsafe) static var stillHover: UUID?  // renders only
     var body: some View {
         let bots = m.bots
+        let presidents = m.presidents
         // No clock here: each moon keeps its own (`BotMoon.live`). Renders show the moment 21.7 s in.
-        if bots.isEmpty { first } else { column(bots, t: HomeView.still ? 21.7 : 0) }
+        if bots.isEmpty && presidents.isEmpty { first } else { column(bots, presidents, t: HomeView.still ? 21.7 : 0) }
     }
 
     /// Before the first bot: one faint circle at the bottom left, nothing else.
@@ -97,7 +98,7 @@ struct BotsColumn: View {
         .frame(width: 52).padding(.bottom, 22).padding(.leading, 6)
     }
 
-    func column(_ bots: [Helper], t: Double) -> some View {
+    func column(_ bots: [Helper], _ presidents: [Helper], t: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { collapsed.toggle() }
@@ -107,7 +108,7 @@ struct BotsColumn: View {
             }
             .buttonStyle(.plain).help(collapsed ? "Show your bots' names" : "Only the orbs").padding(.leading, 4)
             let list = VStack(alignment: .leading, spacing: 16) {
-                ForEach(BotsColumn.groups(bots), id: \.path) { g in group(g, t: t) }
+                ForEach(BotsColumn.groups(bots, presidents: presidents), id: \.path) { g in group(g, t: t) }
             }
             .padding(.top, 8).padding(.bottom, 12)
             if HomeView.still {
@@ -138,7 +139,22 @@ struct BotsColumn: View {
         let path: String
         let isPrivate: Bool
         let bots: [Helper]
+        var president: Helper? = nil
     }
+    /// The presidents' rooms first, each headed by its president with its bots under it (Presidents.swift, direction A),
+    /// then the rooms with bots and no president (Nyx), as before.
+    static func groups(_ bots: [Helper], presidents: [Helper]) -> [Group] {
+        let plain = groups(bots)
+        var out: [Group] = []
+        for p in presidents {
+            guard let b = p.bot else { continue }
+            let mine = plain.first { $0.path == b.roomPath }
+            out.append(Group(name: b.job, path: b.roomPath, isPrivate: Bots.isPrivateSoon(b), bots: mine?.bots ?? [], president: p))
+        }
+        return out + plain.filter { g in !presidents.contains { $0.bot?.roomPath == g.path } }
+    }
+    /// "Argo · PRESIDENT OF VENTURES"; a room with no president, its name as before ("NYX").
+    static func heading(_ g: Group) -> String { (g.president.map { $0.title + " · " } ?? "") + g.name.uppercased() }
     /// Bots by room, in the order their rooms first appear.
     static func groups(_ bots: [Helper]) -> [Group] {
         var order: [String] = []
@@ -150,21 +166,23 @@ struct BotsColumn: View {
         }
         return order.compactMap { p in
             guard let hs = by[p], let b = hs.first?.bot else { return nil }
-            return Group(name: b.room, path: p, isPrivate: Bots.isPrivateSoon(b), bots: hs)
+            return Group(name: Bots.roomShown(b), path: p, isPrivate: Bots.isPrivateSoon(b), bots: hs)
         }
     }
 
     @ViewBuilder func group(_ g: Group, t: Double) -> some View {
         let locked = g.isPrivate && !shown.contains(g.path)
         VStack(alignment: .leading, spacing: 10) {
-            if !collapsed {
+            if let p = g.president, !collapsed {
+                president(g, p)
+            } else if !collapsed {
                 HStack(spacing: 5) {
                     Text(g.name.uppercased()).font(.system(size: 9.5, weight: .semibold)).tracking(1.1)
                     if g.isPrivate { Image(systemName: "lock.fill").font(.system(size: 8)) }
                 }
                 .foregroundStyle(WorldLook.cream.opacity(0.32)).padding(.leading, 4)
             }
-            if locked {
+            if locked && !g.bots.isEmpty {
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { _ = shown.insert(g.path) }
                 } label: {
@@ -180,10 +198,33 @@ struct BotsColumn: View {
                     }.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("A private room: its bots show only when you tap")
-            } else {
+            } else if !locked {
                 ForEach(g.bots) { h in row(h, t: t) }
             }
         }
+    }
+
+    /// The room heading that is its president ("Argo · PRESIDENT OF VENTURES"): tap it to open its chat. Orange when it
+    /// needs your yes, a cream dot when it has something new; a private room keeps its lock.
+    func president(_ g: Group, _ p: Helper) -> some View {
+        let yes = p.state == "needsYes" || m.stepWaiting(p)
+        let open = m.openHelper == p.id
+        return Button {
+            withAnimation(.easeOut(duration: 0.3)) { m.openPresident(p.id) }
+        } label: {
+            HStack(spacing: 6) {
+                Text(p.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).layoutPriority(1)
+                    .foregroundStyle(yes ? Color(hex: 0xF6B46E) : WorldLook.cream.opacity(open ? 1 : 0.85))
+                Text(g.name.uppercased()).font(.system(size: 8.5, weight: .semibold)).tracking(0.9).lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(WorldLook.cream.opacity(0.32))
+                if g.isPrivate { Image(systemName: "lock.fill").font(.system(size: 7.5)).foregroundStyle(WorldLook.cream.opacity(0.32)) }
+                if p.waiting && !yes { Circle().fill(WorldLook.cream).frame(width: 5, height: 5) }
+            }
+            .padding(.leading, 4).padding(.vertical, 2).padding(.trailing, 4)
+            .background(RoundedRectangle(cornerRadius: 7).fill(WorldLook.cream.opacity(open ? 0.08 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("Talk to \(p.title), \(g.name)")
     }
 
     func row(_ h: Helper, t: Double) -> some View {
@@ -385,7 +426,7 @@ struct KeepBotCard: View {
                             HStack(spacing: 4) {
                                 if room == r.path { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
                                 if r.isPrivate { Image(systemName: "lock.fill").font(.system(size: 8)) }
-                                Text(r.name).font(.system(size: 12))
+                                Text(RoomLabel.soon(r.path) ?? r.name).font(.system(size: 12))
                             }
                             .padding(.horizontal, 9).frame(height: 24)
                             .overlay(Capsule().strokeBorder(WorldLook.cream.opacity(room == r.path ? 0.7 : 0.18)))

@@ -60,5 +60,10 @@ enum BotsCheck {
         check("a bot's routine wears its colour on the dial", L.marks.first?.tint == Bots.hex("teal") && L.labels.first?.tint == Bots.hex("teal"))
         BotsManageCheck.run(check)  // view, edit, archive, delete (BotsManage.swift)
         BotRouteCheck.run(check)  // its files and asks go to the bot (BotRoute.swift)
+        BotRoomCheck.run(check)  // the room is its only source of truth (BotRoom.swift)
+        BotActivityCheck.run(check)  // the main assistant knows what every bot did (BotActivity.swift)
+        SoulsCheck.run(check)  // every bot and room AI has a soul (Souls.swift)
+        HandoffsCheck.run(check)  // a bot hands work to another bot and it arrives (Handoffs.swift)
+        PresidentsCheck.run(check)  // each room's president has its own chat (Presidents.swift)
     }
 }

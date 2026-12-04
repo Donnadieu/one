@@ -14,6 +14,10 @@ enum StorageCheck {
             TestWorld.enter()  // scratch brain; run with ONE_SUPPORT_DIR and ONE_CLOUD_DIR set to empty folders
             exit(RoomsPrivacyCheck.run())
         }
+        if args.contains("--test-room-labels") {
+            TestWorld.enter()  // scratch brain; run with ONE_SUPPORT_DIR and ONE_CLOUD_DIR set to empty folders
+            exit(RoomLabelCheck.run())
+        }
         if let k = args.firstIndex(of: "--render-share-rooms"), k + 1 < args.count {
             guard TestWorld.enterRender() else { exit(2) }
             UserDefaults.standard.set([String](), forKey: "sharedRooms")

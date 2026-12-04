@@ -13,6 +13,8 @@
 # The script is named once and the variable is derived from it, so the two can't drift:
 #   $(call live,jobs-check.sh)  ->  ONE_LIVE_CHECK=jobs-check.sh tools/jobs-check.sh
 live = ONE_LIVE_CHECK=$(1) tools/$(1)
+# When this make started: `make check` prints its own time and fails past 3 minutes.
+CHECK_T0 := $(shell date +%s)
 
 help:             ## every target and what it costs
 	@grep -hE '^[a-z][a-z-]*:.*##' $(firstword $(MAKEFILE_LIST)) | sed 's/:.*##/ /' | expand -t18
@@ -43,14 +45,18 @@ identity:         ## commits here are only Donnadieu <donnadieu.86@gmail.com>, s
 	tools/check-identity.sh
 	git fetch -q origin main 2>/dev/null || true
 	tools/check-identity.sh --range origin/main..HEAD
-check: identity format-check lint docdrift knowledgebase hooks-installed   ## the local gate: no tests here; preflight runs in CI on every push
+check: identity format-check lint docdrift knowledgebase hooks-installed brainstarter   ## the local gate: no tests here; preflight runs in CI on every push
+	@t=$$(( $$(date +%s) - $(CHECK_T0) )); echo "make check: $$t s (limit 180 s; Omar, Dec 2 2026: a suite takes about 3 minutes, never longer)"; \
+	  [ $$t -le 180 ] || { echo "✗ make check ran past 3 minutes. A slow gate is a bug: time each step (make -n check) and fix the slowest."; exit 1; }
+brainstarter:     ## the bundled brain starter never carries third-party kit material: the clean step and its check, on a poisoned stand-in (+ the built app's copy)
+	/usr/bin/python3 tools/brain-starter-bundle.py selftest
 preflight:        ## every end-to-end check; runs in CI on every pull request, refuses here
 	tools/preflight.sh
 full: check       ## the release gate: `make check`, then the CI checks that need what this Mac isn't
 	@echo
 	@echo "check: clean. The rest of the release gate runs in CI, because it needs a machine without One:"
 	@echo "  - a fresh install into an empty folder   .github/workflows/fresh-install.yml (push a v* tag)"
-	@echo "  - every end-to-end check, 4 parts        .github/workflows/preflight.yml (every pull request)"
+	@echo "  - every end-to-end check, 5 parts        .github/workflows/preflight.yml (every pull request, 3 minutes each)"
 	@echo "  - the sanitizer and soak builds          .github/workflows/deep-checks.yml (nightly)"
 	@echo "Push the branch and read the checks on the pull request."
 release-check: check   ## the release gate, by the name the release notes use

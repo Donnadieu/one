@@ -7,8 +7,9 @@ import SwiftUI
 
 enum HomeRender {
     nonisolated(unsafe) static var pointFirst = false  // `home-pointed`: the first orb as if pointed at
+    nonisolated(unsafe) static var tall: CGFloat?  // a taller window for one frame (`bug-home`)
     static let jobs: [(String, String, String)] = [
-        ("Germán 1:1 prep", "needsYes", ""), ("Canvas price options", "working", "Reading your files…"),
+        ("René 1:1 prep", "needsYes", ""), ("Canvas price options", "working", "Reading your files…"),
         ("Stale task check", "new", ""), ("Helper double count", "working", "Counting twice to be sure…"),
         ("Money since January", "done", ""), ("Check Project Ledger", "working", "Looking at X…"),
         ("Helper view design", "working", "Sketching three layouts…"), ("Argo P009 check", "done", ""),
@@ -47,7 +48,7 @@ enum HomeRender {
         ]
         m.shelf = [
             ShelfItem(
-                title: "Germán 1:1 prep pack", detail: "Agenda, notes and three questions to ask.", from: "MD · ready to share", path: "/tmp/g.md",
+                title: "René 1:1 prep pack", detail: "Agenda, notes and three questions to ask.", from: "MD · ready to share", path: "/tmp/g.md",
                 fresh: true),
             ShelfItem(
                 title: "Money since January", detail: "What came in and went out, month by month.", from: "Sheet · ready to share",
@@ -66,10 +67,10 @@ enum HomeRender {
                     }
                     NamePill(name: m.name) {}
                     Spacer()
-                    TopBarButtons(name: m.name, voiceOff: false, paused: false)
+                    TopBarButtons(name: m.name, voiceOff: false)
                 }
                 .padding(.leading, 18).padding(.trailing, 16).frame(height: 52)
-                HomeView(m: m).frame(height: (n > 22 ? 1200 : n > 15 ? 1000 : 760) - 52, alignment: .top).clipped()
+                HomeView(m: m).frame(height: (tall ?? (n > 22 ? 1200 : n > 15 ? 1000 : 760)) - 52, alignment: .top).clipped()
             }
             .withStars(top: 52)
             .background(HomeBackdrop(outer: true))

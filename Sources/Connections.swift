@@ -244,6 +244,10 @@ struct ConnectionsWorld: View {
     @State var picked: String? = nil
     @State var note: String? = nil
     @State var option: String? = nil
+    @State var fix: String? = nil
+    @State var secret = ""  // Bitwarden's master password, only while its box is open (ConnectionsPasswords.swift)
+    @State var checking = false
+    @State var checked: [String]? = nil
     /// What's connected, read off the main thread and kept, never per frame: the calendar check is a
     /// slow call to macOS (~40 ms), and running it on every animation frame made Connections come in
     /// at ~11 frames a second ("clack, clack, clack"). Home reads it ahead (`prefetch`), so the screen
@@ -297,7 +301,7 @@ struct ConnectionsWorld: View {
         if let d = try? JSONEncoder().encode(left) { try? d.write(to: customFile) }
     }
     nonisolated static func connected() -> [String] {
-        var c = ["Files", "Web"]
+        var c = ["Files", "Web"] + BackupCard.connectedIDs
         if MyChrome.connected { c.append("Browser") }  // only their Chrome's copy: another hidden browser must leave Connect tappable
         for x in custom() where !c.contains(x.id) { c.append(x.id) }
         if Bridge.calendarOK && Bridge.calendarAccounts > 0 { c.append("Calendar") }
@@ -307,7 +311,7 @@ struct ConnectionsWorld: View {
             if !c.contains("Email") { c.append("Email") }
             if !c.contains("Calendar") { c.append("Calendar") }
         }
-        return c
+        return ConnectionCheck.gate(c)  // shown only while its real check passes (ConnectionCheck.swift)
     }
     static let soon: Set<String> = ["Phone", "News"]
     static let how: [String: [String]] = [
@@ -328,7 +332,7 @@ struct ConnectionsWorld: View {
         let extra = made.filter { !known.contains($0.id) }.map {
             Node(id: $0.id, symbol: "puzzlepiece.extension", line: "Built together with you: \($0.with).", voice: nil)
         }
-        return worldNodes + extra + [other]
+        return worldNodes + [BackupCard.node] + extra + [other]
     }
     func state(_ id: String) -> String {
         id == ConnectionsWorld.other.id ? "other" : on[id] != nil ? "on" : ConnectionsWorld.soon.contains(id) ? "soon" : "off"
@@ -361,20 +365,20 @@ struct ConnectionsWorld: View {
                         WorldCanvas(
                             t: fixedT ?? tl.date.timeIntervalSince(WorldLook.start),
                             lit: picked.flatMap { id in all.firstIndex { $0.id == id } }, picking: picked == nil,
-                            linked: st.on, speaking: false,
+                            linked: st.on, speaking: false, tapAlways: true,
                             tap: { n in
                                 withAnimation(.easeOut(duration: 0.3)) {
                                     picked = picked == n.id ? nil : n.id
-                                    note = nil
+                                    (note, option) = (nil, nil)  // a way picked under Email never carries over to Passwords
                                 }
                             },
                             dim: ConnectionsWorld.soon.subtracting(st.on.keys), nodes: all)
                     }.scaleEffect(k * (shown || fixedT != nil || reduceMotion ? 1 : 0.96)).frame(width: geo.size.width, height: geo.size.height)
                         .opacity(shown || fixedT != nil ? 1 : 0)
-                }
-                detail(sel).frame(height: 120).padding(.bottom, 22)
+                }.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ConnectionsWorld.stage = $0 }
+                detail(sel).frame(height: 120).padding(.bottom, 22).onChange(of: [picked, option]) { ConnectionsWorld.seen?(picked, option) }
             }
-        }.preferredColorScheme(.dark)
+        }.backupPopup($picked, m: m).preferredColorScheme(.dark)
             .task { if fixedT == nil { await reload() } }
     }
     /// Connect: things One can do itself (Calendar on this Mac, a KeePass file) happen right here.
@@ -382,26 +386,9 @@ struct ConnectionsWorld: View {
     /// ("Something else…" = build a new connection together, experimental).
     func connect(_ id: String, _ with: String) {
         note = nil
-        if id == "Passwords" && with == "KeePass" {
-            let p = NSOpenPanel()
-            p.message = "Pick your KeePass file (.kdbx)"
-            p.allowedContentTypes = []
-            p.allowsOtherFileTypes = true
-            guard p.runModal() == .OK, let db = p.url else { return }
-            var reads = (UserDefaults.standard.string(forKey: "connectorReads") ?? "").split(separator: "\n").map(String.init)
-            if !reads.contains(db.path) { reads.append(db.path) }
-            UserDefaults.standard.set(reads.joined(separator: "\n"), forKey: "connectorReads")
-            UserDefaults.standard.set("KeePass", forKey: "passwordsWith")
-            Task { @MainActor in
-                _ = await hermesRun(["config", "set", "vault.keepass.database", db.path])
-                _ = await Engine.shared.start()
-                close()
-                await m.send(
-                    "I just connected my KeePass file (\(db.lastPathComponent)). Check that you can see my logins (names only), and if it needs my master password or a key file, help me set that up.",
-                    toNova: true)
-            }
-            return
-        }
+        fix = nil
+        if id == "Passwords" && (with == "1Password" || with == "Bitwarden") { return connectPasswords(with) }
+        if id == "Passwords" && with == "KeePass" { return connectKeePass() }
         if GoogleSignIn.enabled && ((id == "Email" && with == "Gmail") || (id == "Calendar" && with == "Google")) {
             note = "Opening Google in your browser. Sign in there, then come back."
             Task { @MainActor in
@@ -503,7 +490,9 @@ struct ConnectionsWorld: View {
             return
         }
         switch id {
-        case "Passwords": d.removeObject(forKey: "passwordsWith")
+        case "Passwords":
+            d.removeObject(forKey: "passwordsWith")
+            _ = ConnectionCheck.keep("Passwords", nil)
         case "Browser":
             Task {
                 await MyChrome.disconnect()
@@ -591,9 +580,10 @@ struct ConnectionsWorld: View {
                 if let note {
                     Text(note).font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xE8B48A)).multilineTextAlignment(.center).frame(maxWidth: 440)
                 }
+                fixButton
             }
         } else {
-            Button("Done") { close() }.buttonStyle(.plain).font(.system(size: 14, weight: .medium)).foregroundStyle(WorldLook.cream.opacity(0.7))
+            checkAllRow
         }
     }
 }

@@ -22,6 +22,7 @@ extension RoutineCare {
 
     /// A run's own words, sorted into a short cause for the weekly line.
     static func cause(_ text: String) -> String {
+        if let c = sharedCause(text) { return c }
         let t = text.lowercased()
         let x = t.contains("x.com") || text.range(of: "\\bX\\b", options: .regularExpression) != nil ? "X " : ""
         if signedOutWords.contains(where: { t.contains($0) }) { return "\(x)signed out".capitalizedFirst }
@@ -93,6 +94,66 @@ extension RoutineCare {
         return t
     }
 
+    // MARK: one cause, one fixer
+
+    /// A cause every routine shares, so several failing on it close together need one fixer, not one each: the AI's
+    /// sign-in (Nov 28 2026: "No Anthropic credentials found" in three routines within the hour) or the network.
+    static func sharedCause(_ text: String) -> String? {
+        let t = text.lowercased()
+        if aiSignInWords.contains(where: { t.contains($0) }) { return "AI signed out" }
+        if networkWords.contains(where: { t.contains($0) }) { return "Network down" }
+        return nil
+    }
+
+    static let aiSignInWords = [
+        "provider credential missing", "no anthropic credentials", "hermes auth add", "invalid x-api-key", "authentication_error",
+        "oauth token has expired", "oauth token expired",
+    ]
+    static let networkWords = [
+        "could not resolve host", "nodename nor servname", "name or service not known", "temporary failure in name resolution",
+        "network is unreachable", "no route to host", "not connected to the internet", "internet connection appears to be offline",
+        "apiconnectionerror", "getaddrinfo",
+    ]
+
+    static func causeTitle(_ c: String) -> String { c == "AI signed out" ? "Fix the AI sign-in" : "Fix the network" }
+
+    /// What the one fixer on a shared cause is asked to do.
+    static func causeBrief(_ c: String, jobs: [Job]) -> String {
+        let home = Env.hermesHome.path
+        let list = jobs.map { j in "“\(j.title)” (job \(j.id))" + (j.lastRun.map { " at " + Routines.stamp($0, now: Date()) } ?? "") }
+        let what =
+            c == "AI signed out"
+            ? "the AI account the routines run on has no sign-in. Check it with `hermes auth list` and `hermes auth refresh`; "
+                + "if it needs Omar to sign in again, run `One --routine-care block <job id> --site claude.ai --kind sign_in --why "
+                + "\"<one plain line>\"` for each routine, then stop"
+            : "the network was down (a host couldn't be found or reached). Check it's back (`curl -sI https://github.com`), "
+                + "waiting 2 minutes between tries for up to 30 minutes"
+        return "Several routines failed close together from one cause: \(what).\n"
+            + "Fix the cause once; don't fix each routine on its own. The routines so far: \(list.joined(separator: "; ")). "
+            + "Their own words: \(jobs.first.map { $0.why.isEmpty ? "none" : $0.why } ?? "none")\n"
+            + "Another routine failing the same way while you work is passed to you here; take it on too.\n"
+            + "Nobody is at the Mac to ask, so do it yourself and never ask in the chat. Never run `One --connect-chrome`, never sign "
+            + "in with a password form, never restart One or a browser.\n"
+            + "1. Confirm the cause from the records (load the one-scheduled-jobs skill): \(home)/cron/jobs.json and \(home)/cron/output/<job id>/.\n"
+            + "2. Once it's fixed, make up each missed run once: `hermes cron run <job id>` in the background (terminal background=true, "
+            + "notify=true, output to a log file), one at a time, skipping a routine whose next run already worked or is less than an "
+            + "hour away, within its daily limits, never repeating what already went out.\n"
+            + "3. Answer in two short lines: the cause, and what you did (fixed and caught up, waiting on Omar, or couldn't fix and why)."
+    }
+
+    /// What the fixer already on a cause is told when one more routine fails from it.
+    static func joinLine(_ j: Job, cause c: String) -> String {
+        "One more routine failed from the same cause (\(c == "AI signed out" ? "the AI sign-in" : "the network")): “\(j.title)” "
+            + "(job \(j.id))" + (j.lastRun.map { " at " + Routines.stamp($0, now: Date()) } ?? "")
+            + ". Once the cause is fixed, make its missed run up too, the same way."
+    }
+
+    /// The routine's report when a helper already took its failed run on: who, and that no fixer was started.
+    static func onItLine(_ s: State, job: String, run: String) -> String? {
+        guard let o = s.onIt?[job], o.run == run, !run.isEmpty else { return nil }
+        return "“\(o.helper)” took this run on at \(Routines.clock(Routines.minutes(o.started))), so no fixer was started."
+    }
+
     // MARK: the weekly health line
 
     static func duration(_ m: Int) -> String {
@@ -122,7 +183,7 @@ extension RoutineCare {
     static func weekNote(_ typed: String, now: Date = Date()) -> String {
         guard Helpers.isRoutine(typed) else { return "" }
         return "\n\n(One app note, not from the user: ROUTINE HEALTH. Put this line in the report as it is: "
-            + weekLine(events(), now: now) + ")"
+            + weekLine(events(), now: now) + " " + TabOwners.weekLine(TabOwners.savedDays(), now: now) + ")"
     }
 
     /// Every prompt: a routine that needs a site's sign-in says so, so One can check it before it runs.

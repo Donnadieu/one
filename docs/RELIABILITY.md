@@ -64,6 +64,7 @@ person's own Mac, not about a server One's team operates.
 | Folder-permission changes never corrupt a mid-reply turn | `FolderWatch` (waits for idle before restarting) |
 | An update, install or restart never cuts a routine off; installs and restarts asked for from a chat, helper or script go through One | `Updater.waitForRoutines` (no time limit; before the download, before the swap starts, right before the quit), `FolderWatch.due` (a routine at work holds a restart however long), `GatewayGuard.stopIfStale` (a stale gateway still running a routine is left and retired once it's done, `leftForRoutine`), `One --update [--from <One.app>] [--restart]` (`UpdateRequest`, picked up by the open One every 10 s), the engine plugin refusing hand-made kill/swap/relaunch of One while it's open or a routine is at work; `UpdaterCheck.busyChecks` (`One --test-updates`) + `tools/restart-guard-check.py` (preflight) |
 | Restarts pause helpers only between steps; long active turns aren't cut off; the chat reopens after a slow restart | `FolderWatch.due(midStep:)`, `Updater.install`, `TurnWait`, `Engine.loadPatience`; `HelperWorkCheck` (`One --test-helper-work`, preflight) |
+| A failed routine run gets at most one helper: no fixer starts when a helper (on screen or put away, working or finished) already took that same run on that day; the routine's card says who | `RoutineCare.onIt` in `RoutineCare.failed`, helpers from `Model.helpers` + `RoutineCare.trailHelpers`, `State.onIt` → `Routine.onIt` ("On it" on the card); `RoutineCareCheck` part 9 (`One --test-routine-care`, preflight) |
 | Crash-free session rate | **NOT YET ENFORCED** — no crash reporter wired up |
 | Voice/engine process liveness under Bluetooth route changes | `Speaker.rebuild()` on `.AVAudioEngineConfigurationChange`; checked manually, no automated assertion |
 | One never ends because sound can't start (dark wake, lid closed, no output, a headset switching) | every raising audio call goes through `AudioGate.attempt` (`OneCatch`, Sources/ObjC); the line starts only when `AudioGate.blocked()` is nil and retries on wake / output change / backoff; `SleepSafeCheck` (`One --test-sleep-safe`, preflight) |
@@ -133,6 +134,11 @@ person's own Mac, not about a server One's team operates.
   ran all its runs moves to the Finished list, and a missed time is a calm "Missed" mark. Checked by preflight
   "Routines" (`One --test-routines`). Run again on a finished routine can be refused by the engine's lifecycle guard
   (a prompt naming an iCloud path, as Argo's does); then the card hands the job, already approved, to the assistant.
+- Dec 4 2026: "Daily posts" worked and was logged failed (cause Other) with a fixer started for nothing: One read
+  jobs.json in the second the engine's `last_status` was `delivery_queued` (the run handed its message to the send
+  queue; `cron/delivery_outcome.py` makes it `ok` or `delivery_failed` a second later). `Routines.failedRecord` and the
+  nightly review's failing-routine line now read `delivery_queued` as worked; an error or `blocked_config` still fails.
+  Checked by `RoutineCareCheck` part 12 (`One --test-routine-care`) and `One --test-improve`, both red first.
 
 A requirement with no row above, or a row saying NOT YET ENFORCED, is a real
 gap: file it in `docs/exec-plans/tech-debt-tracker.md` rather than assuming

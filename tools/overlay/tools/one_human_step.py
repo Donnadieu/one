@@ -182,8 +182,11 @@ def _local_port(task_id: str) -> Optional[tuple[str, int]]:
             urls.append(sup.cdp_url)
     except Exception:
         pass
-    try:
-        from tools.browser_tool_cdp import _get_cdp_override
+    try:  # Hermes 0.23: browser.session_cdp; 0.22: tools.browser_tool_cdp
+        try:
+            from browser.session_cdp import get_cdp_override as _get_cdp_override
+        except ImportError:
+            from tools.browser_tool_cdp import _get_cdp_override
         urls.append(_get_cdp_override() or "")
     except Exception:
         pass
@@ -698,8 +701,11 @@ def _person_wait():
     out of a tool call's 420 s budget (agent/tool_executor.py), as it does for an approval prompt. Nov 12 2026: the
     DocuSign helper's hand_off was killed at 420 s while Omar was typing the texted code in the real window; the
     engine's stop answered the ask "cancelled". A no-op where the engine has no such window."""
-    try:
-        from tools.approval_human_wait import human_wait_window
+    try:  # Hermes 0.23: approval.human_wait; 0.22: tools.approval_human_wait
+        try:
+            from approval.human_wait import human_wait_window
+        except ImportError:
+            from tools.approval_human_wait import human_wait_window
         return human_wait_window()
     except Exception:
         return contextlib.nullcontext()

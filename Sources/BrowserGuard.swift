@@ -37,7 +37,9 @@ enum BrowserGuard {
         let fm = FileManager.default
         guard let src, fm.fileExists(atPath: src.appendingPathComponent("__init__.py").path) else { return false }
         try? fm.createDirectory(at: pluginDir, withIntermediateDirectories: true)
-        for f in ["__init__.py", "plugin.yaml"] {
+        // Every file it ships with: tabs.py (which conversation opened each hidden-browser tab) sits next to __init__.py.
+        let shipped = ((try? fm.contentsOfDirectory(atPath: src.path)) ?? []).filter { $0.hasSuffix(".py") || $0 == "plugin.yaml" }
+        for f in Set(shipped + ["__init__.py", "plugin.yaml"]).sorted() {
             let a = src.appendingPathComponent(f)
             let b = pluginDir.appendingPathComponent(f)
             if (try? Data(contentsOf: a)) != (try? Data(contentsOf: b)) {
@@ -47,6 +49,7 @@ enum BrowserGuard {
         }
         try? fm.createDirectory(at: allowDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: LookOnly.dir, withIntermediateDirectories: true)  // the engine reads it, never writes it
+        Activity.writeRoots()  // the brain and shared rooms: a file changed there is a line (BotActivity.swift)
         return true
     }
 

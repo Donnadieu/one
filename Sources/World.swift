@@ -316,6 +316,10 @@ struct WorldCanvas: View {
     let linked: [String: Double]  // item -> time it was tapped
     let speaking: Bool
     var hover: String? = nil
+    /// Taps still land when `picking` is off: Connections dims the others while one is open, but they must
+    /// stay tappable (EK, Dec 2 2026: with Email open, Passwords didn't answer until Connections was closed
+    /// and opened again). The tour (`picking` off while it talks) leaves this off, so its tiles don't answer.
+    var tapAlways = false
     var tap: (Node) -> Void = { _ in }
     var onHover: (String?) -> Void = { _ in }
     var dim: Set<String> = []  // not built yet: drawn faint, no thread
@@ -392,7 +396,7 @@ struct WorldCanvas: View {
                 WorldTile(n: n, selected: sel, lit: isLit, hover: picking && hover == n.id)
                     .opacity(op).animation(.easeOut(duration: 0.6), value: op)
                     .contentShape(Rectangle())
-                    .onTapGesture { if picking { tap(n) } }
+                    .onTapGesture { if picking || tapAlways { tap(n) } }
                     .onHover { onHover($0 ? n.id : nil) }
                     .position(x: pos[i].x, y: pos[i].y + 15)
             }
@@ -440,19 +444,20 @@ struct WorldStage: View {
                         .foregroundStyle(WorldLook.cream.opacity(0.55)).opacity(m.touring ? 1 : 0)
                     VStack(spacing: 12) {
                         Button {
-                            Task { await m.connectionsChosen() }
+                            m.setupAnswer(.connections)
                         } label: {
                             Text(m.pickedConnections.isEmpty ? "Connect" : "Connect \(m.pickedConnections.count)")
                                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x141416))
                                 .frame(minWidth: 150).padding(.vertical, 11)
                                 .background(Capsule().fill(WorldLook.cream))
                         }.buttonStyle(.plain).opacity(m.pickedConnections.isEmpty ? 0.35 : 1).disabled(m.pickedConnections.isEmpty)
-                        Button("Not now") {
-                            m.pickedConnections = []
-                            Task { await m.connectionsChosen() }
+                        if m.setupWorking {
+                            SetupStatus(working: true, problem: nil).foregroundStyle(WorldLook.cream.opacity(0.6))
+                        } else {
+                            Button("Not now") { m.setupAnswer(.noConnections) }
+                                .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(WorldLook.cream.opacity(0.6))
                         }
-                        .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(WorldLook.cream.opacity(0.6))
-                    }.opacity(picking ? 1 : 0).allowsHitTesting(picking)
+                    }.disabled(m.setupWorking).opacity(picking ? 1 : 0).allowsHitTesting(picking && !m.setupWorking)
                 }.frame(height: 90).starCalm(floor: 0.15).padding(.bottom, 26).animation(.easeOut(duration: 0.6), value: m.touring)
             }
             .withStars()
@@ -475,6 +480,7 @@ struct WorldStage: View {
         for id in linkedAt.keys where !m.pickedConnections.contains(id) { linkedAt[id] = nil }
     }
     func tapped(_ n: Node) {
+        guard !m.setupWorking else { return }  // an answer is at work (SetupTaps.swift)
         if n.id == "Files" { folderSheet = true } else { m.toggleConnection(n.id) }
     }
 }

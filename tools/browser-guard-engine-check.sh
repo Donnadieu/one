@@ -5,9 +5,14 @@
 #   tools/browser-guard-engine-check.sh     prints "engine guard ok" when it passes
 set -u
 cd "$(dirname "$0")/.." || exit 1
-SUP="$HOME/Library/Application Support/One"
+# The engine to use: ONE_SUPPORT_DIR's (the fresh-install workflow installs one there). Until Dec 2026 this read only
+# the person's own folder, so on CI it printed "skipped" and passed without ever loading the guard.
+SUP="${ONE_SUPPORT_DIR:-$HOME/Library/Application Support/One}"
 E="$SUP/engine"
-[ -d "$E/hermes_cli" ] || { echo "no engine on this Mac; skipped"; exit 0; }
+if [ ! -d "$E/hermes_cli" ]; then
+  [ -n "${GITHUB_ACTIONS:-}" ] && { echo "FAIL no engine in $SUP (the install step puts one there)"; exit 1; }
+  echo "no engine in $SUP; skipped"; exit 0
+fi
 PY=""
 for p in "$SUP"/hermes/installs/*/environments/*/venv/bin/python; do
   (cd "$E" && "$p" -I -c "import sys; sys.path.insert(0,'.'); import hermes_cli.plugins" >/dev/null 2>&1) && { PY="$p"; break; }
@@ -17,7 +22,7 @@ done
 W="$SUP/hermes/cache/scratch/guard-check-$$"
 trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/home/plugins/one-browser-guard" "$W/guard"
-cp tools/overlay/plugins/one-browser-guard/__init__.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$W/home/plugins/one-browser-guard/"
+cp tools/overlay/plugins/one-browser-guard/*.py tools/overlay/plugins/one-browser-guard/plugin.yaml "$W/home/plugins/one-browser-guard/"
 printf 'plugins:\n  enabled:\n    - one-browser-guard\nbrowser:\n  headed: false\n' > "$W/home/config.yaml"
 cat > "$W/check.py" <<'EOF'
 import os, sys
@@ -37,6 +42,13 @@ check("and asks in plain words", bool(m) and "Can I?" in m)
 check("the engine blocks AppleScript driving Arc", bool(block("terminal", {"command": "osascript -e 'tell application \"Arc\" to activate'"})))
 check("the engine blocks webbrowser.open", bool(block("execute_code", {"code": "import webbrowser\nwebbrowser.open('https://x.com')"})))
 check("the hidden browser over its port still works", block("terminal", {"command": "curl -s localhost:9223/json/version"}) is None)
+# Hermes 0.23 has one browser tool, browser_exec (Python with browser helpers); the old browser_* tools are gone.
+check("the engine blocks browser_exec code that opens a visible Chrome",
+      bool(block("browser_exec", {"code": "import subprocess\nsubprocess.Popen(['open', '-a', 'Google Chrome', 'https://x.com'])"})))
+check("the engine blocks browser_exec code that opens the default browser",
+      bool(block("browser_exec", {"code": "import webbrowser\nwebbrowser.open('https://x.com')"})))
+check("browser_exec driving the hidden browser still works",
+      block("browser_exec", {"code": "new_tab('https://x.com')\nwait_for_load()\nprint(page_info())"}) is None)
 # One's real buttons, not the engine's screens: every tool message naming a Settings screen in the real engine.
 import json, re
 from hermes_cli.lifecycle import invoke_hook

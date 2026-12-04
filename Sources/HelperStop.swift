@@ -11,12 +11,12 @@ enum HelperStop {
         "\n\n(One app note, not from the user: to stop a helper, when they say \"stop the <name> helper\", \"stop that one\" or \"stop all\", "
             + "add a line exactly like [stop-helper: <its exact title>] or [stop-helper: all], and confirm in one short line, like "
             + "\"Stopped Flight to Quebec. What it found so far stays under its orb.\" One stops it. Never stop one they didn't ask about. "
-            + HelperClose.rule + ")"
+            + HelperClose.rule + " " + HelperControl.rule + ")"
     }
     /// The same rule in the assistant's SOUL (`Persona.write`).
     static let soul =
         "To stop a helper, when they say \"stop the <name> helper\", \"stop that one\" or \"stop all\", add a line exactly like [stop-helper: Flight to Quebec] (the helper's exact title) or [stop-helper: all], and confirm in one short line, like \"Stopped Flight to Quebec. What it found so far stays under its orb.\" Never stop one they didn't ask about. "
-        + HelperClose.rule
+        + HelperClose.rule + " " + HelperControl.rule
 
     /// Pull "[stop-helper: Title]" and "[stop-helper: all]" out of the assistant's reply, on their own line or
     /// in the middle of one (the assistant sometimes runs it into its sentence). Each tag ends at the "]" that

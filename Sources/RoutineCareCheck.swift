@@ -12,6 +12,9 @@ import Foundation
 ///  5. Reminders at sensible times, never at night; a fix clears the item and catches the missed runs up, one
 ///     routine at a time, today's missed runs only.
 ///  6. The weekly routine health line for a good morning or status report.
+///  7. A helper already on that same failed run (working or finished, that day) means no fixer: one helper per run.
+///  10. Routines failing from one shared cause (the AI's sign-in, the network) close together start ONE fixer.
+///  11. A failed routine whose next run, minutes later, already worked gets no fixer.
 enum RoutineCareCheck {
     static func cli(_ args: [String]) {
         guard args.contains("--test-routine-care") else { return RoutinesCheck.cli(args) }
@@ -197,8 +200,167 @@ enum RoutineCareCheck {
         _ = RoutineCare.cli(["One", "--routine-care", "need", "abc", "x.com", "9224", "auth_token,ct0,twid", "https://x.com/i/flow/login"])
         check("`One --routine-care need` writes the declaration", RoutineCare.needs()["abc"] == [x])
         check("the assistant is told to declare them", RoutineCare.note.contains("--routine-care need"))
+        // 9. Nov 20 2026: "Resume vaccines upload" finished the long video's upload at 8:22, then a fixer started for
+        //    the same failed run anyway ("Fix Then It Clicked:"). Two helpers on one run; there must be one.
+        print("9. a helper already on the same failed run")
+        let long = "Then It Clicked: long video (Tue/Fri)"
+        var v = RoutineCare.State()
+        v.handled = ["tic": at(-96)]
+        let upload = job("tic", long, last: -0.7, next: 90, failed: "Partly done: the video is made but never finished uploading.")
+        let run = noon.addingTimeInterval(-0.7 * 3600)
+        let resume = RoutineCare.HelperRef(
+            title: "Resume vaccines upload", task: "Resume the interrupted YouTube upload. The Friday long-video routine tic made it.",
+            started: run.addingTimeInterval(15 * 60), state: "done")
+        var onRun: [String] = [resume.title]  // the helpers on that run: the one already there
+        let d9 = RoutineCare.Doer(cron: { _ in }, fixer: { t, _ in onRun.append(t) }, say: { _ in }, target: { _ in nil })
+        e = RoutineCare.step(&v, jobs: jobs([upload]), needs: [:], signedIn: [:], now: noon, helpers: [resume])
+        RoutineCare.perform(e, state: v, doer: d9, now: noon)
+        check("one helper on the failed run: no fixer starts when one already took it on", onRun.count == 1 && count(e, "fixer") == 0)
+        e = RoutineCare.step(&v, jobs: jobs([upload]), needs: [:], signedIn: [:], now: noon.addingTimeInterval(60), helpers: [resume])
+        RoutineCare.perform(e, state: v, doer: d9, now: noon)
+        check("nor a minute later", onRun.count == 1)
+        let line = RoutineCare.onItLine(v, job: "tic", run: at(-0.7)) ?? ""
+        check("the routine's report names the helper already on it", line.contains("Resume vaccines upload") && line.contains("no fixer"))
+        check("and the log says the fixer was skipped", RoutineCare.events().contains { $0.kind == "fixer_skipped" && $0.job == "tic" })
+        RoutineCare.save(v)
+        let card = Routines.routine(upload, dir: Routines.cron, now: noon)
+        check("the routine's card on the dial says who's on it", card?.onIt?.contains("Resume vaccines upload") == true)
+        check("the next run's card doesn't", RoutineCare.onItLine(v, job: "tic", run: at(90)) == nil)
+        // Not the same run: another routine's helper, one from the day before, or one they stopped. The fixer starts.
+        let others = [
+            RoutineCare.HelperRef(title: "Daily post", task: "Post today's build on X.", started: run.addingTimeInterval(600), state: "working"),
+            RoutineCare.HelperRef(title: resume.title, task: resume.task, started: run.addingTimeInterval(-86400), state: "done"),
+            RoutineCare.HelperRef(title: resume.title, task: resume.task, started: run.addingTimeInterval(600), state: "stopped"),
+        ]
+        var w = RoutineCare.State()
+        w.handled = ["tic": at(-96)]
+        e = RoutineCare.step(&w, jobs: jobs([upload]), needs: [:], signedIn: [:], now: noon, helpers: others)
+        check("a helper on another routine, an earlier day, or stopped doesn't count: one fixer", count(e, "fixer") == 1)
+        let named = RoutineCare.HelperRef(
+            title: "Upload fix", task: "The “\(long)” run failed; finish it.", started: run.addingTimeInterval(60), state: "working")
+        var n9 = RoutineCare.State()
+        n9.handled = ["tic": at(-96)]
+        e = RoutineCare.step(&n9, jobs: jobs([upload]), needs: [:], signedIn: [:], now: noon, helpers: [named])
+        check("a helper naming the routine (not its id) and still working counts too", count(e, "fixer") == 0)
+
+        sharedCause(check: check, at: at, job: job, noon: noon)
+        deliveryQueued(check: check, at: at, job: job, noon: noon)
         Messenger.standIn = nil
         print(fails == 0 ? "routine care ok" : "routine care: \(fails) failed")
         return fails == 0 ? 0 : 1
+    }
+
+    /// 10. Nov 28 2026: Claude's sign-in went missing and "Email triage", "Forge X replies (evening)" and "Forge
+    ///     release" failed close together; each got its own fixer. One cause, one fixer. And a routine whose next run
+    ///     (minutes later) already worked gets none (the Co-Founder sync, every 6 min, when the network blinked).
+    static func sharedCause(
+        check: (String, Bool) -> Void, at: (Double) -> String, job: (String, String, Double, Double, String?) -> [String: Any],
+        noon: Date
+    ) {
+        func jobs(_ list: [[String: Any]]) -> [RoutineCare.Job] { list.compactMap { RoutineCare.Job($0, out: nil) } }
+        func fixers(_ e: [RoutineCare.Effect]) -> [RoutineCare.Effect] { e.filter { $0.kind == "fixer" } }
+        print("10. several routines failing from one cause")
+        let noCreds =
+            "[blocked_config] provider credential missing: No Anthropic credentials found. Run 'hermes auth add anthropic' to "
+            + "sign in, or set ANTHROPIC_TOKEN / ANTHROPIC_API_KEY."
+        let names = [("et", "Email triage (4 PM + 8 PM)"), ("fx", "Forge X replies (evening)"), ("fr", "Forge release")]
+        var g = RoutineCare.State()
+        var three = names.map { job($0.0, $0.1, -24, 3, nil) }
+        for (id, _) in names { g.handled[id] = at(-24) }
+        var started: [RoutineCare.Effect] = []
+        var told: [RoutineCare.Effect] = []
+        for (k, m) in [(0, 0.0), (1, 2.0), (2, 4.0)] {  // three failures 2 minutes apart, each seen the minute after
+            three[k] = job(names[k].0, names[k].1, m / 60, 24, noCreds)
+            let e = RoutineCare.step(&g, jobs: jobs(three), needs: [:], signedIn: [:], now: noon.addingTimeInterval(m * 60 + 30))
+            started += fixers(e)
+            told += e.filter { $0.kind == "tell" }
+        }
+        check("three routines failing on the AI sign-in within minutes start ONE fixer", started.count == 1)
+        check("the later two are passed to that same fixer", told.count == 2 && told.allSatisfy { $0.blocker == started.first?.blocker })
+        check(
+            "what it's told names each routine",
+            told.count == 2 && told[0].text.contains("Forge X replies (evening)") && told[1].text.contains("Forge release"))
+        check("the fixer is about the cause, not one routine", started.first.map { !$0.blocker.contains("Email") } ?? false)
+        // Two failing in the same minute on a dropped network: one fixer whose brief names both.
+        var n = RoutineCare.State()
+        n.handled = ["cs": at(-1), "gs": at(-1)]
+        let net = "Script exited with code 1\n[CRON_FAILURE] fetch failed: fatal: Could not resolve host: github.com"
+        let both = [job("cs", "Co-Founder room sync", -0.01, 5, net), job("gs", "Rooms GitHub sync", -0.01, 5, net)]
+        var e = RoutineCare.step(&n, jobs: jobs(both), needs: [:], signedIn: [:], now: noon)
+        check("two routines failing on the network in the same minute: one fixer", fixers(e).count == 1)
+        check(
+            "its brief names both",
+            fixers(e).first.map { $0.text.contains("Co-Founder room sync") && $0.text.contains("Rooms GitHub sync") } ?? false)
+        // Different causes are different fixers.
+        var d = RoutineCare.State()
+        d.handled = ["et": at(-24), "rl": at(-24)]
+        let mixed = [job("et", names[0].1, -0.01, 5, noCreds), job("rl", "Daily post", -0.01, 5, "Not done: X said \"rate limit\".")]
+        e = RoutineCare.step(&d, jobs: jobs(mixed), needs: [:], signedIn: [:], now: noon)
+        check("an unrelated failure in the same minute still gets its own fixer", fixers(e).count == 2)
+
+        // 11. The routine's next run already worked: no fixer.
+        print("11. the next run already worked")
+        var q = RoutineCare.State()
+        q.handled = ["cs": at(-0.1)]
+        e = RoutineCare.step(
+            &q, jobs: jobs([job("cs", "Co-Founder room sync", 0, 0.1, net)]), needs: [:], signedIn: [:], now: noon.addingTimeInterval(30))
+        var all = fixers(e)
+        e = RoutineCare.step(
+            &q, jobs: jobs([job("cs", "Co-Founder room sync", 0.1, 0.2, nil)]), needs: [:], signedIn: [:], now: noon.addingTimeInterval(420))
+        all += fixers(e)
+        for m in 8..<30 {
+            all += fixers(
+                RoutineCare.step(
+                    &q, jobs: jobs([job("cs", "Co-Founder room sync", 0.1, 0.2, nil)]), needs: [:], signedIn: [:],
+                    now: noon.addingTimeInterval(Double(m) * 60)))
+        }
+        check("a failure whose next run, 6 minutes later, worked starts no fixer", all.isEmpty)
+        check("and the log says why", RoutineCare.events().contains { $0.kind == "fixer_skipped" && $0.job == "cs" })
+        // The next run failed too, or never came: the fixer starts then, once.
+        var r = RoutineCare.State()
+        r.handled = ["cs2": at(-0.1)]
+        all = fixers(
+            RoutineCare.step(
+                &r, jobs: jobs([job("cs2", "Co-Founder room sync", 0, 0.1, "Script exited with code 1")]), needs: [:], signedIn: [:],
+                now: noon.addingTimeInterval(30)))
+        all += fixers(
+            RoutineCare.step(
+                &r, jobs: jobs([job("cs2", "Co-Founder room sync", 0.1, 0.2, "Script exited with code 1")]), needs: [:], signedIn: [:],
+                now: noon.addingTimeInterval(420)))
+        check("its next run failed too: one fixer then", all.count == 1)
+        var w = RoutineCare.State()
+        w.handled = ["cs3": at(-0.1)]
+        let stuck = [job("cs3", "Co-Founder room sync", 0, 0.1, "Script exited with code 1")]
+        all = []
+        for m in 0..<30 {
+            all += fixers(RoutineCare.step(&w, jobs: jobs(stuck), needs: [:], signedIn: [:], now: noon.addingTimeInterval(Double(m) * 60 + 30)))
+        }
+        check("its next run never came: one fixer, once the wait is over", all.count == 1)
+    }
+
+    /// 12. Dec 4 2026, "Daily posts" (a47e6200469c): a run that worked ends with the engine's `last_status =
+    ///     "delivery_queued"` (cron/scheduler_bookkeeping.py) until its send goes through, about a second later
+    ///     (cron/delivery_outcome.py makes it "ok", or "delivery_failed"). One read jobs.json in that second, logged
+    ///     "failed, cause Other" and started a fixer for nothing.
+    static func deliveryQueued(
+        check: (String, Bool) -> Void, at: (Double) -> String, job: (String, String, Double, Double, String?) -> [String: Any],
+        noon: Date
+    ) {
+        print("12. a run that worked, its message still on the way")
+        var q = job("dq", "Daily posts (LinkedIn + X VCFG)", 0, 11, nil)
+        q["last_status"] = "delivery_queued"
+        check("the engine's own \"delivery_queued\" isn't a failure", !Routines.failedRecord(q, out: nil))
+        var s = RoutineCare.State()
+        s.handled = ["dq": at(-11)]
+        let e = RoutineCare.step(&s, jobs: [q].compactMap { RoutineCare.Job($0, out: nil) }, needs: [:], signedIn: [:], now: noon)
+        check("no fixer and no needs-you item", !e.contains { $0.kind == "fixer" || $0.kind == "ask" } && s.open.isEmpty)
+        check("nothing logged as failed", !RoutineCare.events().contains { $0.job == "dq" && $0.kind == "failed" })
+        // Real failures still count: an error and the engine's blocked config.
+        var broke = q
+        broke["last_status"] = "error"
+        var blocked = q
+        blocked["last_status"] = "blocked_config"
+        check(
+            "an error and a blocked config still read as failed", Routines.failedRecord(broke, out: nil) && Routines.failedRecord(blocked, out: nil))
     }
 }

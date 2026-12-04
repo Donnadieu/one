@@ -24,6 +24,9 @@ import time
 import uuid
 
 LOG = os.environ.get("ONE_FAKE_ENGINE_LOG", os.path.join(os.getcwd(), "fake-engine.jsonl"))
+# ONE_FAKE_SECS_SCALE: every secs= is multiplied by it. A check whose later run only needs a turn to FINISH (not to be
+# still at work when One is killed) sets it below 1 there, so the suite doesn't wait out the same 30 s twice.
+SCALE = float(os.environ.get("ONE_FAKE_SECS_SCALE", "1") or "1")
 SESS = LOG + ".sessions"
 out_lock = threading.Lock()
 log_lock = threading.Lock()
@@ -122,7 +125,7 @@ def prompt(rid, sid, text):
         return
     m = re.search(r"STRESSSLOWMAIN (\S+) steps=(\d+) secs=(\d+(?:\.\d+)?)", text)
     if m:  # Nov 17 (corrections check): a main-chat turn that takes a while and several steps, then answers in full
-        tag, steps, secs = m.group(1), int(m.group(2)), float(m.group(3))
+        tag, steps, secs = m.group(1), int(m.group(2)), float(m.group(3)) * SCALE
         log(ev="main-start", sid=sid, kind="slow", title=tag, text=text[:400])  # what went: the restart-replay check reads it
         for i in range(steps):
             call = tool(sid, "terminal: step %d of %d" % (i + 1, steps))
@@ -140,7 +143,7 @@ def prompt(rid, sid, text):
         return
     m = re.search(r"STRESSJOB (\S+) secs=(\d+(?:\.\d+)?)( ask=1)?(?: askjob=(\S+))?", text)
     if m:
-        job, secs, ask, askjob = m.group(1), float(m.group(2)), bool(m.group(3)), m.group(4)
+        job, secs, ask, askjob = m.group(1), float(m.group(2)) * SCALE, bool(m.group(3)), m.group(4)
         resumed = "interrupted by a restart" in text or "were interrupted" in text
         log(ev="start", job=job, sid=sid, resumed=resumed)
         call = tool(sid, "terminal: sleep %g" % secs)

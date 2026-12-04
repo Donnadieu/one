@@ -401,7 +401,7 @@ struct OnboardingView: View {
                     .buttonStyle(.borderedProminent).disabled(m.pickedEmails.isEmpty)
             }
         case .passwords:
-            let hasOP = FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/op")
+            let hasOP = OPInstall.found != nil
             VStack(spacing: 10) {
                 HStack {
                     Chip(label: hasOP ? "1Password (found on this Mac)" : "1Password") { m.setupAnswer(.passwords("1Password")) }

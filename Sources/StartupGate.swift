@@ -28,7 +28,10 @@ enum GateWords {
     static let helper = "starting again"
     static let failed = "I couldn't get ready."
     static let slow = "This is taking longer than usual"
-    static func line(total: Int) -> String { total == 0 ? "Getting ready…" : "Getting ready… picking up \(total) helper\(total == 1 ? "" : "s")" }
+    static func line(total: Int) -> String {
+        if EngineUpgrade.running { return "Getting ready… updating my engine (a few minutes, once)" }
+        return total == 0 ? "Getting ready…" : "Getting ready… picking up \(total) helper\(total == 1 ? "" : "s")"
+    }
     static func back(_ back: Int, of total: Int) -> String { "· \(back) of \(total) back" }
 }
 
@@ -108,7 +111,7 @@ extension Model {
                 let waited = Date().timeIntervalSince(since)
                 if Engine.shared.running, waited > GateTiming.helpersMax {
                     self.openGate()
-                } else if !Engine.shared.running, waited > GateTiming.stuckAfter {
+                } else if !Engine.shared.running, !EngineUpgrade.running, waited > GateTiming.stuckAfter {
                     self.gate = .stuck(GateWords.slow)
                 }
             }

@@ -478,7 +478,7 @@ final class Engine: @unchecked Sendable {
 
     /// `alive`: a turn on this conversation is waited for as long as it keeps doing something; it's given up on only
     /// after `timeout` with no words, thoughts or steps at all (TurnWait in EngineWait.swift).
-    private func call(_ method: String, _ params: [String: Any], timeout: TimeInterval, alive: String? = nil) async -> [String: Any] {
+    func call(_ method: String, _ params: [String: Any], timeout: TimeInterval, alive: String? = nil) async -> [String: Any] {
         await withCheckedContinuation { cont in
             lock.lock()
             nextID += 1

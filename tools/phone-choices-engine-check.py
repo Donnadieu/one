@@ -186,7 +186,11 @@ async def deliver(text, turn_id, gen):
     # from gateway.run at each turn): the plugin's cut and receipts happen there, never in what's saved.
     out = sys.modules["gateway.run"]._sanitize_gateway_final_response(Platform.TELEGRAM, saved)
     await asyncio.sleep(0.05)
-    await ad._fire_post_delivery_callback(KEY, ev)  # after the reply went out
+    # After the reply went out. Hermes 0.23 hands the run's generation itself; 0.22 read it off the interrupt event.
+    import inspect
+
+    second = list(inspect.signature(ad._fire_post_delivery_callback).parameters)[1:2]
+    await ad._fire_post_delivery_callback(KEY, gen if second == ["generation"] else ev)
     ad._active_sessions.pop(KEY, None)
     return out, core
 
@@ -304,7 +308,10 @@ async def main():
     import gateway.session_ingress as si
     from gateway.session_envelope import _refuse
     from gateway.platforms.event import MessageEvent, MessageType
-    from hermes_state_runtime import RuntimeStoreError
+    try:  # Hermes 0.23: persistence.core.errors.AuthorityRefusal; 0.22: hermes_state_runtime.RuntimeStoreError
+        from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
+    except ImportError:
+        from hermes_state_runtime import RuntimeStoreError
 
     class Authority:
         """Stands in only for the durable store: the check itself is the engine's (_event_clause, _refuse)."""

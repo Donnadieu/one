@@ -81,6 +81,7 @@ enum FrontPageCheck {
 
         let long = (1...60).map { "Rule \($0) is a full sentence about how he likes things done." }.joined(separator: " ")
         write("# How\n\n## Always on\n\n\(long)\n", FrontPage.howTo)
+        _ = ConnectionCheck.keep("Passwords", ConnectionCheck.Result(ok: true, line: "KeePass is connected."))  // only after a check passes
         FrontPage.writeUser(assistant: "Ava", user: "Omar", wanted: ["News"], passwords: "use your Mac's Keychain", live: ["Files"])
         let ut = read(FrontPage.userFile)
         check(

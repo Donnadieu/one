@@ -78,7 +78,12 @@ extension LongPasteCheck {
         }
 
         reset("Hi ")
-        NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
+        // A nil target goes to the key window, and a CI runner's test window is only sometimes key (run 47041891958
+        // attempt 2: "key: false", the paste went nowhere). Nobody in front took it: the box's own window, as a
+        // click on the menu item there would.
+        if !NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil) {
+            _ = w.firstResponder?.tryToPerform(#selector(NSTextView.pasteAsPlainText(_:)), with: nil)
+        }
         asks("Paste and Match Style")
 
         reset("Hi ")

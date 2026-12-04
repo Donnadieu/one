@@ -22,6 +22,7 @@ extension GitHubBackup {
         var owner = me
         var name = folder
         let origin = fm.fileExists(atPath: room.appendingPathComponent(".git").path) ? git(["remote", "get-url", "origin"], room).out : ""
+        let ssh = overSSH(origin)
 
         // 1. Its GitHub copy: adopted as it is, or a new private one.
         if !origin.isEmpty {
@@ -43,6 +44,7 @@ extension GitHubBackup {
                 case .publicCopy:
                     return hard("its GitHub copy (\(name)) is public, so I won't back it up there. Make it private on GitHub and I'll carry on.")
                 case .missing: return hard("its GitHub copy (\(name)) can't be found. It may have been renamed or deleted.")
+                case .unreachable(let why) where ssh && why == "not signed in": break  // locked Mac: its key still sends it
                 case .unreachable(let why): return transient(why, &st, room, now)
                 case .privateCopy: st.checked = now
                 }
@@ -97,7 +99,7 @@ extension GitHubBackup {
 
         // A shared room's working copy follows iCloud, never GitHub: it starts from GitHub's latest so the send is
         // never refused, and what's in it now (the room's files) is what goes.
-        if GitHubShared.isMirror(room), let a = h.access(owner) {
+        if GitHubShared.isMirror(room), let a = signIn(h, owner, origin) {
             let b = git(["symbolic-ref", "--short", "HEAD"], room).out
             let ref = "refs/remotes/origin/" + (b.isEmpty ? "main" : b)
             if git(a.config + ["fetch", "-q", "origin"], room, env: a.env).code == 0, git(["rev-parse", "-q", "--verify", ref], room).code == 0,
@@ -172,7 +174,9 @@ extension GitHubBackup {
         }
 
         // 6. Send it to GitHub.
-        guard let a = h.access(owner) else { return hard("GitHub isn't signed in on this Mac as \(owner). Sign in again in Connections › Backup.") }
+        guard let a = signIn(h, owner, origin) else {
+            return hard("GitHub isn't signed in on this Mac as \(owner). Sign in again in Connections › Backup.")
+        }
         let branch = git(["symbolic-ref", "--short", "HEAD"], room).out.isEmpty ? "main" : git(["symbolic-ref", "--short", "HEAD"], room).out
         guard !git(["rev-parse", "--verify", "-q", "HEAD"], room).out.isEmpty else {
             st.last = now
@@ -198,6 +202,14 @@ extension GitHubBackup {
         }
         st.last = now
         return ok(&st)
+    }
+
+    /// A GitHub copy reached over SSH (`git@github.com:owner/name.git`), with the room's own key in its core.sshCommand.
+    static func overSSH(_ origin: String) -> Bool { origin.hasPrefix("git@") || origin.hasPrefix("ssh://") }
+    /// The sign-in a fetch or a send uses. Over SSH it's the copy's own key (no passphrase, no Keychain: Omar, Dec 3
+    /// 2026), so it goes while the Mac is locked and never asks for anything; otherwise gh's sign-in as `owner`.
+    static func signIn(_ h: BackupHost, _ owner: String, _ origin: String) -> (config: [String], env: [String: String])? {
+        overSSH(origin) ? (["-c", "credential.helper="], [:]) : h.access(owner)
     }
 
     static func ok(_ st: inout RoomState) -> RoomState {

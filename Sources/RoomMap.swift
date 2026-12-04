@@ -118,13 +118,14 @@ enum RoomMap {
                 ls.remove(notes[k].id)
                 notes[k].links = Array(ls)
             }
+            let shown = RoomLabel.of(r) ?? roomTitle(r)  // its role when it has one (RoomLabel.swift)
             if !notes.contains(where: \.hub) {
-                notes.insert(RoomNote(id: "room:" + r.path, title: roomTitle(r), room: ri, hub: true, links: []), at: 0)
+                notes.insert(RoomNote(id: "room:" + r.path, title: shown, room: ri, hub: true, links: []), at: 0)
             }
             allTexts[ri] = Array(texts.values)
             out.append(
                 RoomInfo(
-                    id: folder, title: roomTitle(r), color: Color(hex: palette[ri % palette.count]), notes: notes, crossed: [:],
+                    id: folder, title: shown, color: Color(hex: palette[ri % palette.count]), notes: notes, crossed: [:],
                     shared: sharedInfo.map(Shared.label)))
         }
         // "(from <room>)" lines: facts that crossed between rooms.

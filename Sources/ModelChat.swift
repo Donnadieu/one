@@ -16,6 +16,10 @@ extension Model {
     func ensureEngine() async {
         guard onboarded, !Engine.shared.running, !Env.commandLine else { return }
         await LinkGuard.atLaunch()  // shortcut loops removed, skill walks fixed, room.yaml + assistant/ (LinkGuard.swift)
+        // Hermes on the version this One was tested with; the getting-ready line says so while it moves.
+        if let said = await EngineUpgrade.atLaunch(progress: { _ in Task { @MainActor in self.objectWillChange.send() } }) {
+            bubbles.append(Bubble(fromMe: false, text: said))
+        }
         if backup == "icloud" {  // the old plain copy to iCloud is gone: a yes to backup now means the locked copy
             backup = "locked"
             Task.detached { _ = Offsite.turnOn() }  // the recovery code waits on Home (OffsiteCard)
@@ -39,6 +43,7 @@ extension Model {
         FolderApprovals.migrateExisting()  // one-time: logs every folder already allowed, never re-asks, never removes one
         await BrowserGuard.sync()  // no visible browser window without their yes (engine plugin + hidden browser tools)
         await StopPlugin.sync()  // learning cap (LearningCap.swift) + stop means stop (JobTree.swift)
+        await EnginePlugins.sync("one-vault")  // Bitwarden unlocked from One's own box (EngineVault.swift)
         BundledSkills.sync()  // skills that ship with One; never overwrites one changed here
         sweepCopies()  // repo copies left by helpers no longer on the screen (HelperRepos.swift)
         Task.detached { _ = GoogleSignIn.ensureVenv() }
@@ -80,7 +85,7 @@ extension Model {
                     if Listener.shared.problem == nil { self.talkNote = "I didn't catch that. Hold the mic and talk, then let go." }
                     return
                 }
-                await self.send(heard)
+                if !self.bugHeard(heard) { await self.send(heard) }  // the bug window open: into its box (BugReportModel.swift)
             }
         }
     }
@@ -184,7 +189,10 @@ extension Model {
     }
 
     func runHelper(_ id: UUID, _ text: String, images: [String]) async {
-        guard let sid = helpers.first(where: { $0.id == id })?.sid else { return }
+        guard let was = helpers.first(where: { $0.id == id })?.sid else { return }
+        // A stopped turn still ending in the engine: this one goes on in a copy of the conversation (HelperControl.swift).
+        let sid = TurnRace.inFlight(was) ? (await HelperControl.runner.fork(was) ?? was) : was
+        update(id) { $0.sid = sid }
         helperLive.remove(id)
         learnHelperStart(id)
         syncLookOnly(id)  // a look-only helper's conversation (new after a restart or Start again) keeps its mark
@@ -199,31 +207,37 @@ extension Model {
             $0.seen = nil
         }
         pulseStart(id)
-        defer { pulseEnd(id) }
+        defer { if self.helpers.first(where: { $0.id == id })?.sid == sid { self.pulseEnd(id) } }
         // The helper's long rules go once per conversation and again when they change (NoteCache.swift).
         let rules =
             Helpers.helperNote + BlockedAsk.note + SessionNotes.helper
             + (helpers.first { $0.id == id }?.bot.map { Bots.rules($0, user: userName) } ?? "")
         let body = text.replacingOccurrences(of: Helpers.helperNote, with: "")  // its first brief carries it already
-        let stop = await Engine.shared.promptSession(
-            sid, body + NoteCache.pack(sid, rules: rules), images: images,
-            onText: { s in Task { @MainActor in self.helperStreamed(id, s) } },
-            onTool: { s in
-                Task { @MainActor in
-                    guard self.helpers.first(where: { $0.id == id })?.state == "working" else { return }  // stopped or paused: keep its line
-                    self.helperUnderway(id)
-                    BlockedAsk.saw(s, by: id.uuidString)
-                    RestartWait.saw(s, by: id)  // asked One for a folder or a restart
-                    self.learnHelperStep(id, s)
-                    self.update(id) {
-                        $0.line = Plain.step(s)
-                        $0.lastStepAt = Date()
-                        HelperTrail.add($0.line, to: &$0)
+        let message = body + NoteCache.pack(sid, rules: rules)
+        // Waited for until it ends, or until a kill (or a stop that didn't end it) stops the waiting (TurnRace, MainStop.swift).
+        let stop = await TurnRace.run(sid) {
+            await Engine.shared.promptSession(
+                sid, message, images: images,
+                onText: { s in Task { @MainActor in if self.liveSid(id) == sid { self.helperStreamed(id, s) } } },
+                onTool: { s in
+                    Task { @MainActor in
+                        // Stopped, paused, killed or gone on in a copy: keep its line.
+                        guard self.helpers.first(where: { $0.id == id })?.state == "working", self.liveSid(id) == sid else { return }
+                        self.helperUnderway(id)
+                        BlockedAsk.saw(s, by: id.uuidString)
+                        RestartWait.saw(s, by: id)  // asked One for a folder or a restart
+                        self.learnHelperStep(id, s)
+                        self.update(id) {
+                            $0.line = Plain.step(s)
+                            $0.lastStepAt = Date()
+                            HelperTrail.add($0.line, to: &$0)
+                        }
+                        self.pulseStep(id, Plain.step(s))
+                        self.saveTrail(id)
                     }
-                    self.pulseStep(id, Plain.step(s))
-                    self.saveTrail(id)
-                }
-            })
+                })
+        }
+        guard helpers.first(where: { $0.id == id })?.sid == sid else { return }  // picked back up in a copy meanwhile
         helperTurnEnded[id] = Date()
         flushStreamed()  // its last words are in before anything reads its reply
         if helpers.first(where: { $0.id == id })?.updatePaused == true {
@@ -445,6 +459,7 @@ extension Model {
         working = nil
         let voiceFirst = Speaker.shared.canSpeak && !Speaker.prefs.bool(forKey: "voiceMuted")
         heldText = ""
+        await MainStop.settle()  // a turn they stopped gets a moment to end in the engine first (MainStop.swift)
         Engine.shared.onText = { s in
             Task { @MainActor in
                 if voiceFirst { self.heldText += s } else { self.mainStreamed(idx, s) }
@@ -472,11 +487,12 @@ extension Model {
         let gateway = GatewayGuard.recordedPID()
         turnLive = true
         turnStarted = false
-        var stop = await Engine.shared.prompt(message, images: c.images)
+        // Waited for until it ends, or until they press Stop: then at once (TurnRace, MainStop.swift).
+        var stop = MainStop.asked ? TurnRace.cancelled : await TurnRace.run(MainStop.key) { await Engine.shared.prompt(message, images: c.images) }
         try? await Task.sleep(for: .milliseconds(150))
         flushMain()
         let soFar = voiceFirst ? heldText : (idx < bubbles.count ? bubbles[idx].text : "")
-        if Engine.dropped(stop, text: soFar, gatewayBefore: gateway) {
+        if MainStop.again(stop, text: soFar, gateway: gateway) {
             // The engine's helper restarted under this message: send it again once, quietly,
             // with anything they'd already sent into it, so none of it is lost.
             heldText = ""
@@ -486,12 +502,14 @@ extension Model {
             let sentSoFar = followUps.filter { $0.helper == nil && $0.state == .sent }.map(\.engine)
             NoteCache.forget(sid)  // the engine may not have kept the turn: the whole notes again
             let again = c.engine + recap + rules + deltas
-            stop = await Engine.shared.promptAgain(([again] + sentSoFar).joined(separator: "\n\n"), images: c.images)
+            let text = ([again] + sentSoFar).joined(separator: "\n\n")
+            stop = await TurnRace.run(MainStop.key) { await Engine.shared.promptAgain(text, images: c.images) }
             try? await Task.sleep(for: .milliseconds(150))
             flushMain()
         }
         await turnOver(idx, failed: stop.hasPrefix("error"))
         let said = voiceFirst ? heldText : (idx < bubbles.count ? bubbles[idx].text : "")
+        if MainStop.take() { return mainStopped(idx, said: said, gateway: gateway) }  // they pressed Stop: nothing acted on
         TurnJournal.end(stop: stop, said: said, gateway: gateway, model: self)
         var full = RestartNotice.hide(said)  // the engine's "will not be run again" never shows; One already sent it again
         if full.isEmpty && RestartNotice.has(said) { full = RestartNotice.stopped }
@@ -501,7 +519,7 @@ extension Model {
         // quotes is never read (Oct 28: two helpers split in two by a quoted [close-helper: …], never started).
         let tags = Helpers.read(full)
         let all = tags.jobs
-        full = botLines(tags.said, typed: c.typed)  // [bot: …] makes a bot; edit/archive/restore/delete (BotsManage.swift)
+        full = bugLines(botLines(tags.said, typed: c.typed))  // [bot: …] makes a bot (BotsManage.swift); [bug-report: …] (BugReportModel.swift)
         // Stops, clears, tells, then new helpers, in that order (HelperLines.swift); a phone-chat reply goes the same way.
         for miss in actOn(tags, typed: c.typed) { full += (full.isEmpty ? "" : "\n\n") + miss }
         full = learnFinish(full, stop: stop, idx: idx) + goalEnd(nil)  // [job-kind:]/[learned:] hidden, the job recorded; a goal out of turns
@@ -573,27 +591,4 @@ extension Model {
 
     /// Something is being said out loud right now (or a reply is waiting on its first words).
     var voicePlaying: Bool { Speaker.shared.busy || pendingReveal != nil }
-    /// Stop talking just this once (Esc, or a click on the orb while it talks): the voice stops now and the
-    /// held words show at once. Never the mute: the reply, helpers and the next reply's voice carry on.
-    func hushVoice() {
-        Speaker.shared.hushReply()
-        reveal()
-    }
-
-    func toggleStop() {
-        paused.toggle()
-        if paused { helpers.filter { $0.state == "working" || $0.resumeQueued == true }.map(\.id).forEach { stopHelper($0) } }
-        if paused {
-            Speaker.shared.stop()
-            reveal()
-        }
-        if paused {
-            Engine.shared.cancel()
-            asks.forEach { $0.answer(nil) }
-            asks.removeAll()
-            thinking = false
-        } else {
-            sendWaiting()  // back on: what they sent while stopped goes now, in order
-        }
-    }
 }

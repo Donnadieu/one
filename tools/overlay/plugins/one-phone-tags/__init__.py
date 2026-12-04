@@ -285,15 +285,35 @@ def _text_of(content: Any) -> str:
     return ""
 
 
+def _recent_messages(session_id: str, limit: int) -> list[dict]:
+    """The chat's latest messages, oldest first, straight from the engine's state.db (read only). Hermes 0.23 retired
+    `hermes_state.SessionDB` behind a deprecation shim; the table has the same columns in 0.22 and 0.23."""
+    import sqlite3
+
+    from hermes_constants import get_hermes_home
+
+    db = sqlite3.connect(f"file:{get_hermes_home() / 'state.db'}?mode=ro", uri=True, timeout=5)
+    try:
+        db.row_factory = sqlite3.Row
+        rows = db.execute(
+            "select role, content, tool_calls from messages where session_id = ? order by id desc limit ?", (session_id, limit)
+        ).fetchall()
+    finally:
+        db.close()
+    out = [dict(r) for r in reversed(rows)]
+    for r in out:  # stored as JSON text; an empty list is no tool call
+        if (r.get("tool_calls") or "").strip() in ("", "[]", "null"):
+            r["tool_calls"] = None
+    return out
+
+
 def _history(session_id: str) -> list[dict]:
     """This chat's recent user and assistant messages, from the engine's own store (the turn's own question is in it
     already; its reply isn't yet). Empty when it can't be read."""
     if not session_id:
         return []
     try:
-        from hermes_state import SessionDB
-
-        rows = SessionDB(read_only=True).get_messages(session_id, limit=CORRECT_CONTEXT * 3, latest=True)
+        rows = _recent_messages(session_id, CORRECT_CONTEXT * 3)
     except Exception as e:
         _log(f"correction turn: couldn't read the chat ({e}); asking with the reply alone")
         return []

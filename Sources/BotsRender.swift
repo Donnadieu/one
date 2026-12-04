@@ -9,7 +9,7 @@ enum BotsRender {
     static let names =
         [
             "bots-home", "bots-collapsed", "bots-make", "bots-keep", "bots-chat", "bots-first", "bots-routines", "bots-asks", "bots-asks-home",
-            "routine-ask", "soul-ask",
+            "routine-ask", "soul-ask", "bots-roles", "bots-presidents", "bots-presidents-chat",
         ]
         + BotsManageRender.names + ChatTodayRender.names
 
@@ -29,6 +29,7 @@ enum BotsRender {
         UserDefaults.standard.set(name == "bots-collapsed", forKey: "botsCollapsed")
         defer { UserDefaults.standard.removeObject(forKey: "botsCollapsed") }
         HelperCard.stillKeeping = false
+        roles = name == "bots-roles" || name.hasPrefix("bots-presidents")
         if name == "bots-routines" {
             routines(dir, path)
         } else {
@@ -45,14 +46,20 @@ enum BotsRender {
         let mine: Helper
     }
 
+    /// `bots-roles`: each room shows its role on the left (room.yaml `role:`, RoomLabel.swift), in a brain of its own.
+    nonisolated(unsafe) static var roles = false
+    static let rolesByFolder = ["co-founder-room": "President of Ventures", "work-room": "President of Work", "personal-room": "President of Life"]
+
     /// Three rooms (Co-Founder and Work open, Personal private) and four bots with a few days of memory each.
     @MainActor static func bots(_ dir: String) -> Fake {
-        let root = URL(fileURLWithPath: dir).appendingPathComponent("render-brain", isDirectory: true)
+        let root = URL(fileURLWithPath: dir).appendingPathComponent(roles ? "render-brain-roles" : "render-brain", isDirectory: true)
         func room(_ folder: String, _ title: String, open: Bool) -> URL {
             let u = root.appendingPathComponent(folder, isDirectory: true)
             try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
-            if open {
-                try? "title: \"\(title)\"\nprivate: false\n".write(to: u.appendingPathComponent("room.yaml"), atomically: true, encoding: .utf8)
+            let role = roles ? rolesByFolder[folder].map { "role: \"\($0)\"\n" } : nil
+            if open || role != nil {
+                try? "title: \"\(title)\"\n\(role ?? "")private: \(!open)\n".write(
+                    to: u.appendingPathComponent("room.yaml"), atomically: true, encoding: .utf8)
             }
             return u
         }
@@ -172,6 +179,22 @@ enum BotsRender {
             let id = RoutineCare.askID(b, n: 1)
             RoutineCareRun.cards = [String(id.dropLast(1)): (RoutineCare.title(b), RoutineCare.detail(b, byID: [:]))]
             m.humanSteps = [HumanStepAsk(id: id, site: "x.com", kind: "sign_in", line: RoutineCare.title(b), port: 9224, target: "t", url: "")]
+        case "bots-presidents", "bots-presidents-chat":
+            // Each room's heading is its president (Presidents.swift, Claude Design "Presidents - Moons", direction A).
+            func pres(_ n: String, _ role: String, _ of: Helper, _ c: String) -> Helper {
+                var h = Helper(title: n, task: role, sid: "render-\(n)", state: "done", line: "")
+                h.bot = BotInfo(name: n, color: c, room: of.bot?.room ?? "", roomPath: of.bot?.roomPath ?? "", job: role, president: true)
+                h.seen = true
+                return h
+            }
+            var argo = pres("Argo", "President of Ventures", f.growth, "amber")
+            argo.seen = false
+            argo.log = [
+                "Morning check: the heating ads brought 6 clicks yesterday, 2 from Oak Park. Growth bot has two posts waiting for your yes.",
+                "**You:** What should we push this week?\n\nThe furnace check special. It's the one bringing calls; I've asked Growth bot for two posts on it.",
+            ]
+            m.helpers += [argo, pres("Ajax", "President of Work", f.standup, "teal"), pres("Hestia", "President of Life", f.mine, "rose")]
+            if name == "bots-presidents-chat" { m.openHelper = argo.id }
         case "soul-ask":
             // A bot with no soul: the one "needs a soul" item at the top of home (SoulsModel.swift).
             m.soulAsk = Souls.Missing(id: "/r/soul", who: "Growth bot", kind: "bot", room: "Co-Founder", isPrivate: false, isShared: true)

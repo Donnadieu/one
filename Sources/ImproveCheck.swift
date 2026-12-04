@@ -299,12 +299,17 @@ enum ImproveCheck {
         try? FileManager.default.createSymbolicLink(
             at: home.appendingPathComponent("skills/skills"), withDestinationURL: home.appendingPathComponent("skills", isDirectory: true))
         write(
-            "{\"jobs\": [{\"name\": \"Ledger\", \"enabled\": true, \"last_status\": \"error\", \"last_error\": \"killed by a restart\"}]}",
+            "{\"jobs\": [{\"name\": \"Ledger\", \"enabled\": true, \"last_status\": \"error\", \"last_error\": \"killed by a restart\"},"
+                + " {\"name\": \"Daily posts\", \"enabled\": true, \"last_status\": \"delivery_queued\"}]}",
             home.appendingPathComponent("cron/jobs.json"))
         let health = Set(ImproveFiles.health(now: Date().timeIntervalSince1970).map(\.sub))
         check(
             "health: notes near full, skill too big, the same name twice, a link loop, a failing routine",
             health.isSuperset(of: ["notes_near_full", "skill_too_big", "skill_twice", "link_loop", "routine_failing"]))
+        // Dec 4 2026: a run that worked, its message still on the way (the engine's "delivery_queued"), isn't failing.
+        check(
+            "health: a routine whose message is still on the way isn't failing",
+            !ImproveFiles.health(now: Date().timeIntervalSince1970).contains { $0.sub == "routine_failing" && $0.title == "Daily posts" })
 
         print(fails == 0 ? "improve ok" : "improve failed: \(fails)")
         return fails == 0 ? 0 : 1

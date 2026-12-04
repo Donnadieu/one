@@ -254,7 +254,10 @@ extension Model {
         }
         saveTrail(id)
         endHumanSteps(session: helpers.first(where: { $0.id == id })?.sid, "cancelled")  // its open ask ends, its card goes
-        if cancel, let sid = helpers.first(where: { $0.id == id })?.sid { Engine.shared.cancel(session: sid) }
+        if cancel, let sid = helpers.first(where: { $0.id == id })?.sid {
+            Engine.shared.cancel(session: sid)
+            abandonLater(id, sid: sid)  // a turn that won't end isn't waited for forever (HelperControl.swift)
+        }
         if busy { stopTree(id) }  // its whole tree: sub-helpers, background programs, test apps (JobTree.swift)
     }
 

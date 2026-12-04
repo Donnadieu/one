@@ -57,7 +57,21 @@ enum SoulsCheck {
         ]
         let note = Souls.roomNote(RoomPrivacy.named(in: "ask Ajax about my week", facts: facts), key: "check-1")
         check("the room's soul is in the prompt when the conversation works in it", note.contains("across his day jobs") && note.contains("Ajax"))
-        check("the room soul lives at <room>/SOUL.md, next to its AGENTS.md", Souls.room(work).path.hasSuffix("work-room/SOUL.md"))
+        check(
+            "a room AI's soul lives at <room>/agents/<ai>/SOUL.md, where the rooms keep it",
+            Souls.room(work).path.hasSuffix("work-room/agents/ajax/SOUL.md"))
+        let cof = base.appendingPathComponent("Co-Founder", isDirectory: true)  // a shared room: no room.yaml, so no AI name
+        write(cof.appendingPathComponent("agents/morning-brief/SOUL.md"), "# a kit agent's soul\n")
+        write(cof.appendingPathComponent("agents/argo/SOUL.md"), "# Argo: SOUL\n\n**What you own.** The ventures.\n")
+        check(
+            "a room with no AI name finds its one agent soul, never a kit agent's", Souls.room(cof).path.hasSuffix("Co-Founder/agents/argo/SOUL.md"))
+        let cofFacts = [RoomFacts(url: cof, title: "Co-Founder", ai: nil, isPrivate: false, isShared: true)]
+        check(
+            "and it reaches the prompt and isn't missing",
+            Souls.roomNote(cofFacts, key: "check-cof").contains("The ventures.") && Souls.missing(bots: [], rooms: cofFacts).isEmpty)
+        let old = base.appendingPathComponent("old-room", isDirectory: true)
+        write(old.appendingPathComponent("SOUL.md"), "# Old: SOUL\n\nAt the room's top.\n")
+        check("a soul at the room's top still counts", Souls.room(old).path.hasSuffix("old-room/SOUL.md"))
         check(
             "a second turn of the same conversation gets one short line, not the whole soul",
             !Souls.roomNote(RoomPrivacy.named(in: "Ajax again", facts: facts), key: "check-1").contains("across his day jobs"))

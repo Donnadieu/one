@@ -316,6 +316,10 @@ struct WorldCanvas: View {
     let linked: [String: Double]  // item -> time it was tapped
     let speaking: Bool
     var hover: String? = nil
+    /// Taps still land when `picking` is off: Connections dims the others while one is open, but they must
+    /// stay tappable (EK, Dec 2 2026: with Email open, Passwords didn't answer until Connections was closed
+    /// and opened again). The tour (`picking` off while it talks) leaves this off, so its tiles don't answer.
+    var tapAlways = false
     var tap: (Node) -> Void = { _ in }
     var onHover: (String?) -> Void = { _ in }
     var dim: Set<String> = []  // not built yet: drawn faint, no thread
@@ -392,7 +396,7 @@ struct WorldCanvas: View {
                 WorldTile(n: n, selected: sel, lit: isLit, hover: picking && hover == n.id)
                     .opacity(op).animation(.easeOut(duration: 0.6), value: op)
                     .contentShape(Rectangle())
-                    .onTapGesture { if picking { tap(n) } }
+                    .onTapGesture { if picking || tapAlways { tap(n) } }
                     .onHover { onHover($0 ? n.id : nil) }
                     .position(x: pos[i].x, y: pos[i].y + 15)
             }

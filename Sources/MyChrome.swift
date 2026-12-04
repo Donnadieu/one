@@ -214,12 +214,15 @@ enum MyChrome {
                 "I use Arc and want you to use my signed-in sites. Say plainly in one line that One copies sign-ins only from Chrome so far, so Arc isn't built yet. Then offer the two ways that work today: if I also have Chrome, I sign in there and connect it in Connections › Browser › Chrome; or you save a login for one site at a time (I type it into the secure box, never this chat)."
         case ("Passwords", "1Password"):
             return """
-                Connect my 1Password. Do it one step at a time and do every part you can yourself:
-                1. Check that the 1Password app and its command-line tool are on this Mac (`op --version`). If the tool is missing and Homebrew is there, install it with `brew install 1password-cli`; if not, tell me to get "1Password CLI" from 1password.com/downloads/command-line.
-                2. Ask me to open the 1Password app, then Settings, Developer, and turn on "Integrate with 1Password CLI". 1Password must be unlocked.
-                3. Run `op vault list`. 1Password may show its own "Allow access" box: tell me to click Authorize there. Never ask for my 1Password password in this chat.
-                4. Check you can see my logins (names only, never a password). If op says it can't read its settings, say exactly what it said.
-                5. Only when that works, run `defaults write ai.forjado.one passwordsWith 1Password` so Connections shows it, and tell me in one line it's connected.
+                Connect my 1Password. One checks it itself; do it one step at a time and do every part you can yourself:
+                1. Run `\(Bridge.exe) --check-connections Passwords 1Password` and tell me its one line in plain words. It asks the engine's own 1Password connection and makes a harmless read through `op` (it counts my logins; never a name or a password). 1Password may show its own Authorize box: tell me to click Authorize there.
+                2. If it says 1Password's command-line tool isn't on this Mac, ask me "Install it now?". Only after my yes, run `\(Bridge.exe) --install-op` (the official, notarized tool from 1Password, into One's own folder; no Homebrew), then run step 1 again.
+                3. If it says to turn on "Integrate with 1Password CLI", that's the one step only I can do: the 1Password app, then Settings, then Developer. Then run step 1 again.
+                4. Never ask for my 1Password password in this chat, and never run `defaults write` for Connections: One shows 1Password as connected only when its own check passes.
+                """
+        case ("Passwords", "Bitwarden"):
+            return """
+                Connect my Bitwarden. Run `\(Bridge.exe) --check-connections Passwords Bitwarden` and tell me its one line in plain words. If Bitwarden's command-line tool isn't on this Mac or isn't signed in, say so and that it comes from bitwarden.com/download (One doesn't install it yet). If it says Bitwarden is locked, say plainly that One can't unlock Bitwarden for me yet, and that KeePass or 1Password work today. Never ask for my master password in this chat, and never run `defaults write` for Connections: One shows Bitwarden as connected only when its own check passes.
                 """
         default: return nil
         }

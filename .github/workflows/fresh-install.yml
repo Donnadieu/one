@@ -24,7 +24,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner
         if: github.event_name != 'release'
         run: |
@@ -125,7 +125,7 @@ jobs:
       # The pin of the last released One. Bump it with every HERMES_COMMIT change in build.sh.
       HERMES_PREVIOUS: bf0203a794a07aac3ff764972ab9087baa4e4f4e
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner
         if: github.event_name != 'release'
         run: |

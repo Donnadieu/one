@@ -201,6 +201,7 @@ enum HelperCheck {
         c.resumeQueued = true
         c.stoppedByYou = nil
         check("paused or picking back up: still working", c.viewState == .working)
+        PromptRefreshCheck.run(check)  // a changed SOUL.md reaches chats already going; prepared compaction on
         // The long notes go once per conversation; other turns get one short line (NoteCache.swift).
         NoteCache.reset()
         let rules = "\n\n(One app note, not from the user: RULES)"

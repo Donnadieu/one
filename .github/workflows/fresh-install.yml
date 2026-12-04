@@ -105,6 +105,9 @@ jobs:
       - name: "Something else looks in Hermes first: the MCP and plugin catalogs One's ask names work on the real engine, and its MCP servers are the ones One shows"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/catalog-engine-check.sh
+      - name: "Long chats stay light: prepared compaction on and refresh-prompts recorded, with One's own commands, on the real engine"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/prompt-refresh-engine-check.sh
       - name: The real engine's Telegram adapter turns a reply's choices line into tap buttons (one-phone-tags)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-choices-engine-check.sh

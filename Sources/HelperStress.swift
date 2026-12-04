@@ -104,6 +104,7 @@ enum HelperStress {
         var text: String? = nil
         var title: String? = nil
         var outcome: String? = nil  // One's answer to an approval (fake-engine STRESSASK)
+        var raw: String? = nil  // what the stand-in engine got back for a clarify question
         var answer: String? = nil  // and to a clarify question (STRESSCLARIFY)
         var via: String? = nil  // "form" when One said it takes clarify forms
     }

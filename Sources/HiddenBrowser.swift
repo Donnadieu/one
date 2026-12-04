@@ -34,11 +34,18 @@ enum HiddenBrowser {
     /// `open` keeps the switches): a new copy (-n), never brought forward (-g). Not "start hidden" (-j, or the
     /// workspace's `hides`): the Mac then waits for a headless Chrome to say it's ready to be shown, which it never
     /// does (CI, Nov 6 2026: `open -j` never returned; the workspace call never answered in 20 s).
-    static func openArguments(app: String, arguments: [String]) -> [String] { ["-g", "-n", "-a", app, "--args"] + arguments }
+    /// `log`: where Chrome's own messages go (its last words before a crash; BrowserRestarts.swift).
+    static func openArguments(app: String, arguments: [String], log: String? = nil) -> [String] {
+        ["-g", "-n"] + (log.map { ["--stderr", $0] } ?? []) + ["-a", app, "--args"] + arguments
+    }
 
     /// Starts Chrome with these switches. It isn't One's child, so it keeps running if One quits. nil = started.
     static func launch(app: String, arguments: [String]) -> String? {
-        if let e = BrowserKeeper.openApp(openArguments(app: app, arguments: arguments)) { return e }
+        let log = port(arguments).map { BrowserRestarts.newLog(port: $0) }
+        if let e = BrowserKeeper.openApp(openArguments(app: app, arguments: arguments, log: log)) {
+            // An `open` that won't take the log file still starts the browser without it.
+            guard log != nil, BrowserKeeper.openApp(openArguments(app: app, arguments: arguments)) == nil else { return e }
+        }
         if let prof = value(arguments, "--user-data-dir") {
             for _ in 0..<20 {
                 if let pid = HumanCheck.mainChrome(profile: prof) {
@@ -56,8 +63,17 @@ enum HiddenBrowser {
     @MainActor static var watching = false
     /// Hidden browsers this One started (their profile is One's either way; see `isOurs`).
     nonisolated(unsafe) static var ours: Set<pid_t> = []
-    /// Hidden browsers macOS made into a normal app, waiting for a quiet moment to start again fresh.
+    /// Hidden browsers macOS made into a normal app (since when), waiting for a quiet moment to start again fresh.
     @MainActor static var stuck: [pid_t: Date] = [:]
+    @MainActor static var said: Set<pid_t> = []
+    /// How long a hidden Chrome must stay a normal app before it's closed for it. macOS shows every new one as a
+    /// normal app for a moment while it starts; closing it for that moment was EK's restart loop (Nov 30 2026).
+    static let dockGrace: TimeInterval = 20
+
+    /// Close this one to start it again fresh: stuck for `dockGrace`, and never twice in an hour on one port.
+    static func dockClose(regularSince: Date, now: Date, closedThisHour: Bool) -> Bool {
+        !closedThisHour && now.timeIntervalSince(regularSince) >= dockGrace
+    }
     @MainActor static var argsCache: [pid_t: [String]] = [:]
 
     /// The browser's own process started headless (not one of its helper processes, not their own Chrome).
@@ -113,6 +129,7 @@ enum HiddenBrowser {
                 if let pid {
                     argsCache[pid] = nil
                     stuck[pid] = nil
+                    said.remove(pid)
                     ours.remove(pid)
                 }
             }
@@ -132,13 +149,18 @@ enum HiddenBrowser {
         watch()
         serveStarts()
         let apps = running()
+        let now = Date()
+        let regular = Set(apps.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
+        for pid in stuck.keys where !regular.contains(pid) { stuck[pid] = nil }  // it went back to background by itself
         for app in apps {
             let pid = app.processIdentifier
             if app.isActive { cameForward(pid) }
             guard app.activationPolicy == .regular else { continue }
             if !app.isHidden { app.hide() }
-            if stuck[pid] == nil {
-                stuck[pid] = Date()
+            let since = stuck[pid] ?? now
+            stuck[pid] = since
+            if now.timeIntervalSince(since) >= dockGrace, !said.contains(pid) {
+                said.insert(pid)
                 log(
                     "a hidden browser \(describe(args(pid))) shows in the Dock (macOS made it a normal app); hid it"
                         + (isOurs(pid) ? ", it starts again fresh as soon as nothing is using it" : ", not One's, left running"))
@@ -150,12 +172,15 @@ enum HiddenBrowser {
         if HumanCheck.active == nil { TabOwners.tend(browsers: browsers) }
         HiddenTabs.tend(idle: idle && HumanCheck.active == nil, ports: browsers.map(\.port))
         // Close one politely (it saves its cookies): BrowserKeeper, or the next start request, brings it back hidden.
-        guard idle, HumanCheck.active == nil, let (pid, _) = stuck.first(where: { isOurs($0.key) }) else { return }
-        guard Routines.inFlight().isEmpty else { return }
+        guard idle, HumanCheck.active == nil, let (pid, since) = stuck.first(where: { isOurs($0.key) }) else { return }
         let a = args(pid)
+        let port = port(a)
+        let t = now.timeIntervalSince1970
+        let closedThisHour = port.map { p in BrowserRestarts.load().contains { $0.port == p && $0.why == "dock" && t - $0.at < 3600 } } ?? false
+        guard dockClose(regularSince: since, now: now, closedThisHour: closedThisHour), Routines.inFlight().isEmpty else { return }
         stuck[pid] = nil
         log("closing the hidden browser \(describe(a)) so it starts again fresh, out of the Dock")
-        let port = port(a)
+        if let port { BrowserRestarts.closing(port: port, why: "dock") }
         Task.detached { await close(pid: pid, port: port) }
     }
 
@@ -226,14 +251,16 @@ enum HiddenBrowser {
             defer { starting = false }
             var why = refusal(port: port, profile: profile)
             if why == nil, !BrowserKeeper.alive(port) {
-                if HumanCheck.mainChrome(profile: profile) != nil {
-                    why = "that profile is already open in another Chrome"
+                if BrowserRestarts.held(profile) || !BrowserRestarts.claim(profile) {
+                    why = "that profile is already open (or starting) in another Chrome"
                 } else if let app = BrowserKeeper.chromeApp {
+                    defer { BrowserRestarts.release(profile) }  // from here the Chrome itself holds the profile
                     try? FileManager.default.createDirectory(atPath: profile, withIntermediateDirectories: true)
                     let a = requestArguments(port: port, profile: profile, url: j["url"] as? String, flags: j["flags"] as? [String] ?? [], app: app)
                     why = launch(app: app, arguments: a)
                     log(why.map { "couldn't start one on port \(port): \($0)" } ?? "started one on port \(port) with the saved profile \(profile)")
                 } else {
+                    BrowserRestarts.release(profile)
                     why = "Google Chrome isn't installed"
                 }
             }

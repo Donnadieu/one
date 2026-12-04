@@ -441,6 +441,20 @@ logged as a headline (its room's name and a hash of the detail to tell repeats a
 that room's own memory, never to the shared log (`<support>/activity/log.jsonl`), the phone chat's news or another
 room's note.
 
+## The hidden browser's restarts, its kept sign-ins and the browser report (0.9.156)
+
+Nov 30 2026: EK's hidden browser went down and started again about 20 times in a night, and a sign-in was gone after.
+`BrowserRestarts` (One, outside the folder lock) now records each down in `browser/restarts.json` (times, port, crash or
+One's own close; no site, page or cookie) and waits longer between restarts while it keeps crashing. Before each start,
+with no Chrome on the profile, it keeps a copy of the profile's cookie files in One's own folder
+(`browser/lastgood/<profile>-<hash>`, files only the person can read, made with SQLite's own copy) and puts it back
+only when a crash left the file broken or mostly empty; disconnecting their Chrome deletes that copy with the rest.
+Cookie values are never read: it counts rows by their expiry and copies the file whole. Only one start at a time may
+touch a profile (`claim`, and `held`: a live Chrome named by the profile's lock file), so two Chromes never write one
+cookie file. Chrome's own messages go to `browser/logs/chrome-<port>.log` through `open --stderr`.
+`One --browser-report` and the health row's Send report to Omar build `browser/browser-report.txt` from counts,
+versions and log tails with web addresses, site names, emails and the home folder's name taken out; nothing is sent
+by One: the tap opens a Mail message to Omar with the file attached, and the person presses Send.
 ## The bug button and its relay (0.9.161)
 
 - **What leaves the Mac, and when.** Only a report the person has seen on the card and sent with **Send**

@@ -182,6 +182,7 @@ enum HumanCheck {
         active = nil
         // Their Chrome's copy must not be refreshed now: that would replace the cookie they just earned.
         if MyChrome.isCopy(BrowserKeeper.plan) { MyChrome.lastSync = Date() }
+        BrowserRestarts.closing(port: s.port, why: "robot check window")  // the window may have been open for minutes
         BrowserKeeper.lastStart = nil
         BrowserKeeper.tend()
         var target = ""
@@ -205,6 +206,7 @@ enum HumanCheck {
     /// often lives only there, and Chrome drops those when it closes, so the window opened a step back, on the
     /// site's log-in page (DocuSign's sign-up, Nov 11 2026).
     static func closeHidden(port: Int, profile: String) async {
+        BrowserRestarts.closing(port: port, why: "robot check window")
         let kept = await keepSessionCookies(port: port)
         log("kept \(kept) short-lived sign-ins for the window")
         if let ws = BrowserKeeper.version(port)?["webSocketDebuggerUrl"] as? String, let u = URL(string: ws) {

@@ -1,5 +1,4 @@
-// One — a one-button personal assistant (test build 0.2).
-// The face is this app. The engine is Hermes, run privately for One via ACP.
+// One — a one-button personal assistant. The face is this app; the engine is Hermes, run privately via ACP.
 // Setup is a conversation the assistant leads. The user never sees a terminal.
 import Quartz
 import SwiftUI
@@ -237,6 +236,7 @@ struct Entry {
             exit(0)
         }
         if args.contains("--browser-check") { runHeadless { exit(await BrowserKeeper.check()) } }
+        if args.contains("--browser-report") { exit(BrowserKeeperReport.cli()) }
         if let k = args.firstIndex(of: "--say"), k + 1 < args.count {
             MainActor.assumeIsolated {
                 Speaker.shared.start()

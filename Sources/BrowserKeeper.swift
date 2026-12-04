@@ -163,6 +163,7 @@ enum BrowserKeeper {
         // Their own Chrome's copy: refreshed before every start and when the assistant asks.
         if MyChrome.tend(p, alive: up) { return }
         if up {
+            BrowserRestarts.up(port: p.port)
             log("browser answering on \(p.port)")
             if lastHealth.map({ Date().timeIntervalSince($0) > 1800 }) ?? true {
                 lastHealth = Date()
@@ -170,6 +171,13 @@ enum BrowserKeeper {
             }
             return
         }
+        // A Chrome still closing (or still starting) holds the profile: never a second one on it.
+        if BrowserRestarts.held(p.profile) {
+            return log("the saved profile is still open in a Chrome that isn't answering on \(p.port); waiting for it")
+        }
+        // Each down is recorded once (a crash, or One closing it on purpose); a crash streak waits longer each time.
+        let wait = BrowserRestarts.down(port: p.port)
+        if wait > 0 { return log("the hidden browser on \(p.port) keeps crashing; One waits before starting it again (up to 30 minutes)") }
         // One start a minute at most: a broken profile must not loop.
         if let t = lastStart, Date().timeIntervalSince(t) < 60 { return }
         start(p)
@@ -178,17 +186,28 @@ enum BrowserKeeper {
     /// Start the hidden browser for this plan: hidden, same profile, same port.
     static func start(_ p: Plan) {
         guard let app = chromeApp else { return log("Google Chrome isn't installed; nothing to start") }
-        // Starting it while another Chrome holds the profile would only open a window in that Chrome.
-        if HumanCheck.mainChrome(profile: p.profile) != nil {
+        // Starting it while another Chrome holds the profile (or is about to: two starters in the same second) would
+        // only open a window in that Chrome, or two Chromes writing one cookie file.
+        if BrowserRestarts.held(p.profile) {
             return log("the saved profile is open in a Chrome that isn't answering on \(p.port); not starting a second one")
         }
+        guard BrowserRestarts.claim(p.profile) else { return log("another start of the saved profile is under way; not starting a second one") }
+        defer { BrowserRestarts.release(p.profile) }  // once launched, the Chrome itself holds the profile
         lastStart = Date()
         try? FileManager.default.createDirectory(atPath: p.profile, withIntermediateDirectories: true)
+        // The sign-ins first: a sound cookie file is the last good copy, one a crash broke or emptied gets it back.
+        let kept = BrowserRestarts.guardCookies(profile: p.profile, afterCrash: BrowserRestarts.afterCrash(port: p.port))
+        if !kept.isEmpty { log(kept) }
+        var args = launchArguments(p, app: app)
+        if BrowserRestarts.noGPU(port: p.port) { args.insert("--disable-gpu", at: 1) }
+        let before = BrowserRestarts.signInRows(p.profile)
         // Through the Mac's own launcher, so Chrome isn't One's child (it keeps running if One quits), hidden and never
         // brought forward (HiddenBrowser.swift).
-        if let e = HiddenBrowser.launch(app: app, arguments: launchArguments(p, app: app)) {
+        if let e = HiddenBrowser.launch(app: app, arguments: args) {
             log("couldn't start the browser: \(e)")
         } else {
+            BrowserRestarts.started(port: p.port)
+            BrowserRestarts.watchStart(p, before: before)
             log("browser was down on \(p.port); started it again with its saved profile \(p.profile)")
         }
     }
@@ -296,7 +315,7 @@ enum BrowserKeeper {
         return """
 
 
-            (One app note, not from the user: the hidden browser on port \(p.port) keeps their sign-ins in a saved profile. If it isn't answering, wait 30 seconds and try again: One starts it again by itself with the same profile. Never start your own Chrome on port \(p.port) or a fresh profile for a site that needs a sign-in. Check sign-ins with `\(Bridge.exe) --browser-check`.)
+            (One app note, not from the user: the hidden browser on port \(p.port) keeps their sign-ins in a saved profile. If it isn't answering, wait 30 seconds and try again: One starts it again by itself with the same profile. Never start your own Chrome on port \(p.port) or a fresh profile for a site that needs a sign-in. Check sign-ins with `\(Bridge.exe) --browser-check`. If it keeps going down, `\(Bridge.exe) --browser-report` saves a report for Omar (no cookies, passwords or sites) and says where.)
             """ + MyChrome.note(p)
     }
 }

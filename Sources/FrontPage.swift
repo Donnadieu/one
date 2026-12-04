@@ -397,7 +397,7 @@ extension Model {
             (((try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date)?.timeIntervalSince1970).map { "\($0)" } ?? "-"
         }
         let sig = [
-            d.string(forKey: "passwordsWith") ?? "", "\(d.bool(forKey: "googleConnected"))", "\(d.bool(forKey: "mailConnected"))",
+            d.string(forKey: "passwordsWith") ?? "", stamp(MailCalendarCheck.file), "\(d.bool(forKey: MacCalendar.offKey))",
             stamp(ConnectionsWorld.customFile), stamp(Env.hermesHome.appendingPathComponent("config.yaml")), stamp(FrontPage.howTo),
             Access.folders.joined(separator: ","), connectionsRaw, passwords, userName, assistantName,
         ].joined(separator: "|")

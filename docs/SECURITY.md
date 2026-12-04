@@ -25,6 +25,24 @@ boundaries today, not an aspirational version of them.
   and (since 0.9.81) `chmod(0o700)`s the containing `google_tokens/`
   directory itself, so the list of connected Google accounts isn't
   group/other-readable even before any individual token file is read.
+  Since 0.9.157 the script ships in every One (Connections › Email › Gmail)
+  but no Google sign-in key does: it uses the key already in the engine's
+  folder (`hermes/google_client_secret.json`), or the assistant helps the
+  person make their own. Its check reads only the newest inbox message's
+  Subject header (`format=metadata`), shown on the person's own screen and
+  never written anywhere; the token is saved only after that read works.
+  Since 0.9.161 it saves the token in Hermes's own shape (`type`, only the
+  scopes the person allowed, Hermes's scope list read from its `setup.py`),
+  runs in the engine's Python, and writes the single `google_token.json` only
+  when Hermes's skill keeps one token (or none exists yet). Connected is
+  decided by Hermes's own scripts (`google_api.py gmail labels`,
+  `setup.py --check-live`), which print label names and status lines, never
+  a token; One keeps only on/off, the account address and a plain line in
+  `Support/mail-calendar-check.json`. Disconnect runs Hermes's
+  `setup.py --revoke` (revokes the token with Google, deletes it) for every
+  account One holds, then deletes One's own copies under `google_tokens/`.
+  A token copied from another Hermes on the same Mac shares that grant, so
+  Disconnect signs that copy out too.
 - **KeePass master password**: read from the macOS Keychain
   (`keychain_service`/`keychain_account` in `vault.keepass.*` config), never
   prompted for and never passed as a CLI argument — the bridge

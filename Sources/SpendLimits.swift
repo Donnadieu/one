@@ -22,7 +22,18 @@ enum SpendLimits {
 
     /// `config set` calls that declare OpenArt's prices and limit; none when OpenArt isn't set up, or already has a limit
     /// (Omar's own or One's).
-    static func configFixes(_ cfg: String) -> [[String]] { [] }  // not built yet: no prices, no limit
+    static func configFixes(_ cfg: String) -> [[String]] {
+        guard
+            FrontPage.value(["mcp_servers", "openart", "url"], in: cfg) != nil
+                || FrontPage.value(["mcp_servers", "openart", "command"], in: cfg) != nil,
+            FrontPage.value(["mcp_servers", "openart", "spend_limit"], in: cfg) == nil
+        else { return [] }
+        return [
+            ["config", "set", "mcp_servers.openart.tool_costs", openartCosts],
+            ["config", "set", "mcp_servers.openart.cost_unit", "credits"],
+            ["config", "set", "mcp_servers.openart.spend_limit", String(openartLimit)],
+        ]
+    }
 
     /// Before every engine start (`ensureEngine`), with AskFirst.sync.
     static func sync() async {
@@ -45,7 +56,31 @@ enum SpendLimits {
         "Can I make an image on OpenArt? It costs 9-305 credits (depends on the model and size). This chat has used about 1,830 of its 2,000 OpenArt credits. That goes past its limit, so I'm asking first."
 
     /// Hermes's MCP ask (spend limit, or an untrusted server) in plain words, with its price; nil for any other ask.
-    static func line(_ raw: [String: Any]) -> String? { nil }  // not built yet: the card never shows a price
+    static func line(_ raw: [String: Any]) -> String? {
+        let cmd = raw["command"] as? String ?? ""
+        guard let tool = grab(#"^MCP tool '([^']+)' on (?:UNTRUSTED )?server '([^']+)'"#, cmd, 1),
+            let server = grab(#"^MCP tool '[^']+' on (?:UNTRUSTED )?server '([^']+)'"#, cmd, 1)
+        else { return nil }
+        let where_ = pretty(server)
+        var out = "Can I \(action(tool, server: server)) on \(where_)?"
+        if let c = grab(#"Costs (about )?([0-9.,]+(?:-[0-9.,]+)?) ([^.(]+?)( \(([^)]*)\))?\."#, cmd, 0) {
+            out += " It " + c.prefix(1).lowercased() + c.dropFirst()
+        }
+        if let used = grab(#"This chat has used about ([0-9.,]+) ([^ ]+) on '[^']+'"#, cmd, 1) {
+            let unit = grab(#"This chat has used about [0-9.,]+ ([^ ]+) on"#, cmd, 1) ?? "credits"
+            if let cap = grab(#"\(limit ([0-9.,]+)\)"#, cmd, 1) {
+                out += " This chat has used about \(used) of its \(cap) \(where_) \(unit)."
+            } else {
+                out += " This chat has used about \(used) \(where_) \(unit)."
+            }
+        } else if let cap = grab(#"Spend limit for this chat on '[^']+': ([0-9.,]+)"#, cmd, 1) {
+            out += " This chat may spend up to \(cap) there."
+        }
+        if cmd.contains("past its spend limit") || cmd.contains("goes past the chat's spend limit") {
+            out += " That goes past its limit, so I'm asking first."
+        }
+        return out
+    }
 
     static func pretty(_ server: String) -> String {
         ["openart": "OpenArt", "clickfunnels": "ClickFunnels", "monarch": "Monarch", "github": "GitHub"][server.lowercased()]

@@ -74,7 +74,9 @@ enum RoomLabelCheck {
         check("another Mac sharing the room never sees it", RoomLabel.of(co) == nil)
         setenv("ONE_SUPPORT_DIR", mine, 1)
 
-        print("shown: the role")
+        print(
+            "shown: the room's own name, never a role (Omar, Dec 4 2026: \"change the name back to the rooms\", \"they don't have to match my setup\")"
+        )
         func bot(_ name: String, _ r: URL, _ title: String) -> Helper {
             var h = Helper(title: name, task: "a job", sid: "labels-\(Bots.slug(name))", state: "done", line: "")
             h.bot = BotInfo(name: name, color: "amber", room: title, roomPath: r.path, job: "a job")
@@ -82,17 +84,16 @@ enum RoomLabelCheck {
         }
         let hs = [bot("Scout", co, "Co-Founder"), bot("Standup", work, "Work Room"), bot("Diary", nyx, "Nyx")]
         let groups = MainActor.assumeIsolated { BotsColumn.groups(hs) }
-        check(
-            "the left list heads each room with its role (Nyx keeps its name)",
-            groups.map(\.name) == ["President of Ventures", "President of Work", "Nyx"])
+        check("the left list heads each room with its name", groups.map(\.name) == ["Co-Founder", "Work Room", "Nyx"])
         let shown = Set(RoomMap.load().map { info in MainActor.assumeIsolated { RoomGraph.shortName(info.title) } })  // as Rooms draws it
         check(
-            "Rooms shows the roles", shown.isSuperset(of: ["President of Ventures", "President of Work", "President of Life", "Nyx"]))
+            "Rooms shows the rooms' names, no role",
+            shown.isSuperset(of: ["Co-Founder", "Work", "Personal", "Nyx"]) && !shown.contains { $0.hasPrefix("President") })
         RoomPrivacy.refresh()
         let weekly = Routine(
             id: "argo", title: "Co-Founder weekly review", what: "", often: "", today: [], every: nil, lastRun: nil, next: nil, state: .never,
             reason: nil)
-        check("a room's routine is listed under its role", RoutineLabels.room(weekly, RoomPrivacy.facts) == "President of Ventures")
+        check("a room's routine is listed under its room's name", RoutineLabels.room(weekly, RoomPrivacy.facts) == "Co-Founder")
 
         print("the name still works")
         let rooms = Bots.rooms()

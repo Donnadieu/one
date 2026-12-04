@@ -25,6 +25,7 @@ struct RoomInfo: Identifiable {
     var notes: [RoomNote]
     var crossed: [Int: Int]
     var shared: String? = nil
+    var path = ""  // the room's folder (a right-click on the Rooms map, RoomSoul.swift)
 }
 struct LaidNote {
     let n: RoomNote
@@ -72,9 +73,8 @@ enum RoomMap {
     static func matches(_ re: NSRegularExpression, _ t: String) -> [String] {
         re.matches(in: t, range: NSRange(t.startIndex..., in: t)).compactMap { Range($0.range(at: 1), in: t).map { String(t[$0]) } }
     }
-    static func load() -> [RoomInfo] {
+    static func load(folders: [URL] = roomFolders()) -> [RoomInfo] {
         let fm = FileManager.default
-        let folders = roomFolders()
         var out: [RoomInfo] = []
         var allTexts: [Int: [String]] = [:]
         for (ri, r) in folders.enumerated() {
@@ -118,7 +118,7 @@ enum RoomMap {
                 ls.remove(notes[k].id)
                 notes[k].links = Array(ls)
             }
-            let shown = RoomLabel.of(r) ?? roomTitle(r)  // its role when it has one (RoomLabel.swift)
+            let shown = roomTitle(r)  // its own name, never a role (Omar, Dec 4 2026)
             if !notes.contains(where: \.hub) {
                 notes.insert(RoomNote(id: "room:" + r.path, title: shown, room: ri, hub: true, links: []), at: 0)
             }
@@ -126,7 +126,7 @@ enum RoomMap {
             out.append(
                 RoomInfo(
                     id: folder, title: shown, color: Color(hex: palette[ri % palette.count]), notes: notes, crossed: [:],
-                    shared: sharedInfo.map(Shared.label)))
+                    shared: sharedInfo.map(Shared.label), path: r.path))
         }
         // "(from <room>)" lines: facts that crossed between rooms.
         for i in out.indices {

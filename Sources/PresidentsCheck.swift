@@ -112,7 +112,7 @@ enum PresidentsCheck {
         check("making them writes nothing into any room (no card, nothing in the shared folder)", files(base) == before)
         check("[delete-bot: Argo] or [edit-bot: Argo] can't reach a president", m.botID(named: "Argo") == nil)
 
-        print("3. the left column: the heading is the president, its GMs and VPs under it; Nyx as today")
+        print("3. the left column: the heading is the room's name (tap: its AI's chat), its GMs and VPs under it; Nyx as today")
         let g = BotsColumn.groups(m.bots, presidents: m.presidents)
         check("rooms in order, Nyx last", g.map(\.path) == [co, work, personal, tech, nyx].map(\.path))
         check(
@@ -122,7 +122,7 @@ enum PresidentsCheck {
         check("Hestia's room shows with nobody under her yet", g.count > 2 && g[2].president?.title == "Hestia" && g[2].bots.isEmpty)
         check("Hephaestus's room is private: locked as today", g.count > 3 && g[3].president?.title == "Hephaestus" && g[3].isPrivate)
         check("Nyx: no president, her bot as before", g.count > 4 && g[4].president == nil && g[4].name == "Nyx" && g[4].bots.count == 1)
-        check("the heading reads \"Argo · PRESIDENT OF VENTURES\"", g.first.map(BotsColumn.heading) == "Argo · PRESIDENT OF VENTURES")
+        check("the heading is the room's name, no president (Omar, Dec 4 2026)", g.first.map(BotsColumn.heading) == "CO-FOUNDER")
         check("Nyx's heading is her name, as today", g.last.map(BotsColumn.heading) == "NYX")
         let png = Env.support.appendingPathComponent("presidents-column.png")
         check("the column renders: headings and moons drawn", render(m, to: png) > 300)
@@ -163,7 +163,9 @@ enum PresidentsCheck {
             m.activityNews() + m.botNews() + m.helperNews() + m.botReport("good morning")
             + Helpers.doneLine(m.presidents.filter { $0.title == "Hestia" })
         check("Iris's notes never carry what it said", !notes.contains(secret))
-        check("nor its name: a headline by its role only", !notes.contains("Hestia") && notes.contains("President of Life"))
+        check(
+            "nor its name: a headline by its room or role only",
+            !notes.contains("Hestia") && (notes.contains("Personal Room") || notes.contains("President of Life")))
         check("the main chat and Ready for you are unchanged", m.bubbles == bubbles && m.shelf.count == shelf)
         let chat = Env.support.appendingPathComponent("chat/bots")
         check(

@@ -58,7 +58,7 @@ enum RoutineLabels {
     /// The one room its name or the start of its instructions names; nil when none or several (the assistant's own).
     static func room(_ r: Routine, _ rooms: [RoomFacts]) -> String? {
         let inTitle = RoomPrivacy.named(in: r.title, facts: rooms)
-        if inTitle.count == 1 { return inTitle[0].label ?? inTitle[0].title }
+        if inTitle.count == 1 { return inTitle[0].title }
         if inTitle.count > 1 { return nil }
         // In its instructions only the room's folder as a path ("personal-room/…") or its AI's name count: "the Personal,
         // Work and Co-Founder rooms" is a routine that works across rooms (the assistant's own), not one room's.
@@ -71,7 +71,7 @@ enum RoutineLabels {
             else { return false }
             return head.range(of: "\\b" + NSRegularExpression.escapedPattern(for: a) + "\\b", options: .regularExpression) != nil
         }
-        return inPrompt.count == 1 ? inPrompt[0].label ?? inPrompt[0].title : nil
+        return inPrompt.count == 1 ? inPrompt[0].title : nil
     }
 
     static let tidy: [(String, String)] = [("hub refresh", "notes review"), ("Hub refresh", "Notes review")]

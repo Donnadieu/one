@@ -46,9 +46,10 @@ enum BotsRender {
         let mine: Helper
     }
 
-    /// `bots-roles`: each room shows its role on the left (room.yaml `role:`, RoomLabel.swift), in a brain of its own.
+    /// `bots-roles`: rooms with a role in room.yaml (RoomLabel.swift) still show their own names on the left (Omar,
+    /// Dec 4 2026), in a brain of its own. Made-up rooms and names, never Omar's own.
     nonisolated(unsafe) static var roles = false
-    static let rolesByFolder = ["co-founder-room": "President of Ventures", "work-room": "President of Work", "personal-room": "President of Life"]
+    static let rolesByFolder = ["co-founder-room": "Business", "work-room": "Work", "personal-room": "Home"]
 
     /// Three rooms (Co-Founder and Work open, Personal private) and four bots with a few days of memory each.
     @MainActor static func bots(_ dir: String) -> Fake {
@@ -180,21 +181,21 @@ enum BotsRender {
             RoutineCareRun.cards = [String(id.dropLast(1)): (RoutineCare.title(b), RoutineCare.detail(b, byID: [:]))]
             m.humanSteps = [HumanStepAsk(id: id, site: "x.com", kind: "sign_in", line: RoutineCare.title(b), port: 9224, target: "t", url: "")]
         case "bots-presidents", "bots-presidents-chat":
-            // Each room's heading is its president (Presidents.swift, Claude Design "Presidents - Moons", direction A).
+            // Rooms with their own AI: the heading is the room's name, a tap opens that AI's chat (Presidents.swift).
             func pres(_ n: String, _ role: String, _ of: Helper, _ c: String) -> Helper {
                 var h = Helper(title: n, task: role, sid: "render-\(n)", state: "done", line: "")
                 h.bot = BotInfo(name: n, color: c, room: of.bot?.room ?? "", roomPath: of.bot?.roomPath ?? "", job: role, president: true)
                 h.seen = true
                 return h
             }
-            var argo = pres("Argo", "President of Ventures", f.growth, "amber")
-            argo.seen = false
-            argo.log = [
+            var sage = pres("Sage", "Runs the business room", f.growth, "amber")
+            sage.seen = false
+            sage.log = [
                 "Morning check: the heating ads brought 6 clicks yesterday, 2 from Oak Park. Growth bot has two posts waiting for your yes.",
                 "**You:** What should we push this week?\n\nThe furnace check special. It's the one bringing calls; I've asked Growth bot for two posts on it.",
             ]
-            m.helpers += [argo, pres("Ajax", "President of Work", f.standup, "teal"), pres("Hestia", "President of Life", f.mine, "rose")]
-            if name == "bots-presidents-chat" { m.openHelper = argo.id }
+            m.helpers += [sage, pres("Max", "Runs the work room", f.standup, "teal"), pres("Ivy", "Runs the personal room", f.mine, "rose")]
+            if name == "bots-presidents-chat" { m.openHelper = sage.id }
         case "soul-ask":
             // A bot with no soul: the one "needs a soul" item at the top of home (SoulsModel.swift).
             m.soulAsk = Souls.Missing(id: "/r/soul", who: "Growth bot", kind: "bot", room: "Co-Founder", isPrivate: false, isShared: true)

@@ -5,7 +5,7 @@ import Foundation
 // President of Ventures; Ajax, President of Work; Hestia, President of Life; Hephaestus, President of Technology). Their
 // GMs and VPs had moons on the left, but the presidents had no way in except through Iris.
 // Design (Claude Design "Presidents - Moons", direction A, picked by Omar Dec 2): no new moons. The room heading on the
-// left IS the president ("Argo · PRESIDENT OF VENTURES"); tapping it opens its chat, the same card a bot uses; its GMs
+// left opens the president (since Dec 4 2026 it shows the room's own name, "CO-FOUNDER"); tapping it opens its chat, the same card a bot uses; its GMs
 // and VPs stay under it as they are. Nyx has no president and nothing changes for her.
 // Who is one: a room with a role (room.yaml `role:`, or this Mac's room-labels.json for a shared room) and an AI (room.yaml
 // `ai:`; for a shared room, its one agents/<ai>/SOUL.md). Kept as a `Helper` whose `bot.president` is true, so its chat

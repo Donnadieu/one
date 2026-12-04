@@ -19,7 +19,29 @@ enum UsageMeterPlugin {
 
     /// The plugin in the engine home, and an older One's hook out of Hermes's file. False when this copy of One doesn't
     /// carry the plugin, or Hermes's file can't be put back.
-    @discardableResult static func apply(engine: URL = Env.engineDir) -> Bool { false }  // not built yet: no plugin, the hook stays
+    @discardableResult static func apply(engine: URL = Env.engineDir) -> Bool {
+        let fm = FileManager.default
+        let agent = engine.appendingPathComponent("agent")
+        let usage = agent.appendingPathComponent("account_usage.py")
+        if var t = try? String(contentsOf: usage, encoding: .utf8), t.contains("_one_account_usage_install") {
+            t = t.replacingOccurrences(of: Installer.usageHook, with: "")
+            guard !t.contains("_one_account_usage_install"), (try? t.write(to: usage, atomically: true, encoding: .utf8)) != nil else {
+                return false
+            }
+        }
+        try? fm.removeItem(at: agent.appendingPathComponent("one_account_usage.py"))  // the old copy, now the plugin's meter.py
+        guard let src = Bundle.main.url(forResource: plugin, withExtension: nil) else { return false }
+        try? fm.createDirectory(at: pluginDir, withIntermediateDirectories: true)
+        for f in files {
+            let a = src.appendingPathComponent(f)
+            let b = pluginDir.appendingPathComponent(f)
+            if (try? Data(contentsOf: b)) != (try? Data(contentsOf: a)) {
+                try? fm.removeItem(at: b)
+                guard (try? fm.copyItem(at: a, to: b)) != nil else { return false }
+            }
+        }
+        return true
+    }
 
     /// `config set` calls that turn the plugin on; none when it already is.
     static func configFixes(_ cfg: String) -> [[String]] {

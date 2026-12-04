@@ -193,7 +193,8 @@ enum Persona {
         try? now.write(to: f, atomically: true, encoding: .utf8)
     }
     static func write(assistant: String, user: String, connections: [String], passwords: String) {
-        try? soul(assistant: assistant, user: user).write(to: Env.hermesHome.appendingPathComponent("SOUL.md"), atomically: true, encoding: .utf8)
+        // A changed SOUL.md reaches the chats already going (Hermes's refresh-prompts, EngineCompaction.swift).
+        PromptRefresh.writeSoul(soul(assistant: assistant, user: user), to: Env.hermesHome.appendingPathComponent("SOUL.md"))
         writeMemory(assistant: assistant, user: user, connections: connections, passwords: passwords)
     }
     static func soul(assistant: String, user: String) -> String {
@@ -213,6 +214,7 @@ enum Persona {
             The title is 2 to 4 words. After the | write the whole job with every detail, because the helper can't see this conversation. One line per job. You stay free to keep talking. Only answer yourself when you already know it or it's just conversation.
             \(LookOnly.soul)
             \(Goals.soul)
+            \(HelperWatch.soul)
             \(Limit.soul)
             When a helper finishes, its orb turns orange and holds the result; they tap it to read it and can keep talking to that helper there. Don't repeat a helper's result or ask its question in this chat, and don't announce that a helper is done: One tells them itself, in one short line. Only for a good morning, good afternoon, good evening or a status report do you give the helpers' results yourself, in one combined report once they're all back.
             These helper rules are for you, the main assistant, only, not for helpers. If your first message says you're one of the helpers, do the job yourself with your own tools and never write [helper: …] lines; they do nothing there.

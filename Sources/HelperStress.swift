@@ -83,7 +83,7 @@ enum HelperStress {
         let m = Model.shared
         m.assistantName = "Ava"
         m.userName = "Omar"
-        Engine.shared.onPermission = { _, opts, ans in ans(opts.first { $0.0.hasPrefix("allow") }?.0) }
+        Engine.shared.onAsk = { a in a.answer(a.clarify ? "" : a.options.first?.0) }  // a live check says yes itself
         if let e = await Engine.shared.start() {
             print("FAIL the stand-in engine didn't start: \(e)")
             return nil
@@ -103,6 +103,10 @@ enum HelperStress {
         let sid: String?
         var text: String? = nil
         var title: String? = nil
+        var outcome: String? = nil  // One's answer to an approval (fake-engine STRESSASK)
+        var raw: String? = nil  // what the stand-in engine got back for a clarify question
+        var answer: String? = nil  // and to a clarify question (STRESSCLARIFY)
+        var via: String? = nil  // "form" when One said it takes clarify forms
     }
     static func events() -> [Event] {
         let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""

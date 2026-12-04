@@ -175,11 +175,8 @@ enum Installer {
             logger.warning("one_account_usage not installed: %s", _one_exc)
 
         """
-    @discardableResult static func applyUsageMeter() -> Bool {
-        hook(
-            "agent", "one_account_usage", into: "account_usage.py", mark: "_one_account_usage_install", text: usageHook,
-            needs: ["def _usage_windows(", "def _fetch_anthropic_account_usage(", "\"utilization\"", "logger = "])
-    }
+    /// Now a Hermes plugin (UsageMeterPlugin.swift); the hook text stays here only to take an older One's copy back out.
+    @discardableResult static func applyUsageMeter() -> Bool { UsageMeterPlugin.apply() }
     /// Hook appended to the engine's `cron/scheduler.py`: a routine's streamed reply quiet for 4 minutes is cut off,
     /// and a turn that ends on the model waits for the AI and runs again with its work so far (`cron/one_routine_stall.py`).
     /// Nov 25 and 27 2026: routines sat 11 to 72 minutes on a dead reply, then failed and lost every step.
@@ -203,7 +200,7 @@ enum Installer {
     static func hooksReport() -> String {
         (applyHumanStep() ? "human-step overlay ok" : "human-step overlay failed") + "\n"
             + (applyGoals() ? "goals overlay ok" : "goals overlay failed") + "\n"
-            + (applyUsageMeter() ? "usage overlay ok" : "usage overlay failed") + "\n"
+            + (applyUsageMeter() ? "usage plugin ok" : "usage plugin failed") + "\n"
             + (applyRoutineStall() ? "routine stall overlay ok" : "routine stall overlay failed") + "\n"
             + (applyOnePasswordApp() ? "1password overlay ok" : "1password overlay failed") + "\n"
             + (applyRPC() ? "rpc overlay ok" : "rpc overlay failed")

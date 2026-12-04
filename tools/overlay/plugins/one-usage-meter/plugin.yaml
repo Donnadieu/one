@@ -1,0 +1,4 @@
+name: one-usage-meter
+version: "1.0.0"
+description: "One: the Claude plan's usage meter reads percent, never a fraction (Hermes read 1% as 100%; NousResearch/hermes-agent#139008). Loaded by Hermes's plugin system; Hermes's own files are left as Hermes wrote them."
+author: "One (Donnadieu/one)"

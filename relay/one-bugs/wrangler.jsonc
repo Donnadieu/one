@@ -1,0 +1,12 @@
+{
+  // One's bug relay. Its own Worker and its own KV; nothing shared with any other site.
+  // Deploy (owner only, on the existing Cloudflare account): npx wrangler deploy
+  // Secret (never in this repo): npx wrangler secret put GITHUB_TOKEN
+  "name": "one-bugs",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "kv_namespaces": [{ "binding": "BUGS", "id": "8ffcc0ea085846b7a92d23ff9c02dc28" }],
+  "vars": { "REPO": "Donnadieu/one" }
+}

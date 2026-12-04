@@ -247,6 +247,7 @@ extension Model {
     /// A helper's or bot's turn ended: what One saw it do, then its own [did: …] lines (taken out of its reply).
     func noteActivity(_ id: UUID, now: Date = Date()) {
         takeSeen()
+        takeHandoffs(id, now: now)  // its [handoff: …] lines wake the other bot (HandoffsModel.swift)
         guard let h = helpers.first(where: { $0.id == id }) else { return }
         let (clean, did) = Activity.said(h.reply)
         guard !did.isEmpty else { return }
@@ -323,13 +324,13 @@ extension Model {
         let log = Activity.all().filter { now.timeIntervalSince($0.at) < 86400 }
         let yesterday = Bots.today(now.addingTimeInterval(-86400))
         var rows: [String] = []
-        for h in bots {
+        for h in bots + presidents {
             guard let b = h.bot else { continue }
             let mine = log.filter { $0.helper == h.id.uuidString }
             let notes = BotRoom.lines(b, now: now, notes: false).filter { $0.day >= yesterday && !$0.text.contains("] Did: ") }
             if Bots.isPrivate(b) {
                 rows.append(
-                    "- A bot in the private room \(b.room): \(mine.count) thing\(mine.count == 1 ? "" : "s") done outside its notes, \(notes.count) new note\(notes.count == 1 ? "" : "s") (headline only)."
+                    "- A bot in the private room \(Bots.roomShown(b)): \(mine.count) thing\(mine.count == 1 ? "" : "s") done outside its notes, \(notes.count) new note\(notes.count == 1 ? "" : "s") (headline only)."
                 )
                 continue
             }
@@ -349,7 +350,7 @@ extension Model {
                 did.isEmpty ? nil : "did: " + did.joined(separator: "; "), wrote.isEmpty ? nil : "its room says: " + wrote.joined(separator: "; "),
             ]
             let body = parts.compactMap { $0 }.joined(separator: " · ")
-            rows.append("- \(b.name) (\(b.room) room): " + (body.isEmpty ? "nothing new since yesterday." : body))
+            rows.append("- \(b.name) (\(Bots.roomWords(b))): " + (body.isEmpty ? "nothing new since yesterday." : body))
         }
         let helpers = log.filter { $0.room == nil && !$0.priv }
         if !helpers.isEmpty { rows += ["Helpers (not bots), the last day:"] + Activity.rows(helpers) }

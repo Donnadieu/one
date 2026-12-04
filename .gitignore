@@ -55,3 +55,7 @@ tmp/
 *.log
 one-shots/
 tools/lint/*.local.json
+
+# The bug relay (relay/one-bugs): wrangler leaves its cache here
+.wrangler/
+node_modules/

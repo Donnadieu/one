@@ -59,6 +59,7 @@ struct Helper: Identifiable, Codable {
     var routineNews: String?  // a bot's routine reported in its chat: the next thing they say to it carries it (BotRoute.swift)
     var bot: BotInfo?  // kept as a bot: never on the constellation, never cleared by "all" (Bots.swift)
     var pending: String?  // their words this turn answers: kept until a turn finishes, so a cut-off one goes again once (HelperFinish)
+    var killed: Bool?  // hard-stopped ([kill-helper: …]): picked back up in a copy of its conversation (HelperControl.swift)
     /// Finished, but they haven't opened it yet.
     var waiting: Bool { (state == "done" || state == "needsYes") && seen == false }
     var viewState: HelperState {
@@ -116,7 +117,10 @@ enum Helpers {
     static func doneLine(_ hs: [Helper]) -> String {
         let yes = hs.contains { $0.state == "needsYes" }
         if hs.count == 1, let h = hs.first {
-            if h.bot != nil { return "\(h.title) \(yes ? "needs your yes" : "has something new"). It's on the left." }
+            if let b = h.bot {
+                let who = b.president == true && Bots.isPrivate(b) ? "Your \(b.job)" : h.title  // a private room's president: its role only
+                return "\(who) \(yes ? "needs your yes" : "has something new"). It's on the left."
+            }
             return "\(h.title) \(yes ? "needs your yes" : "is done"). Tap it to take a look."
         }
         return "\(hs.count) helpers \(yes ? "need you" : "are done"): \(list(hs.map(\.title))). Tap them to take a look."

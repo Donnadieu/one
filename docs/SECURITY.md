@@ -237,6 +237,29 @@ tool-execution privilege":
   the engine can take as a result*, not about scrubbing what it reads. That
   gap is real and should be treated as an open question, not a solved one.
 
+## GitHub backups over SSH (0.9.166)
+
+- A room's GitHub copy may be reached over SSH (`git@github.com:...`). One then sends it with the room's own
+  `core.sshCommand` and an empty `credential.helper`: no gh token, no Keychain, no prompt (`GitHubBackup.signIn`).
+- One never makes or stores those keys. On Omar's Mac they are one deploy key per repo (write access), no passphrase,
+  owner-only (600) under `<support>/keys/brain-backup/`, with a copy in his KeePass. A key opens only its own repo.
+- `BackupGit.token` never asks the Keychain while the screen is locked (`BackupGit.screenLocked`), so a locked Mac
+  can't get a Keychain window from the backup.
+
+## The engine moves to the Hermes this One was tested with (Hermes 0.23.6 pin)
+
+- Each One carries one Hermes commit (`build.sh` HERMES_COMMIT, `Resources/hermes-commit.txt`) and the installer from
+  that same commit (`Resources/hermes-install.sh`, fetched at build time from `raw.githubusercontent.com/NousResearch/hermes-agent/<commit>`).
+  `EngineUpgrade.swift` moves an installed engine on another commit to it at launch, before the engine starts, by
+  rerunning that installer with `--commit` (Hermes's own rerun path: local changes stashed, the pinned commit checked
+  out). Nothing newer than the pin is ever fetched: `hermes update` (which follows Hermes's newest release) is never run.
+- The move runs with the installer's scratch HOME (`Installer.run`), never the person's shell files, and never while a
+  routine is at work (that launch keeps the old engine). The phone chat's background helper is stopped first
+  (`GatewayGuard.stopForNewAccess`) and `Messenger.tend` doesn't start it again until the move is over
+  (`EngineUpgrade.running`), so no gateway runs on half-moved files. One's own text patches are put back to Hermes's
+  first (`git checkout` of `EngineUpgrade.patchedFiles` only) and re-applied after.
+- A failed move is said once in the chat and the existing engine keeps working with One's patches re-applied.
+
 ## Resolved findings (fixed as of 0.9.81 — kept here as the record of what closed)
 
 These three were tracked as open, unfixed findings as of the 0.9.79 security
@@ -432,3 +455,51 @@ cookie file. Chrome's own messages go to `browser/logs/chrome-<port>.log` throug
 `One --browser-report` and the health row's Send report to Omar build `browser/browser-report.txt` from counts,
 versions and log tails with web addresses, site names, emails and the home folder's name taken out; nothing is sent
 by One: the tap opens a Mail message to Omar with the file attached, and the person presses Send.
+## The bug button and its relay (0.9.161)
+
+- **What leaves the Mac, and when.** Only a report the person has seen on the card and sent with **Send**
+  (`BugGate` in `Sources/BugReport.swift`: nothing before Send, Don't send = nothing, ever, once per report).
+  The assistant only writes the `[bug-report: …]` line; it can't send. The report is the assistant's line plus
+  One's version, macOS, what One was doing, its AI and the last ERROR lines of the week from the engine's
+  `errors.log` (never warnings, which carry tool output, and never conversation ids).
+- **Taken out before it is shown** (`BugRedact.clean`): the person's own names (what One calls them, their Mac
+  account and full name), emails, phone numbers, `/Users/<name>` and `/home/<name>`, private key blocks,
+  sign-ins inside web addresses, `password=`/`token:`-style values and "my password is …", known key shapes
+  (GitHub, AI makers, Slack, AWS, Google, three-part sign-in tickets) and any 32+ character run of letters and
+  digits. The assistant is told to leave out other people's names; the card is the last check.
+- **The install id** is a random UUID made on first use (UserDefaults `bugInstall`). It carries no personal
+  data; the relay keeps only its SHA-256, and the public issue shows 12 characters of that hash.
+- **The relay** (`relay/one-bugs`, a Cloudflare Worker on the owner's existing Cloudflare account) takes JSON
+  only, at most 16 KB, 5 reports a day per install, 10 per address (hashed) and 200 a day in all (KV counts,
+  kept two days). It files the issue in Donnadieu/one labelled `from-user` and `needs-triage`, with the report
+  inside a code block (no @mentions, no early end), and answers One with the issue's address or a plain error,
+  never GitHub's own words.
+- **Its GitHub key** is a fine-grained token on the owner's account, Donnadieu/one only, Issues read/write (plus
+  the required Metadata read). It is the Worker secret `GITHUB_TOKEN` and is kept in the owner's password
+  manager. It is never in the app or this repo; One knows only the relay's address.
+
+## Bitwarden's master password: One's box straight to the engine (Hermes audit fix 2)
+
+- Typed only into one masked box in Connections › Passwords (`SecureField`, `ConnectionsPasswords.unlockBitwarden`).
+  The view drops it as soon as Unlock is pressed. It is never put in the chat, a bubble, a log, the brain, a
+  UserDefault or the engine's config.
+- It travels once, as a parameter of One's ACP request `_one/rpc` → `plugin.one-vault.unlock` on the engine's
+  session gateway (Hermes's own plugin RPC). `acp_adapter/one_rpc.py` forwards only methods starting `plugin.one-`
+  and never logs params; the plugin calls Hermes's own `BitwardenLoginBackend.unlock`, which hands it to `bw` through
+  a child-only environment variable (never argv). An error has the password replaced before it comes back; One
+  replaces it again. `tools/vault-engine-check.sh` fails if either test password appears in any engine log.
+- What stays is only Hermes's own Bitwarden session token, in the engine's memory, under its own idle timeout.
+
+## Password managers: connected only after a real check (Dec 2 2026)
+
+EK's Mac showed 1Password as connected with no `op` on it. Connections now shows Passwords only while One's check
+passes (ConnectionCheck.swift, PasswordsCheck.swift). The check is Hermes's own status and read
+(`agent/vault_backends/one_vault_status.py`), run with the engine's python inside the folder lock, so it sees exactly
+what the engine sees. It prints counts and states only: no login name, no password, no 1Password or Bitwarden error
+text is kept (only the error's kind). Env.swift gives the engine two things for 1Password: `OP_BIOMETRIC_UNLOCK_ENABLED=true`
+(inside the lock `op` can't read the 1Password app's settings in its group container, so it never asked the app;
+the app still shows its own Authorize box, so the person stays in charge) and `<support>/bin` on PATH, where
+`OPInstall` puts 1Password's own `op` only after the person's yes, only when codesign says AgileBits (team
+2BUA8C4S2C) and Gatekeeper says notarized; anything else is deleted, nothing from Homebrew or a third party.
+`one_op_app.py` lets Hermes's 1Password backend read through the app's integration when no token or session is set;
+every other path is still Hermes's own. Nothing about a manager is written to the brain.

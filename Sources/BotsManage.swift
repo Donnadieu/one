@@ -262,7 +262,7 @@ enum BotStore {
 
 extension Bots {
     /// On the left: every bot that isn't archived.
-    static func active(_ hs: [Helper]) -> [Helper] { hs.filter { $0.bot != nil && $0.bot?.archived == nil } }
+    static func active(_ hs: [Helper]) -> [Helper] { hs.filter { $0.bot != nil && $0.bot?.archived == nil && $0.bot?.president != true } }
     static func archived(_ hs: [Helper]) -> [Helper] { hs.filter { $0.bot?.archived != nil } }
 }
 
@@ -281,7 +281,7 @@ extension Model {
     /// A bot by name, archived ones too.
     func botID(named n: String) -> UUID? {
         let k = n.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        return helpers.first { $0.bot?.name.lowercased() == k }?.id
+        return helpers.first { $0.bot?.name.lowercased() == k && $0.bot?.president != true }?.id  // never a president
     }
     /// One's own routines (the engine's jobs.json), for what a bot owns.
     nonisolated static func ownRoutines() -> [Routine] { Routines.jobs(at: Routines.cron, now: Date()) }
@@ -350,7 +350,7 @@ extension Model {
 
     /// A finished reply's bot lines: [bot: …] makes, then edits, archives, restores, and deletes behind the gate.
     func botLines(_ text: String, typed: String) -> String {
-        let t = BotTags.read(makeBots(from: text))
+        let t = BotTags.read(soulLines(makeBots(from: text)))  // bots first, then their souls (SoulsModel.swift)
         var full = t.said
         var misses: [String] = []
         func each(_ names: [String], _ act: (UUID) -> Void) {

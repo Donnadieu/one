@@ -59,7 +59,7 @@ enum BotRoute {
 
     // MARK: Its files
 
-    static let notFiles: Set<String> = ["bot.md", "memory.md"]
+    static let notFiles: Set<String> = ["bot.md", "memory.md", "SOUL.md"]
     static let text: Set<String> = ["md", "markdown", "txt", "text"]
     /// New files in each bot's folder (any depth; never its card or memory), tagged with the bot. Off the main thread.
     static func adopt(_ have: [ShelfItem], bots: [Helper]) -> [ShelfItem] {
@@ -77,7 +77,7 @@ enum BotRoute {
                 let real = u.resolvingSymlinksInPath()
                 let name = u.lastPathComponent
                 let top = real.deletingLastPathComponent().path == dir.path
-                guard !known.contains(real.path), !hidden.contains(real.path), !(top && notFiles.contains(name)),
+                guard !known.contains(real.path), !hidden.contains(real.path), !(top && (notFiles.contains(name) || name.hasPrefix("SOUL.before-"))),
                     (try? u.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true, !name.hasSuffix(".part"), !name.hasPrefix("~")
                 else { continue }
                 out.append(item(u, path: real.path, bot: h.id, name: b.name))

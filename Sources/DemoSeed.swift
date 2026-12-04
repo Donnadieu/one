@@ -28,6 +28,8 @@ enum DemoSeed {
             Env.support.appendingPathComponent("routines/labels.json"), Env.support.appendingPathComponent("history"),
             hermes.appendingPathComponent("state.db"), hermes.appendingPathComponent("state.db-wal"), hermes.appendingPathComponent("state.db-shm"),
             hermes.appendingPathComponent("sessions"),
+            // a rehearsal's words also sit in the engine's logs, the search index and what One learned (found Dec 4 2026)
+            hermes.appendingPathComponent("logs"), Env.support.appendingPathComponent("index"), Env.support.appendingPathComponent("learning.json"),
         ] where Demo.inside(u.path) {
             try? fm.removeItem(at: u)
         }
@@ -67,7 +69,7 @@ enum DemoSeed {
         write(DemoText.brainMap, b.appendingPathComponent("BRAIN.md"))
         let p = b.appendingPathComponent("personal-room")
         write(
-            DemoText.roomAgents("Personal", ai: "Hestia", holds: "home, health, money, learning, friends.", never: "work for Contoso."),
+            DemoText.roomAgents("Personal", ai: "Wren", holds: "home, health, money, learning, friends.", never: "work for Contoso."),
             p.appendingPathComponent("AGENTS.md"))
         write(DemoText.life, p.appendingPathComponent("brain/life.md"))
         write(DemoText.budget, p.appendingPathComponent("notes/budget.md"))
@@ -78,7 +80,7 @@ enum DemoSeed {
         let w = b.appendingPathComponent("work-room")
         write(
             DemoText.roomAgents(
-                "Work", ai: "Ajax", holds: "Sam's own notes about the job: projects, people, wins.", never: "anything private from home."),
+                "Work", ai: "Reid", holds: "Sam's own notes about the job: projects, people, wins.", never: "anything private from home."),
             w.appendingPathComponent("AGENTS.md"))
         write(DemoText.jobs, w.appendingPathComponent("brain/jobs.md"))
         write(DemoText.standup, w.appendingPathComponent("notes/standup.md"))
@@ -91,7 +93,7 @@ enum DemoSeed {
         write(DemoSouls.venturesMemory(t), v.appendingPathComponent("memory/\(t).md"))
         presidents()
     }
-    /// Each room's president: room.yaml with its AI and role, its soul at agents/<ai>/SOUL.md, and the room's gate.
+    /// Each room's own AI: room.yaml with its AI and role, its soul at agents/<ai>/SOUL.md, and the room's gate.
     static func presidents() {
         for pr in DemoSouls.all {
             let r = Brain.root.appendingPathComponent(pr.folder)

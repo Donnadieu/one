@@ -31,8 +31,8 @@ enum DemoScan {
         var ok: Bool { findings.isEmpty }
     }
 
-    /// Already public in this repo, so they may be named here. The demo's own room presidents (DemoSouls) borrow the
-    /// public names his presidents use, on purpose (Omar, Dec 4 2026), so those few aren't looked for.
+    /// Already public in this repo, so they may be named here. A name the demo's own room AIs use (DemoSouls) is never
+    /// looked for, should one ever match.
     static let builtIn = [
         "Omar", "Donnadieu", "Andela", "VCFG", "Forge", "Erika", "Danny", "EK", "ConstructEase", "Iris", "Hestia", "Nyx", "Ajax",
         "Argo", "Elias",

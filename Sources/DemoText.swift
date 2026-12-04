@@ -13,16 +13,16 @@ enum DemoText {
         # Sam's brain
 
         This folder is Sam Rivera's AI brain. One brain, three rooms. Each room is one part of Sam's life,
-        with its own AI and its own rules. Nova, Sam's assistant, is the chief of staff: she routes each request to
-        the right room and runs anything across rooms. Each room's AI is its president and reports to Sam through Nova.
+        with its own AI and its own rules. Nova, Sam's assistant, routes each request to the right room and runs
+        anything across rooms. Each room has its own AI, with its own name and job.
 
-        | Room | Folder | President | Holds | Never holds |
+        | Room | Folder | Its AI | Holds | Never holds |
         |---|---|---|---|---|
-        | Personal | `personal-room/` | Hestia, President of Life | home, health, money, learning, friends | work for Contoso |
-        | Work | `work-room/` | Ajax, President of Work | Sam's own notes about the job: projects, people, wins | anything private from home |
-        | Ventures | `ventures-room/` | Argo, President of Ventures | the weekend print shop | work for Contoso, home |
+        | Personal | `personal-room/` | Wren, life planner | home, health, money, learning, friends | work for Contoso |
+        | Work | `work-room/` | Reid, work partner | Sam's own notes about the job: projects, people, wins | anything private from home |
+        | Ventures | `ventures-room/` | Pip, shop manager | the weekend print shop | work for Contoso, home |
 
-        Each president reads its `agents/<name>/SOUL.md` first, every session. `policy.yaml` stays above every soul.
+        Each room's AI reads its `agents/<name>/SOUL.md` first, every session. `policy.yaml` stays above every soul.
 
         ## Rules every room follows
         - Reading and drafting are fine. Sending, spending and deleting wait for Sam's yes.

@@ -164,10 +164,10 @@ struct HomeView: View {
                             }
                             ForEach(m.stepsHere) { a in HumanStepCard(a: a) { m.answerHumanStep(a.id, $0) }.starCalm() }
                             ForEach(m.folderAsks) { a in FolderAskCard(a: a) { m.answerFolderAsk(a.id, approved: $0) }.starCalm() }
-                            if !m.asks.isEmpty {
+                            if !m.asksHere.isEmpty {  // this chat's asks only: a helper's wait in its own chat
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text("NEEDS YOUR YES").font(.caption.bold()).foregroundStyle(.orange)
-                                    ForEach(m.asks) { a in AskCard(a: a) { m.answer(a, $0) } }
+                                    ForEach(m.asksHere) { a in AskCard(a: a) { m.answer(a, $0) } }
                                 }.starCalm()
                             }
                             if let h = m.openedHelper {
@@ -438,14 +438,22 @@ struct ChoiceRow: View {
 struct AskCard: View {
     let a: Ask
     let answer: (String?) -> Void
-    func isNo(_ id: String) -> Bool { id.hasPrefix("deny") || id.hasPrefix("reject") }
+    @State private var typed = ""
+    static func isNo(_ label: String) -> Bool { label == AskFirst.no || label == AskFirst.skip }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(a.question).font(.headline)
+            Text(a.question).font(.headline).fixedSize(horizontal: false, vertical: true)
+            if a.clarify && a.options.count == 1 {  // a question with no choices: a box, and Skip
+                HStack {
+                    TextField("Your answer", text: $typed).textFieldStyle(.roundedBorder).frame(maxWidth: 320)
+                        .onSubmit { if !typed.isEmpty { answer(typed) } }
+                    Button("Send") { answer(typed) }.buttonStyle(.borderedProminent).disabled(typed.isEmpty)
+                }
+            }
             HStack {
-                ForEach(a.options, id: \.0) { o in
-                    Button(o.0 == "allow_once" ? "Yes" : (isNo(o.0) ? "No" : o.1)) { answer(o.0) }
-                        .buttonStyle(.borderedProminent).tint(isNo(o.0) ? .gray : .accentColor)
+                ForEach(a.options, id: \.1) { o in
+                    Button(o.1) { answer(o.0) }
+                        .buttonStyle(.borderedProminent).tint(AskCard.isNo(o.1) ? .gray : .accentColor)
                 }
             }
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading)

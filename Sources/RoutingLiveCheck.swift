@@ -56,7 +56,7 @@ enum RoutingLiveCheck {
         for _ in 0..<50 where RouteStore.index.skill("cinema-times") == nil { try? await Task.sleep(for: .milliseconds(100)) }
         check("the recipe book is read in the background", RouteStore.index.skill("cinema-times") != nil)
 
-        Engine.shared.onPermission = { _, opts, ans in ans(opts.first { $0.0.hasPrefix("allow") }?.0) }
+        Engine.shared.onAsk = { a in a.answer(a.clarify ? "" : a.options.first?.0) }  // a live check says yes itself
         if let e = await Engine.shared.start() {
             print("FAIL engine didn't start: \(e)")
             return 1

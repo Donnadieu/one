@@ -93,6 +93,12 @@ jobs:
       - name: "Bitwarden unlocked from One's own box through the real engine (one-vault plugin, _one/rpc): wrong password refused and never echoed, right one unlocks"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/vault-engine-check.sh
+      - name: "Omar's ask-first list through the real engine's approval gate: each kind asked, ordinary work not, his No holds it, routines denied, smart policy reaches the guardian"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/ask-first-engine-check.sh
+      - name: "The price on the yes card: One's OpenArt prices and limit are a Hermes spend policy, and its spend gate asks in the words One shows"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/spend-limit-engine-check.sh
       - name: The real engine's Telegram adapter turns a reply's choices line into tap buttons (one-phone-tags)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-choices-engine-check.sh

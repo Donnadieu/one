@@ -163,7 +163,7 @@ struct HelperConstellation: View {
     func spot(_ h: Helper, i: Int, calm: Bool, look: HelperRings.Look, spot: HelperRings.Spot, at p: CGPoint) -> some View {
         let sleeping = m.asleep(h)  // being picked back up: dim, "starting again", can't be tapped (StartupGate.swift)
         let on = (hover == h.id || pointed == h.id) && !sleeping
-        let warm = h.viewState == .needsYes && !sleeping
+        let warm = (h.viewState == .needsYes || m.asking(h)) && !sleeping  // its yes, or an ask from the engine (EngineAsks.swift)
         let opened = h.state == "done" && !h.waiting
         let gap: CGFloat = spot.orb >= 40 ? 7 : 5
         let tagH: CGFloat = look.title * 1.25 + look.line * 1.25 + 7

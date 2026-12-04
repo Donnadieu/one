@@ -97,8 +97,12 @@ struct ConnectFlow {
     /// What the big Connect button on a tile connects; nil = no Connect button (Disconnect only).
     /// `connected` = the choices a real check says are on for that tile.
     static func button(_ id: String, _ state: String, _ option: String?, _ connected: [String]) -> String? {
-        guard state == "off" else { return nil }
-        return option ?? ConnectionsWorld.how[id]?.first ?? id
+        if state == "off" { return option ?? ConnectionsWorld.how[id]?.first ?? id }
+        // Bug #223: Email or Calendar already on (the Mac's calendar, Mac Mail, one built together) and another choice
+        // picked, like Google: it gets its own Connect, instead of a tile with only Disconnect that ignores the tap.
+        guard state == "on", ["Email", "Calendar"].contains(id), let o = option, !o.hasPrefix("Something"), !connected.contains(o)
+        else { return nil }
+        return o
     }
 
     static func route(_ id: String, _ with: String, googleReady: Bool) -> ConnectRoute {
@@ -162,7 +166,13 @@ struct ConnectFlow {
         let via = with == "Mac Mail" ? "Mac Mail" : "\(name) through Mac Mail"
         note("Connecting \(via) on this Mac.")
         func found() async -> MailAccount? { (await mailAccounts() ?? []).first { MailProvider.matches(with, $0) } }
-        var acct = await found()
+        // Bug #223: Mail wouldn't answer One (its Automation permission off). Say so now, never wait 10 minutes in silence.
+        guard let first = await mailAccounts() else {
+            return .failed(
+                "Mail wouldn't let One in, so \(via) isn't connected. Fix: System Settings › Privacy & Security › Automation › One, turn on Mail, then tap Connect \(with) again."
+            )
+        }
+        var acct = first.first { MailProvider.matches(with, $0) }
         if acct == nil {
             openAccounts()
             let line =

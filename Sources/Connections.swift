@@ -496,6 +496,16 @@ struct ConnectionsWorld: View {
         picked = nil
         Task { await reload() }
     }
+    /// Says which one it connects ("Connect Gmail"), so Gmail is never mistaken for Mac Mail.
+    func connectButton(_ id: String, _ with: String) -> some View {
+        Button {
+            connect(id, with)
+        } label: {
+            Text(with.hasPrefix("Something") || with == id ? "Connect" : "Connect \(with)").font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color(hex: 0x141416))
+                .frame(minWidth: 150).padding(.vertical, 11).background(Capsule().fill(WorldLook.cream))
+        }.buttonStyle(.plain)
+    }
     @ViewBuilder func detail(_ sel: Node?) -> some View {
         if let n = sel {
             VStack(spacing: 12) {
@@ -542,33 +552,29 @@ struct ConnectionsWorld: View {
                             .font(.system(size: 12)).foregroundStyle(WorldLook.cream.opacity(0.5))
                     }
                 case "on":
-                    HStack(spacing: 18) {
-                        if let l = MailCalendarCheck.label(n.id) {
-                            Label("Connected · \(l)", systemImage: "checkmark").font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(Color(hex: 0xBFE3CC)).lineLimit(2)
-                        } else if let mine {
-                            Label("Experimental · built by \(m.name)\(mine.tested.map { ", tested \($0)" } ?? "")", systemImage: "flask")
-                                .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color(hex: 0xE8C98A))
-                        } else {
-                            Label(
-                                n.id == "Browser" && MyChrome.connected ? "Connected · your Chrome, \(MyChrome.copiedLine)" : "Connected",
-                                systemImage: "checkmark"
-                            ).font(.system(size: 14, weight: .medium)).foregroundStyle(
-                                Color(hex: 0xBFE3CC))
+                    if let with = ConnectFlow.button(n.id, "on", option, MailCalendarCheck.signedIn(n.id)) {
+                        connectButton(n.id, with)  // bug #223: another choice picked on a connected tile, like Google
+                    } else {
+                        HStack(spacing: 18) {
+                            if let l = MailCalendarCheck.label(n.id) {
+                                Label("Connected · \(l)", systemImage: "checkmark").font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(Color(hex: 0xBFE3CC)).lineLimit(2)
+                            } else if let mine {
+                                Label("Experimental · built by \(m.name)\(mine.tested.map { ", tested \($0)" } ?? "")", systemImage: "flask")
+                                    .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color(hex: 0xE8C98A))
+                            } else {
+                                Label(
+                                    n.id == "Browser" && MyChrome.connected ? "Connected · your Chrome, \(MyChrome.copiedLine)" : "Connected",
+                                    systemImage: "checkmark"
+                                ).font(.system(size: 14, weight: .medium)).foregroundStyle(
+                                    Color(hex: 0xBFE3CC))
+                            }
+                            Button("Disconnect") { disconnect(n.id) }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(
+                                WorldLook.cream.opacity(0.55))
                         }
-                        Button("Disconnect") { disconnect(n.id) }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(
-                            WorldLook.cream.opacity(0.55))
                     }
                 case "off":
-                    let with = ConnectFlow.button(n.id, "off", option, checked) ?? n.id
-                    Button {
-                        connect(n.id, with)
-                    } label: {
-                        // Says which one it connects ("Connect Gmail"), so Gmail is never mistaken for Mac Mail.
-                        Text(with.hasPrefix("Something") || with == n.id ? "Connect" : "Connect \(with)").font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0x141416))
-                            .frame(minWidth: 150).padding(.vertical, 11).background(Capsule().fill(WorldLook.cream))
-                    }.buttonStyle(.plain)
+                    connectButton(n.id, ConnectFlow.button(n.id, "off", option, checked) ?? n.id)
                 default:
                     Text("Not built yet. Tap Something else… to try building it together (experimental).").font(.system(size: 13)).foregroundStyle(
                         WorldLook.cream.opacity(0.5))

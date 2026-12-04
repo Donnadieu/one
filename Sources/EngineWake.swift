@@ -40,7 +40,7 @@ extension Engine {
     }
 
     func woke(_ sid: String?, _ kind: String?, _ u: [String: Any]) {
-        guard let sid, !sid.isEmpty, kind == "not built yet" else { return }  // not built yet: dropped, as before
+        guard let sid else { return }
         lock.lock()
         let open = loaded.contains(sid)
         lock.unlock()

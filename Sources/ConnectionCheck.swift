@@ -28,6 +28,7 @@ enum ConnectionCheck {
         static let opIntegration = "op-integration"
         static let opAuthorize = "op-authorize"
         static let bitwarden = "bitwarden"
+        static let bitwardenUnlock = "bitwarden-unlock"  // One's masked box (EngineVault.swift)
         static let keepass = "keepass"
     }
     /// `deep` = the person just tapped Connect or Check: a real read (the password manager may ask them to

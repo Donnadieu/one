@@ -67,6 +67,8 @@ enum PasswordsCheck {
             return R(ok: true, line: "KeePass is connected" + count(items))
         }
     }
+    /// The running engine's own row for one manager. Not built yet: nothing asks the engine.
+    nonisolated(unsafe) static var engineRow: (String) -> [String: Any]? = { _ in nil }
     static func count(_ n: Int?) -> String { n.map { ". One can see \($0) login\($0 == 1 ? "" : "s")." } ?? "." }
 
     /// Runs `one_vault_status.py` in the engine, inside the folder lock (or as it is, when already inside one).

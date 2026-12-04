@@ -57,7 +57,7 @@ enum ConnectionCheckCheck {
         expect(!PasswordsCheck.check("Bitwarden", deep: false).ok, "Bitwarden, bw signed out: not connected")
         row = bw.merging(["bw": "locked"]) { $1 }
         r = PasswordsCheck.check("Bitwarden", deep: false)
-        expect(!r.ok && r.line.contains("locked") && r.fix == F.bitwarden, "Bitwarden, bw status locked: not connected, said plainly")
+        expect(!r.ok && r.line.contains("locked") && r.fix == F.bitwardenUnlock, "Bitwarden, bw status locked: not connected, said plainly")
         row = bw.merging(["bw": "unlocked"]) { $1 }
         expect(PasswordsCheck.check("Bitwarden", deep: false).ok, "Bitwarden, bw status unlocked: connected")
         PasswordsCheck.status = { _, _ in nil }

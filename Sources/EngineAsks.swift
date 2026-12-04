@@ -50,6 +50,7 @@ enum AskFirst {
 
     /// A Hermes approval in plain words (its title is "<description>: <command>").
     static func line(_ title: String, _ raw: [String: Any]) -> String {
+        if let priced = SpendLimits.line(raw) { return priced }  // a paid MCP call, with its price (SpendLimits.swift)
         let desc = raw["description"] as? String ?? title
         if let r = desc.range(of: "One asks first: ") {
             let what = desc[r.upperBound...].components(separatedBy: ": <").first ?? ""

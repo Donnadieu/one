@@ -79,6 +79,33 @@ extension HelperStress {
         check("its Yes reaches its own turn (\(outcome("H1") ?? "none"))", outcome("H1") == "allow_once")
         _ = await wait(20) { m.helpers.allSatisfy { $0.state != "working" } }
 
+        // Fix 10: the price on the yes card, and a spend limit per chat (SpendLimits.swift)
+        await m.send("Make the cover. STRESSPRICE P1 spent=1830")
+        _ = await wait(20) { !m.asks.isEmpty }
+        let p1 = m.asks.first
+        check(
+            "a paid call past the chat's limit shows its price on the yes card (\(p1?.question ?? "none"))",
+            p1?.question == SpendLimits.sampleLine)
+        check("with only Yes and No (\(p1?.options.map(\.1) ?? []))", p1?.options.map(\.1) == [AskFirst.yes, AskFirst.no])
+        try? await Task.sleep(for: .seconds(1))
+        check("and nothing spends until the person says yes (\(outcome("P1") ?? "none"))", outcome("P1") == nil)
+        if let p1, let n = p1.options.last { m.answer(p1, n.0) }
+        _ = await wait(10) { outcome("P1") != nil }
+        check("No holds it (\(outcome("P1") ?? "none"))", outcome("P1") == "deny")
+        _ = await wait(15) { !m.thinking }
+        check(
+            "Hermes's exact words read the same (\(SpendLimits.line(["command": SpendLimits.sampleCommand]) ?? "none"))",
+            SpendLimits.line(["command": SpendLimits.sampleCommand, "description": SpendLimits.sampleDescription]) == SpendLimits.sampleLine)
+        let on = SpendLimits.configFixes("mcp_servers:\n  openart:\n    url: https://mcp.openart.ai/mcp\n")
+        check(
+            "One declares OpenArt's prices and a limit per chat (\(on.map { $0[2] }))",
+            on.map { $0[2] } == ["mcp_servers.openart.tool_costs", "mcp_servers.openart.cost_unit", "mcp_servers.openart.spend_limit"]
+                && on.last?.last == "2000")
+        check(
+            "but keeps a limit Omar set himself, and adds none without OpenArt",
+            SpendLimits.configFixes("mcp_servers:\n  openart:\n    url: x\n    spend_limit: 500\n").isEmpty
+                && SpendLimits.configFixes("mcp_servers:\n  monarch:\n    url: x\n").isEmpty)
+
         check("the engine runs with every gate on (no HERMES_YOLO_MODE)", Env.vars()["HERMES_YOLO_MODE"] == nil)
         let fixes = AskFirst.configFixes("approvals:\n  mode: manual\n")
         check(

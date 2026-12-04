@@ -19,7 +19,7 @@ cp tools/fake-engine.py "$S/fake-engine.py"; chmod +x "$S/fake-engine.py"
 run() {
   local secs=$1 out=$2; shift 2
   env -i GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="${TMPDIR:-/tmp}" \
-    LANG="${LANG:-en_US.UTF-8}" ONE_SUPPORT_DIR="$S/support" ONE_TEST_ENGINE="$S/fake-engine.py" ONE_FAKE_ENGINE_LOG="$S/engine.jsonl" \
+    LANG="${LANG:-en_US.UTF-8}" ONE_FAKE_SECS_SCALE="${SCALE:-1}" ONE_SUPPORT_DIR="$S/support" ONE_TEST_ENGINE="$S/fake-engine.py" ONE_FAKE_ENGINE_LOG="$S/engine.jsonl" \
     ONE_UPDATE_NO_REOPEN=1 perl -e "alarm $secs; exec @ARGV" "$APP/Contents/MacOS/One" --test-helpers-stress "$@" > "$out" 2>>"$S/err.txt"
 }
 gone() { for _ in $(seq 1 40); do pgrep -f "$APP/Contents/MacOS/One --test" >/dev/null || break; sleep 0.5; done; }
@@ -28,7 +28,9 @@ run 120 "$S/run1.txt" replay
 cat "$S/run1.txt"
 grep -q '^READY-TO-QUIT$' "$S/run1.txt" || rc=1
 gone
-run 180 "$S/run2.txt" replay-after
+# Run 2 only has to see each one go again once and finish: its turns needn't take the full 30 s again (run 1's do,
+# so they are still at work when One is killed).
+SCALE=0.2 run 180 "$S/run2.txt" replay-after
 cat "$S/run2.txt"
 grep -q '^replay-after ok$' "$S/run2.txt" || rc=1
 gone

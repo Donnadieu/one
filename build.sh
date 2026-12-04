@@ -90,7 +90,10 @@ PLIST
 cp voice/*.mp3 "$APP/Contents/Resources/"
 cp sounds/chime-done.mp3 sounds/chime-yes.mp3 "$APP/Contents/Resources/"
 cp tools/speak.py tools/speak_file.py tools/install_voice.sh "$APP/Contents/Resources/"
-cp tools/overlay/agent/vault_backends/keepass.py tools/overlay/agent/one_account_usage.py "$APP/Contents/Resources/"
+cp tools/overlay/agent/vault_backends/keepass.py "$APP/Contents/Resources/"
+# The usage-meter fix is a Hermes plugin (UsageMeterPlugin.swift)
+mkdir -p "$APP/Contents/Resources/one-usage-meter"
+cp tools/overlay/plugins/one-usage-meter/__init__.py tools/overlay/plugins/one-usage-meter/meter.py tools/overlay/plugins/one-usage-meter/plugin.yaml "$APP/Contents/Resources/one-usage-meter/"
 cp tools/overlay/tools/one_human_step.py tools/overlay/tools/one_own_tab.py "$APP/Contents/Resources/"
 cp tools/overlay/acp_adapter/one_goals.py tools/overlay/hermes_cli/one_goal_progress.py "$APP/Contents/Resources/"
 cp tools/overlay/tools/one_my_chrome.py tools/overlay/tools/one_ai_catalog.py "$APP/Contents/Resources/"

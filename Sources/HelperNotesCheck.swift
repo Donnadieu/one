@@ -75,7 +75,7 @@ enum HelperNotesCheck {
         old = old.replacingOccurrences(of: SessionNotes.logins, with: oldSoul)
         try? old.write(to: soulFile, atomically: true, encoding: .utf8)
         check("the old SOUL is in place for the helper's start", !old.contains("There is no Settings") && old.contains("Settings → Passwords"))
-        Engine.shared.onPermission = { _, opts, ans in ans(opts.first { $0.0.hasPrefix("allow") }?.0) }
+        Engine.shared.onAsk = { a in a.answer(a.clarify ? "" : a.options.first?.0) }  // a live check says yes itself
         if let e = await Engine.shared.start() {
             print("FAIL engine didn't start: \(e)")
             return 1

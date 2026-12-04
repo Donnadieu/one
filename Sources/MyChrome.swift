@@ -211,7 +211,7 @@ enum MyChrome {
             return head + state + rule + ")"
         }
         return head
-            + "the hidden browser on port \(p.port) is a copy of their own Chrome's sign-ins (\(copiedLine)). Sites they're signed in to in Chrome are signed in there too. If a site they signed in to in Chrome since then still shows signed out, run `\(Bridge.exe) --connect-chrome` again: it copies their Chrome again and keeps the sign-ins made in the hidden browser itself (it restarts that hidden browser, so not while another helper is mid-task in it, and never from a routine or while they're away from the Mac). If they say a site doesn't work there, run `\(Bridge.exe) --chrome-check` and tell them what it says, in its own plain words. "
+            + "the hidden browser on port \(p.port) is a copy of their own Chrome's sign-ins (\(copiedLine)). Sites they're signed in to in Chrome are signed in there too. \(ChromeWatch.note(ChromeWatch.load()))If a site they signed in to in Chrome since then still shows signed out, run `\(Bridge.exe) --connect-chrome` again: it copies their Chrome again and keeps the sign-ins made in the hidden browser itself (it restarts that hidden browser, so not while another helper is mid-task in it, and never from a routine or while they're away from the Mac). If they say a site doesn't work there, run `\(Bridge.exe) --chrome-check` and tell them what it says, in its own plain words. "
             + rule + ")"
     }
 

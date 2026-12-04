@@ -94,6 +94,8 @@ struct HomeView: View {
                             if m.openHelper == nil && !historyShown {
                                 ForEach(m.routineAsks) { a in RoutineAskCard(a: a).starCalm() }  // routines wait on you (RoutineCareTend.swift)
                                 if let s = m.soulAsk { SoulAskCard(a: s).starCalm() }  // a bot or room AI with no soul, once (SoulsModel.swift)
+                                // The Chrome connection expired (ChromeWatchTend.swift).
+                                if let c = m.chromeAsk { ChromeAskCard(m: m, item: c).starCalm() }
                             }
                             if m.openHelper != nil {
                                 EmptyView()  // a bot's or helper's chat: its pinned header leads back to the assistant (StarHelper.swift)

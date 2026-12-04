@@ -9,7 +9,7 @@ enum BotsRender {
     static let names =
         [
             "bots-home", "bots-collapsed", "bots-make", "bots-keep", "bots-chat", "bots-first", "bots-routines", "bots-asks", "bots-asks-home",
-            "routine-ask", "soul-ask", "bots-roles", "bots-presidents", "bots-presidents-chat",
+            "routine-ask", "soul-ask", "bots-roles", "bots-presidents", "bots-presidents-chat", "chrome-expired",
         ]
         + BotsManageRender.names + ChatTodayRender.names
 
@@ -110,7 +110,7 @@ enum BotsRender {
     @MainActor static func home(_ name: String, _ dir: String) -> AnyView {
         let m = Model.shared
         // The chat under the orb, not the top.
-        HomeView.stillBottom = name != "bots-chat" && name != "bots-asks" && name != "routine-ask" && name != "soul-ask"
+        HomeView.stillBottom = name != "bots-chat" && name != "bots-asks" && name != "routine-ask" && name != "soul-ask" && name != "chrome-expired"
         m.thinking = false
         m.working = nil
         m.goals = [:]
@@ -198,6 +198,9 @@ enum BotsRender {
         case "soul-ask":
             // A bot with no soul: the one "needs a soul" item at the top of home (SoulsModel.swift).
             m.soulAsk = Souls.Missing(id: "/r/soul", who: "Growth bot", kind: "bot", room: "Co-Founder", isPrivate: false, isShared: true)
+        case "chrome-expired":
+            // The Chrome connection expired: the one needs-you item with Reconnect (ChromeWatchTend.swift).
+            m.chromeAsk = ChromeWatch.Item(sites: ["Google"], opened: Date(), copied: Date().addingTimeInterval(-10 * 86400))
         default:
             break
         }

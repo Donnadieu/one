@@ -88,6 +88,7 @@ enum BrowserCheck {
         expect(MyChrome.note(q).contains("--connect-chrome"), "the rule is there even when another hidden browser is set up")
         expect(!(none + MyChrome.note(mine)).contains("Connections › Browser"), "no prompt sends anyone to the Connections menu for Chrome")
         ChromeBridgeCheck.run(expect)
+        ChromeWatchCheck.run(expect)  // an expired Chrome connection raises one needs-you item (EK, Nov 30 2026)
         expect(MyChrome.note(mine).contains("--chrome-check"), "once connected, the assistant knows the plain-words self-test")
         expect(MyChrome.ask("Browser", "Arc")?.contains("isn't built yet") == true, "Arc: told plainly it isn't built, with what works")
         let op = MyChrome.ask("Passwords", "1Password") ?? ""

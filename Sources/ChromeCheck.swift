@@ -122,7 +122,13 @@ enum ChromeCheck {
 
     /// `One --chrome-check`. Exit 0 = works, 1 = something to fix (said in the text), 2 = not connected.
     static func run() async -> Int32 {
-        let r = await current()
+        var r = await current()
+        // The watch saw copied sign-ins go (ChromeWatch): never "working" while that item is up.
+        if let o = ChromeWatch.load().open, r.code != 2 {
+            r.ok = false
+            r.code = 1
+            r.lines.insert(ChromeWatch.title(o) + ". " + ChromeWatch.detail(o), at: min(1, r.lines.count))
+        }
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         print("Chrome check (One \(v)): " + (r.ok ? "working" : r.code == 2 ? "not connected" : "needs a fix"))
         r.lines.forEach { print($0) }

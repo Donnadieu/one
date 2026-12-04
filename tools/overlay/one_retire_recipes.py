@@ -20,7 +20,6 @@ import json
 import re
 import shutil
 import sys
-from pathlib import Path
 
 REMOVED = re.compile(
     r"\bbrowser_(navigate|snapshot|click|type|scroll|back|press|get_images|vision|console|cdp|dialog)\b")

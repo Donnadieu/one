@@ -18,7 +18,10 @@ enum PromptRefresh {
     static let command = ["sessions", "refresh-prompts"]
 
     /// `config set` calls that turn prepared compaction on; none when it already is.
-    static func configFixes(_ cfg: String) -> [[String]] { [] }  // not built yet
+    static func configFixes(_ cfg: String) -> [[String]] {
+        FrontPage.value(["compression", "prepare_ahead"], in: cfg)?.lowercased() == "true"
+            ? [] : [["config", "set", "compression.prepare_ahead", "true"]]
+    }
 
     /// Before every engine start (`ensureEngine`).
     static func sync() async {
@@ -32,7 +35,10 @@ enum PromptRefresh {
     @discardableResult static func writeSoul(_ text: String, to f: URL) -> Task<Void, Never>? {
         let old = try? String(contentsOf: f, encoding: .utf8)
         try? text.write(to: f, atomically: true, encoding: .utf8)
-        _ = old  // not built yet: chats already going keep the SOUL they started with
-        return nil
+        guard let old, old != text else { return nil }
+        return Task.detached {
+            let (code, out) = await run(command)
+            if code != 0 { BrowserGuard.log("refresh-prompts failed: \(out.suffix(200))") }
+        }
     }
 }

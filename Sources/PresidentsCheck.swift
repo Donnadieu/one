@@ -122,7 +122,7 @@ enum PresidentsCheck {
         check("Hestia's room shows with nobody under her yet", g.count > 2 && g[2].president?.title == "Hestia" && g[2].bots.isEmpty)
         check("Hephaestus's room is private: locked as today", g.count > 3 && g[3].president?.title == "Hephaestus" && g[3].isPrivate)
         check("Nyx: no president, her bot as before", g.count > 4 && g[4].president == nil && g[4].name == "Nyx" && g[4].bots.count == 1)
-        check("the heading reads \"Argo · PRESIDENT OF VENTURES\"", g.first.map(BotsColumn.heading) == "Argo · PRESIDENT OF VENTURES")
+        check("the heading is the room's name, no president (Omar, Dec 4 2026)", g.first.map(BotsColumn.heading) == "CO-FOUNDER")
         check("Nyx's heading is her name, as today", g.last.map(BotsColumn.heading) == "NYX")
         let png = Env.support.appendingPathComponent("presidents-column.png")
         check("the column renders: headings and moons drawn", render(m, to: png) > 300)

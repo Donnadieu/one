@@ -25,6 +25,7 @@ struct RoomInfo: Identifiable {
     var notes: [RoomNote]
     var crossed: [Int: Int]
     var shared: String? = nil
+    var path = ""  // the room's folder (a right-click on the Rooms map, RoomSoul.swift)
 }
 struct LaidNote {
     let n: RoomNote
@@ -72,9 +73,8 @@ enum RoomMap {
     static func matches(_ re: NSRegularExpression, _ t: String) -> [String] {
         re.matches(in: t, range: NSRange(t.startIndex..., in: t)).compactMap { Range($0.range(at: 1), in: t).map { String(t[$0]) } }
     }
-    static func load() -> [RoomInfo] {
+    static func load(folders: [URL] = roomFolders()) -> [RoomInfo] {
         let fm = FileManager.default
-        let folders = roomFolders()
         var out: [RoomInfo] = []
         var allTexts: [Int: [String]] = [:]
         for (ri, r) in folders.enumerated() {

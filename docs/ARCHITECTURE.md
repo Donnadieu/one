@@ -350,6 +350,7 @@ the same change as the file.
 | HistoryRender.swift | dev only | `One --render-history <prefix>` (test copy, scratch ONE_SUPPORT_DIR): `earlier-versions`, `earlier-versions-open`, `offsite-card`, `offsite-code` |
 | HistoryCheck.swift | dev only | `One --test-history` (preflight): copies (clones, what's in and out), nothing changed = no copy, versions, put back + `before restore`, undo everything, pruning over 7 months never touching `before-move`, the locked copy opens with its key and its retention |
 | App.swift | entry | `@main`, app delegate, CLI test hooks |
+| EngineCLI.swift | entry | App.swift's engine command lines, so `main()` needs one line: `--test-skills` (scratch Hermes home), `--apply-overlay`, `--engine-upgrade-test` (CI only, from a test copy) |
 | JobsCheck.swift | dev only | `One --test-jobs` (three core jobs end to end, run by `make jobs`) and `FakeMail`, the test inbox behind `ONE_FAKE_MAIL` |
 | Accounts.swift | service | one login Hermes's own credential pool already tracks for a provider (`hermes auth list`): reading the pool, naming a new account, the failover Hermes made on its own |
 | LocalModels.swift | service | a local OpenAI-compatible service: only loopback addresses are ever queried or saved, the model list and the memory-sized recommendation |

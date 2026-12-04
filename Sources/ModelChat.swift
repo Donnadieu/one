@@ -253,6 +253,7 @@ extension Model {
         flushStreamed()
         noteActivity(id)  // its [did: …] lines and what One saw it do, for the main assistant (BotActivity.swift)
         await helperTurnOver(id)
+        Task { @MainActor in await self.startWatchIfNeeded(id) }  // a watch: Hermes's loop after its first check (HelperWatch)
         defer { Task { @MainActor in self.nextUpForHelper(id) } }  // what they sent meanwhile goes next
         let away = !NSApp.isActive
         if helpers.first(where: { $0.id == id })?.stoppedByYou == true {

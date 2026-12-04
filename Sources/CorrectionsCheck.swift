@@ -18,6 +18,8 @@ import Foundation
 ///                                 chat they came from (AskFirstCheck.swift). Red on 0.9.166 (One allowed them itself).
 ///   2026-12-03 process-exit-wake  A helper Hermes wakes when a process it started exits shows that turn: working,
 ///                                 its words, then done (HelperWakeCheck.swift). Red on 0.9.166 (the words were dropped).
+///   2026-12-03 watch-and-tell     A "Watch (every 10m):" helper sets Hermes's /loop, stays quiet until the check that
+///                                 finds it, then turns orange once (HelperWatchCheck.swift). Red on 0.9.166.
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -113,6 +115,10 @@ extension HelperStress {
         // 2026-12-03 process-exit-wake
         print("2026-12-03 process-exit-wake: a helper woken by Hermes when its background build exits")
         await helperWakeCheck(m)
+
+        // 2026-12-03 watch-and-tell
+        print("2026-12-03 watch-and-tell: a helper that watches through Hermes's /loop speaks once")
+        await helperWatchCheck(m)
 
         // 2026-11-29 setup-taps
         print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")

@@ -489,3 +489,14 @@ the app still shows its own Authorize box, so the person stays in charge) and `<
 2BUA8C4S2C) and Gatekeeper says notarized; anything else is deleted, nothing from Homebrew or a third party.
 `one_op_app.py` lets Hermes's 1Password backend read through the app's integration when no token or session is set;
 every other path is still Hermes's own. Nothing about a manager is written to the brain.
+## Asking first is enforced by Hermes, not by words (Hermes audit fix 3)
+
+- The engine no longer runs with `HERMES_YOLO_MODE` (which skipped every approval). Hermes's smart guardian judges
+  the commands it flags (`approvals.mode: smart`, One's `smart_policy`); routines are denied anything that needs a
+  person (`approvals.cron_mode: deny`).
+- Omar's ask-first list (money, sending, posting, deleting, merging, releasing, installing) is One's guard plugin
+  returning Hermes's own `approve` directive (`one-browser-guard/askfirst.py`), so the gate asks even when a helper
+  forgets the rule. It fails closed: no answer in 300 s, an error in the gate, or nobody there means it doesn't run.
+- One never answers an approval itself and never offers "for this session" or "always"; each yes covers one action.
+  A file edit Hermes asks about is still allowed by itself, as before.
+

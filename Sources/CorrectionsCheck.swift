@@ -14,6 +14,8 @@ import Foundation
 ///   2026-11-29 setup-taps         Five rapid taps on one setup choice with a slow reply send one message and get one
 ///                                 reply; the screen locks at the first tap, a failure unlocks it with a plain line,
 ///                                 the next screen starts clean (SetupTapsCheck.swift). Red on 0.9.153.
+///   2026-12-03 ask-first          Hermes's approvals and clarify questions wait for the person on the yes card of the
+///                                 chat they came from (AskFirstCheck.swift). Red on 0.9.166 (One allowed them itself).
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -102,6 +104,10 @@ extension HelperStress {
             ImproveAsk.section().contains("engine-restart-drops-answer") && ImproveAsk.section().contains("not now"))
         check("a tap on another reply's Yes is left alone", !m.nightAskPick(ImproveAsk.yes))
         _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
+
+        // 2026-12-03 ask-first
+        print("2026-12-03 ask-first: Hermes's approvals and questions wait for the person, on the right chat's card")
+        await askFirstCheck(m)
 
         // 2026-11-29 setup-taps
         print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")

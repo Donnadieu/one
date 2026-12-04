@@ -31,11 +31,12 @@ enum DemoScan {
         var ok: Bool { findings.isEmpty }
     }
 
-    /// Already public in this repo, so they may be named here.
+    /// Already public in this repo, so they may be named here. The demo's own room presidents (DemoSouls) borrow the
+    /// public names his presidents use, on purpose (Omar, Dec 4 2026), so those few aren't looked for.
     static let builtIn = [
         "Omar", "Donnadieu", "Andela", "VCFG", "Forge", "Erika", "Danny", "EK", "ConstructEase", "Iris", "Hestia", "Nyx", "Ajax",
         "Argo", "Elias",
-    ]
+    ].filter { !DemoSouls.names.contains($0) }
     /// Folders in the demo that hold programs, not anyone's data: a clone of the engine, the voice, their libraries, One's
     /// own engine plugins and the engine's bundled skills (public code that names the repo's owner), the AI model list.
     static let programDirs = [

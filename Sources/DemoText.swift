@@ -12,13 +12,17 @@ enum DemoText {
     static let agents = """
         # Sam's brain
 
-        This folder is Sam Rivera's AI brain. One brain, two rooms. Each room is one part of Sam's life,
-        with its own rules. Nova, Sam's assistant, works in one room at a time.
+        This folder is Sam Rivera's AI brain. One brain, three rooms. Each room is one part of Sam's life,
+        with its own AI and its own rules. Nova, Sam's assistant, is the chief of staff: she routes each request to
+        the right room and runs anything across rooms. Each room's AI is its president and reports to Sam through Nova.
 
-        | Room | Folder | Holds | Never holds |
-        |---|---|---|---|
-        | Personal | `personal-room/` | home, health, money, learning, friends | work for Contoso |
-        | Work | `work-room/` | Sam's own notes about the job: projects, people, wins | anything private from home |
+        | Room | Folder | President | Holds | Never holds |
+        |---|---|---|---|---|
+        | Personal | `personal-room/` | Hestia, President of Life | home, health, money, learning, friends | work for Contoso |
+        | Work | `work-room/` | Ajax, President of Work | Sam's own notes about the job: projects, people, wins | anything private from home |
+        | Ventures | `ventures-room/` | Argo, President of Ventures | the weekend print shop | work for Contoso, home |
+
+        Each president reads its `agents/<name>/SOUL.md` first, every session. `policy.yaml` stays above every soul.
 
         ## Rules every room follows
         - Reading and drafting are fine. Sending, spending and deleting wait for Sam's yes.
@@ -40,14 +44,16 @@ enum DemoText {
 
         - [Personal room](personal-room/brain/life.md): home, money, learning
         - [Work room](work-room/brain/jobs.md): the Contoso job, the team, wins
+        - [Ventures room](ventures-room/brain/ventures.md): the weekend print shop
 
         """
 
-    static func roomAgents(_ title: String, holds: String, never: String) -> String {
+    static func roomAgents(_ title: String, ai: String = assistant, holds: String, never: String) -> String {
         """
         # Sam's \(title) room
 
-        **First, read `../AGENTS.md`.** You are Nova, Sam's partner for this part of life.
+        **First, read `../AGENTS.md`.** You are \(ai), Sam's partner for this part of life. Read your soul,
+        `agents/\(ai.lowercased())/SOUL.md`, first, every session, and obey `policy.yaml`.
 
         **You hold:** \(holds)
 

@@ -68,7 +68,13 @@ enum DemoCheck {
             // 4. Sam's made-up state.
             DemoSeed.fresh()
             let rooms = RoomMap.roomFolders().map(\.lastPathComponent)
-            check("Sam's brain has a Personal and a Work room", rooms == ["personal-room", "work-room"])
+            check("Sam's brain has a Personal, a Work and a Ventures room", rooms == ["personal-room", "ventures-room", "work-room"])
+            let pres = Presidents.find()
+            check(
+                "each room has its own president, with its soul in agents/<ai>/SOUL.md",
+                Set(pres.map(\.name)) == Set(DemoSouls.names)
+                    && pres.allSatisfy { fm.fileExists(atPath: $0.soul.path) && $0.soul.path.contains("/agents/") })
+            check("no president is the main assistant", !pres.contains { $0.name == DemoText.assistant })
             let hs = (try? JSONDecoder().decode([Helper].self, from: UserDefaults.standard.data(forKey: "helpers") ?? Data())) ?? []
             check(
                 "four bots, two for work and two for life",

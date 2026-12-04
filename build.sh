@@ -84,7 +84,7 @@ cp voice/*.mp3 "$APP/Contents/Resources/"
 cp sounds/chime-done.mp3 sounds/chime-yes.mp3 "$APP/Contents/Resources/"
 cp tools/speak.py tools/speak_file.py tools/install_voice.sh "$APP/Contents/Resources/"
 cp tools/overlay/agent/one_account_usage.py "$APP/Contents/Resources/"
-# KeePass is a Hermes login-backend plugin (KeePassPlugin.swift): its backend is One's KeePass code.
+# KeePass is a Hermes login-backend plugin (KeePassPlugin.swift); its backend is vault_backends/keepass.py.
 mkdir -p "$APP/Contents/Resources/one-keepass"
 cp tools/overlay/plugins/one-keepass/__init__.py tools/overlay/plugins/one-keepass/plugin.yaml "$APP/Contents/Resources/one-keepass/"
 cp tools/overlay/agent/vault_backends/keepass.py "$APP/Contents/Resources/one-keepass/backend.py"

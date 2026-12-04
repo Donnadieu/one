@@ -67,7 +67,9 @@ jobs:
           # nothing checked WHAT it installed.
           grep -q "hermes: $RUNNER_TEMP/fresh" install.txt
           test "$(git -C "$RUNNER_TEMP/fresh/engine" rev-parse HEAD)" = "$(cat "$APP/Contents/Resources/hermes-commit.txt")"
-          grep -q KeePassLoginBackend "$RUNNER_TEMP/fresh/engine/agent/vault_backends/base.py"
+          # KeePass is a Hermes plugin now (KeePassPlugin.swift): Hermes's base.py stays as Hermes wrote it
+          if grep -q KeePassLoginBackend "$RUNNER_TEMP/fresh/engine/agent/vault_backends/base.py"; then exit 1; fi
+          test -f "$RUNNER_TEMP/fresh/hermes/plugins/one-keepass/backend.py"
           test -x "$RUNNER_TEMP/fresh/tools-venv/bin/python"
       - name: The real engine loads the learning cap and holds the review's 6th edit
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

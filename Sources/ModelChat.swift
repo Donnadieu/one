@@ -413,7 +413,7 @@ extension Model {
         if !isReady { gateCheck() }  // the engine may be up a moment before its news arrives
         if !toNova, let hid = openHelper, let h = openedHelper {
             guard var c = compose(text) else { return }
-            liftLookOnly(hid)  // they're talking to it directly: it may do what they ask
+            talkedTo(hid, c.typed)  // they're talking to it directly: it may do what they ask, with their words kept (BotYes.swift)
             carryOnWhenWrittenTo(hid)  // a budget pause ends: their reply is the go-ahead (Budget.swift)
             BrowserGuard.heard(text, after: h.reply)  // "Yes, open it" to a helper's ask unlocks one window
             c.engine += blockedYes(text, helper: hid) + takeRoutineNews(hid)  // its routine's report rides along (BotRoute.swift)

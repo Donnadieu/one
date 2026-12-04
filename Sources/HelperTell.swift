@@ -82,6 +82,7 @@ extension Model {
         let who = userName.isEmpty ? "Omar" : userName
         let mark = "From \(who), via \(assistantName): "
         let c = Composed(display: mark + message, engine: mark + message, images: [], typed: message)
+        heardInThread(id, message, via: assistantName)  // their words, passed on: a yes said through her (BotYes.swift)
         followUp(c, helper: id, hidden: false)
     }
 }

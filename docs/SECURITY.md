@@ -455,6 +455,18 @@ cookie file. Chrome's own messages go to `browser/logs/chrome-<port>.log` throug
 `One --browser-report` and the health row's Send report to Omar build `browser/browser-report.txt` from counts,
 versions and log tails with web addresses, site names, emails and the home folder's name taken out; nothing is sent
 by One: the tap opens a Mail message to Omar with the file attached, and the person presses Send.
+## Their yes on what a bot or helper did (Dec 1 2026)
+
+A Look only timesheet helper added 17 entries to Omar's Basecamp timesheet and a Look only video helper emailed a
+contact three times; he had OK'd both in their own chats, and the main assistant couldn't tell that from a helper going
+past its job. Now One itself writes down what the person types in a helper's or bot's own chat (and what the assistant
+passes on with `[tell-helper: …]`), with the time, in `<support>/guard/heard/heard.jsonl` (BotYes.swift). That folder is
+in `BrowserGuard.lockedPaths`, so the engine can read it but never write it: a helper can't make up a yes. Each activity
+line that went beyond reading and drafting (anything but room notes and One's own routines) gets their last words in
+that chat before it, at most 12 hours old and never a no, as `yes`; with none it is `noYes` and the main assistant sees
+it on a line of its own, "No yes from <name> found: …". A Look only helper's is called out of bounds. For a private
+room's bot no words are kept outside its room, only whether there was a yes. The guard still can't block a change made
+through the browser or email; this makes it visible, it doesn't stop it.
 ## The bug button and its relay (0.9.161)
 
 - **What leaves the Mac, and when.** Only a report the person has seen on the card and sent with **Send**

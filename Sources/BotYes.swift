@@ -1,0 +1,132 @@
+import Foundation
+
+// MARK: - Their yes, on every line a bot or helper did beyond reading and drafting
+// Omar, Dec 1 2026: "You should be able to see that it asks me and that I ask the helper to do that for me." That night
+// a Look only timesheet helper added 17 entries to his Basecamp timesheet and a Look only video helper emailed Boardy
+// three times. He had OK'd both in their own chats, but the main assistant only saw the activity line and couldn't tell
+// an OK'd action from one that went past its job.
+// Where the yes comes from: One's own record, not the helper's word. Whenever they write in a helper's or bot's own
+// chat (or the assistant passes their words on with [tell-helper: …]), One writes the words and the time to
+// `guard/heard/heard.jsonl` as they're sent, a folder the engine can read but never write (`BrowserGuard.lockedPaths`).
+// A line that sends, posts, buys, deletes, installs, pushes or changes an outside site or account then gets their last
+// words in that chat before it, at most `window` old and never a no. Why not have the helper state it: the helper is
+// the one that went past its job, it can misquote or forget the line, and what the engine plugin sees (a post, a
+// message) carries no words from the helper at all. One's record covers both, and nothing in the engine can write it.
+// No yes found: the line is flagged and her note shows it on a line of its own, "No yes from <name> found: …", never
+// cut by the cap; a Look only helper's is out of bounds. A private room's bot: no words outside its room, only whether
+// there was a yes.
+
+extension Activity {
+    struct Heard: Codable {
+        var helper: String
+        var at: Date
+        var words: String?  // nil for a private room's bot: the words stay in its room
+        var no: Bool  // "not now", "no", "don't", "wait"…: never a yes
+        var via: String?  // passed on by the assistant: her name
+    }
+    static var heardDir: URL { BrowserGuard.dir.appendingPathComponent("heard", isDirectory: true) }
+    static var heardFile: URL { heardDir.appendingPathComponent("heard.jsonl") }
+    /// A yes older than this doesn't cover what a helper does now.
+    static let window: Double = 12 * 3600
+
+    /// Notes in a room and One's own routines need no yes; sending, posting, buying, deleting, installing, pushing and
+    /// changing an outside site or account (anything else a [did: …] line says) do.
+    static func needsYes(_ kind: String) -> Bool { !["files", "routine"].contains(kind) }
+
+    static func isNo(_ words: String) -> Bool {
+        let w = words.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        return w.range(
+            of: #"^(no\b|nope|nah\b|not now|not yet|don[’']?t|do not|stop|wait|hold on|hold off|cancel|never|keep it|skip)"#,
+            options: .regularExpression) != nil
+    }
+
+    static func heardAll() -> [Heard] {
+        guard let t = try? String(contentsOf: heardFile, encoding: .utf8) else { return [] }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return t.split(separator: "\n").compactMap { try? d.decode(Heard.self, from: Data($0.utf8)) }
+    }
+    static func heard(_ h: Heard) {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let keep = heardAll().filter { h.at.timeIntervalSince($0.at) < keepDays * 86400 }.suffix(1999) + [h]
+        let text = keep.compactMap { (try? e.encode($0)).flatMap { String(data: $0, encoding: .utf8) } }.joined(separator: "\n")
+        try? FileManager.default.createDirectory(at: heardDir, withIntermediateDirectories: true)
+        try? (text + "\n").write(to: heardFile, atomically: true, encoding: .utf8)
+    }
+    /// Their last words in that chat before `at`, within the window.
+    static func lastHeard(_ helper: String, before at: Date) -> Heard? {
+        heardAll().filter { $0.helper == helper && $0.at <= at.addingTimeInterval(2) && at.timeIntervalSince($0.at) < window }
+            .max { $0.at < $1.at }
+    }
+    static func quote(_ s: String, _ n: Int = 140) -> String {
+        let one = s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return one.count > n ? String(one.prefix(n - 1)) + "…" : one
+    }
+
+    /// A line about to go in the log: their yes, or the flag.
+    static func stamp(_ l: inout Line, kind: String, helper h: Helper) {
+        if LookOnly.marked(h.task) || h.lookOnly == true { l.lookOnly = true }
+        guard needsYes(kind) else { return }
+        if let y = lastHeard(h.id.uuidString, before: l.at), !y.no {
+            l.yesAt = y.at
+            l.via = y.via
+            l.yes = l.priv ? nil : y.words.map { quote($0) }
+        } else {
+            l.noYes = true
+            if !l.priv { l.job = quote(h.task, 100) }
+        }
+    }
+
+    /// Their name in the note ("them" before setup).
+    static var owner: String {
+        let n = UserDefaults.standard.string(forKey: "userName") ?? ""
+        return n.isEmpty ? "them" : n
+    }
+    /// " · Omar said in its chat (9:12 PM): 'yes, fix them in Basecamp'"
+    static func yesText(_ l: Line) -> String {
+        guard let y = l.yes, let at = l.yesAt else { return "" }
+        return " · \(owner) " + (l.via.map { "said through \($0)" } ?? "said in its chat") + " (\(time(at))): '\(y)'"
+    }
+    /// Flagged lines, each on a line of its own; a private room's as one headline per room.
+    static func flags(_ lines: [Line]) -> [String] {
+        var out = lines.filter { !$0.priv && $0.noYes == true }.sorted { $0.at < $1.at }.map { l in
+            "No yes from \(owner) found: " + String(row(l).dropFirst(2))
+                + (l.lookOnly == true ? " · it was sent Look only, so this was out of bounds" : "") + (l.job.map { " · its job: '\($0)'" } ?? "")
+        }
+        for room in Set(lines.filter { $0.priv && $0.noYes == true }.compactMap(\.room)).sorted() {
+            let n = lines.filter { $0.priv && $0.noYes == true && $0.room == room }.count
+            out.append(
+                "No yes from \(owner) found: a bot in the private room \(room) did \(n) thing\(n == 1 ? "" : "s") beyond reading and drafting with no yes in its chat (headline only; the detail stays in that room)"
+            )
+        }
+        return out
+    }
+    static var flagNote: String {
+        let n = owner
+        return
+            "A line starting \"No yes from \(n) found:\" is something a bot or helper did beyond reading and drafting with no yes from \(n) in its own chat: "
+            + "raise it with \(n) at once, first thing in your reply, with what it did and where. \"\(n) said in its chat\" quotes \(n)'s own words there, recorded by One as they were sent.\n"
+    }
+}
+
+@MainActor
+extension Model {
+    /// They wrote in a helper's or bot's own chat (or the assistant passed their words on): One keeps the words and the
+    /// time, so what it does next can carry their yes.
+    func heardInThread(_ id: UUID, _ words: String, via: String? = nil, at: Date = Date()) {
+        guard let h = helpers.first(where: { $0.id == id }) else { return }
+        let w = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !w.isEmpty else { return }
+        let priv = h.bot.map(Bots.isPrivate) ?? false
+        Activity.heard(.init(helper: id.uuidString, at: at, words: priv ? nil : String(w.prefix(300)), no: Activity.isNo(w), via: via))
+    }
+
+    /// They wrote in a helper's own chat: a look-only one may now do what they ask (LookOnly.swift), and their words are
+    /// kept where the engine can't write, so what it does next carries them.
+    func talkedTo(_ id: UUID, _ words: String) {
+        liftLookOnly(id)
+        heardInThread(id, words)
+    }
+}

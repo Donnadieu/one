@@ -16,6 +16,10 @@ extension Model {
     func ensureEngine() async {
         guard onboarded, !Engine.shared.running, !Env.commandLine else { return }
         await LinkGuard.atLaunch()  // shortcut loops removed, skill walks fixed, room.yaml + assistant/ (LinkGuard.swift)
+        // Hermes on the version this One was tested with; the getting-ready line says so while it moves.
+        if let said = await EngineUpgrade.atLaunch(progress: { _ in Task { @MainActor in self.objectWillChange.send() } }) {
+            bubbles.append(Bubble(fromMe: false, text: said))
+        }
         if backup == "icloud" {  // the old plain copy to iCloud is gone: a yes to backup now means the locked copy
             backup = "locked"
             Task.detached { _ = Offsite.turnOn() }  // the recovery code waits on Home (OffsiteCard)

@@ -19,5 +19,18 @@ mkdir -p "$DEST"
 rm -rf "$DEST/One.app"
 ditto "$SRC" "$DEST/One.app"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ai.forjado.one.$NAME" "$DEST/One.app/Contents/Info.plist"
+# macOS's window restore off for this copy's own id. After a test copy crashes (a render on a CI runner, Dec 2 2026),
+# macOS holds the next launch on "One quit unexpectedly while reopening windows" and the check waits out its limit
+# (run 47029595475 part 1: 180 s, the part took 6 min 10 s). Checked by tools/test-copy-restore-check.sh.
+# A quick exit during launch counts as a crash to macOS too, so persistence goes off entirely, not only restoring.
+while read -r key value; do
+  defaults write "ai.forjado.one.$NAME" "$key" -bool "$value" || echo "test-copy: couldn't set $key (window restore stays on)" >&2
+done <<'KEYS'
+ApplePersistence false
+ApplePersistenceIgnoreState true
+ApplePersistenceIgnoreStateQuietly true
+NSQuitAlwaysKeepsWindows false
+KEYS
+rm -rf "$HOME/Library/Saved Application State/ai.forjado.one.$NAME.savedState" 2>/dev/null || true
 codesign --force -s - "$DEST/One.app" >/dev/null 2>&1
 echo "$DEST/One.app"

@@ -25,6 +25,7 @@ enum RestartCheck {
         var clock = Date()
         // Stands in for Model.restartForFolders: what a real restart does to the watch is start the
         // engine again, which records the freshly built lock. Each tick is 3 s of One's main loop.
+        var finished = 0
         func tick(busy: Bool, helpers: Bool = false) async {
             clock += 3
             FolderWatch.tend(talking: busy, helpersWorking: helpers, running: running, now: clock) { resume, pause in
@@ -32,8 +33,14 @@ enum RestartCheck {
                 restarts.append((resume, p, pause))
                 try? await Task.sleep(for: .milliseconds(200))
                 FolderWatch.engineStarted(profile: p)
+                finished += 1
             }
             try? await Task.sleep(for: .milliseconds(400))
+            // On a busy CI runner the stand-in restart can outlast the 400 ms: the next ticks then find it still
+            // restarting and are skipped while the made-up clock moves on, so "within a minute" failed (Dec 2 2026,
+            // run 47032794159 attempt 3). Wait for it to finish, as One's main loop would.
+            let until = Date().addingTimeInterval(10)
+            while finished < restarts.count && Date() < until { try? await Task.sleep(for: .milliseconds(50)) }
         }
 
         FolderWatch.engineStarted(profile: Access.profile())

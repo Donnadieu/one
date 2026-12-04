@@ -86,7 +86,10 @@ check("with the chat, the words and the conversation", e["chat"] == "42" and e["
 local = row("Fix the build", "a4", platform="local")
 check("One's own chat (ACP) gets the line too, and isn't kept here (One's app picks it up)",
       ssr.owner_stop_notice(CUT, "interrupted", local) == mod.LINE and "a4.json" not in kept())
-from hermes_state_keys import CRON_PRINCIPAL_ID  # noqa: E402
+try:  # Hermes 0.23 moved the key words into persistence; 0.22 had them in hermes_state_keys
+    from persistence.authority.vocabulary import CRON_PRINCIPAL_ID  # noqa: E402
+except ImportError:
+    from hermes_state_keys import CRON_PRINCIPAL_ID  # noqa: E402
 cron = row("Nightly room router", "a5", principal=CRON_PRINCIPAL_ID)
 check("a routine keeps the engine's own automation words",
       ssr.owner_stop_notice(CUT, "interrupted", cron) != mod.LINE and "a5.json" not in kept())

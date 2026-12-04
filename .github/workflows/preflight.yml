@@ -1,8 +1,12 @@
 name: check
-# Goal: a pull request's check is green (or red) within 3 minutes of the push.
+# Goal: a pull request's check is green (or red) within 3 minutes of the push (Omar, Dec 2 2026: "Any test suite
+# should take about 3 minutes, never longer"). Each part's last step fails it past 3 minutes (tools/suite-clock.sh).
 #  - Every pull request that touches code, every push to main, every release tag and every night: every
-#    check in tools/preflight.sh, split into 4 parts that run side by side on their own runners (the
-#    matrix below; the split is in preflight.sh, `part N` lines).
+#    check in tools/preflight.sh, split into 5 parts that run side by side on their own runners (the
+#    matrix below; the split is in preflight.sh, `part N` lines). The smooth measurements (smooth.yml) run on
+#    main and at night, not here, so a push takes the account's 5 macOS runners for about 3 minutes, not 15 to 40.
+#  - Test first in the same run: a commit with a `Red-first: <check>` trailer is built and its check must fail
+#    there, then pass on the head (tools/red-first.sh, part 3). No `-red` branch and no second run.
 #  - NOT nothing-skipped, and this file used to claim it was: a docs-only pull request skips this
 #    workflow entirely (paths-ignore below). That is why `rules` and not `check` is the required
 #    status check on main — a required check that a pull request skips never reports, and the pull
@@ -43,10 +47,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]  # same count as PARTS in tools/preflight.sh. 4, not more: the account runs at most 5 macOS jobs at once
+        part: [1, 2, 3, 4, 5]  # same count as PARTS in tools/preflight.sh. 5, not more: the account runs at most 5 macOS jobs at once
     steps:
+      # The suite's clock starts here and tools/suite-clock.sh reads it in the last step: each part has 3 minutes.
+      - name: Start the clock
+        run: echo "ONE_CLOCK_T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
-        with: { fetch-depth: "${{ matrix.part == 1 && '0' || '1' }}" }
+        with: { fetch-depth: "${{ (matrix.part == 1 || matrix.part == 3) && '0' || '1' }}" }
       - name: Use the newest Xcode on the runner
         id: xcode
         run: |
@@ -60,11 +67,17 @@ jobs:
           path: ${{ runner.temp }}/swift-module-cache
           key: swift-modules-${{ steps.xcode.outputs.key }}
       - name: One's compiled files from an earlier run (only changed files compile again)
+        id: built
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/one-build-cache
           key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
-          restore-keys: one-build-${{ steps.xcode.outputs.key }}-
+          # A pull request first takes the files main's own run compiled for its base commit, so only the pull
+          # request's changes compile. The newest of any key came from the pull request's older base: after main
+          # moved (Dec 2: 20 files in 0.9.164) part 2 compiled for 110 s and ran 4 min 19 s.
+          restore-keys: |
+            one-build-${{ steps.xcode.outputs.key }}-${{ github.event.pull_request.base.sha }}
+            one-build-${{ steps.xcode.outputs.key }}-
       # The rest of the fast rules (identity, One's own rules, the baseline, doc drift, the
       # knowledge base, ruff and shellcheck) live in rules.yml, which has no paths-ignore and so runs
       # on a docs-only pull request too. Formatting stays here because it needs macOS (xcrun).
@@ -88,6 +101,14 @@ jobs:
           ONE_MODULE_CACHE: ${{ runner.temp }}/swift-module-cache
           ONE_SHOT_DIR: ${{ runner.temp }}/one-shots
         run: tools/preflight.sh --ci --part ${{ matrix.part }}
+      - name: Test first, in this run (each Red-first check fails on its own commit and passes on the head)
+        if: ${{ !cancelled() && matrix.part == 3 && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ONE_FAST_BUILD: '1'
+          ONE_BUILD_CACHE: ${{ runner.temp }}/one-build-cache
+          ONE_MODULE_CACHE: ${{ runner.temp }}/swift-module-cache
+        run: tools/red-first.sh "$BASE"
       - name: Keep the compiled files for the next run
         if: always() && matrix.part == 1
         continue-on-error: true
@@ -99,3 +120,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'check-pictures-part-${{ matrix.part }}', path: '${{ runner.temp }}/one-shots', if-no-files-found: ignore }
+      - name: The part ran in 3 minutes or less (a slow suite is a bug, Omar Dec 2 2026)
+        if: ${{ !cancelled() }}
+        env: { ONE_CLOCK_COLD: "${{ steps.built.outputs.cache-matched-key == '' }}" }
+        run: tools/suite-clock.sh end 180 "check part ${{ matrix.part }}"

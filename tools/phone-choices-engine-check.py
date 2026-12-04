@@ -308,7 +308,10 @@ async def main():
     import gateway.session_ingress as si
     from gateway.session_envelope import _refuse
     from gateway.platforms.event import MessageEvent, MessageType
-    from hermes_state_runtime import RuntimeStoreError
+    try:  # Hermes 0.23: persistence.core.errors.AuthorityRefusal; 0.22: hermes_state_runtime.RuntimeStoreError
+        from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
+    except ImportError:
+        from hermes_state_runtime import RuntimeStoreError
 
     class Authority:
         """Stands in only for the durable store: the check itself is the engine's (_event_clause, _refuse)."""

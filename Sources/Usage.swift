@@ -111,16 +111,22 @@ enum Usage {
         let date = { (x: Any?) in (x as? Double).map { Date(timeIntervalSince1970: $0) } }
         return Meter(week: used, reset: date(w["reset"]), session: s?["used"] as? Double, sessionReset: date(s?["reset"]))
     }
+    /// The engine's own python. After an engine move (EngineUpgrade.swift) Hermes leaves the old environment beside
+    /// the new one, so the newest one wins: the old one's packages don't fit the new engine.
     static func enginePython() -> String? {
         let base = Env.hermesHome.appendingPathComponent("installs")
         let fm = FileManager.default
+        var found: [(String, Date)] = []
         for i in (try? fm.contentsOfDirectory(atPath: base.path)) ?? [] {
             let envs = base.appendingPathComponent("\(i)/environments")
             for e in (try? fm.contentsOfDirectory(atPath: envs.path)) ?? [] {
-                let py = envs.appendingPathComponent("\(e)/venv/bin/python").path
-                if fm.isExecutableFile(atPath: py) { return py }
+                let venv = envs.appendingPathComponent("\(e)/venv")
+                let py = venv.appendingPathComponent("bin/python").path
+                guard fm.isExecutableFile(atPath: py) else { continue }
+                let at = (try? fm.attributesOfItem(atPath: venv.path)[.modificationDate] as? Date) ?? .distantPast
+                found.append((py, at))
             }
         }
-        return nil
+        return found.max { $0.1 < $1.1 }?.0
     }
 }

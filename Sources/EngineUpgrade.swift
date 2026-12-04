@@ -92,7 +92,7 @@ enum EngineUpgrade {
         let err = await Installer.run { _, line in progress(line) }
         let now = installed
         if err == nil, now == to {
-            log("engine moved to \(to.prefix(10))")
+            log("engine moved to \(to.prefix(10)); recipes retired: \(await retireDroppedRecipes())")
             return nil
         }
         let why = err ?? "the engine is on \(now?.prefix(10) ?? "nothing") after the move"
@@ -100,6 +100,21 @@ enum EngineUpgrade {
         _ = Installer.applyOverlay()  // whatever engine is there keeps One's patches
         _ = Installer.hooksReport()
         return "I couldn't update my engine this time (\(why)). Everything keeps working on the one I have; I'll try again next time One opens."
+    }
+
+    /// Built-ins Hermes stopped shipping that still name its removed browser tools go to Hermes's own archive
+    /// (`tools/overlay/one_retire_recipes.py`; only unchanged ones, restorable with `hermes curator restore`). Hermes's
+    /// sync keeps a dropped built-in on purpose, so after the 0.23 move two recipes still told the assistant to call
+    /// tools that no longer exist. Returns the script's JSON list of names moved (or why it couldn't run).
+    static func retireDroppedRecipes() async -> String {
+        let fm = FileManager.default
+        guard let src = Bundle.main.url(forResource: "one_retire_recipes", withExtension: "py") else { return "script missing" }
+        let dst = Env.engineDir.appendingPathComponent("one_retire_recipes.py")
+        try? fm.removeItem(at: dst)
+        guard (try? fm.copyItem(at: src, to: dst)) != nil else { return "couldn't copy the script" }
+        let (rc, out) = await hermesRun(["--run-module", "one_retire_recipes"], timeout: 120)
+        let last = out.split(separator: "\n").last.map(String.init) ?? ""
+        return rc == 0 ? last : "exit \(rc): \(last.prefix(200))"
     }
 
     static func log(_ line: String) {

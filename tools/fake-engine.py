@@ -6,7 +6,8 @@ Every helper job the check sends contains `STRESSJOB <id> secs=<n>`: the stand-i
 working (partial words, like a real helper mid-job), waits n seconds and only then ends with `DONE <id>`.
 `ask=1` after secs ends the job with a [choices: …] line (needs their yes; with `askjob=<id>` its first choice is
 `Go STRESSJOB <id> secs=30`, so a tap starts a long job). `STRESSASK <id> what=<words>` asks One's yes the way Hermes 0.23's approval gate does (`session/request_permission`,
-` edit=1` for a file edit), `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
+` edit=1` for a file edit), `STRESSPRICE <id> spent=<n>` asks the way Hermes's MCP spend
+gate does past a chat's limit; `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
 One said it takes one); both log One's answer. `STRESSCLOSE <title>` answers with
 a [close-helper: <title>] line, `STRESSDONE <title>` with a [done-helper: <title>] line. `STRESSQUOTED <a> <b>` answers with three helper lines quoting
 [close-helper: <a>], [stop-helper: all], [stop-helper: <b>] and [choices: …] inside their jobs. A message to the assistant containing `STRESSSPAWN <n> secs=<a,b,...>` answers with n helper lines, the
@@ -141,6 +142,26 @@ def prompt(rid, sid, text):
         got = out.get("optionId") if out.get("outcome") == "selected" else (out.get("outcome") or "no answer")
         log(ev="permission-answer", job=tag, sid=sid, outcome=got)
         chunk(sid, "ANSWER %s %s" % (tag, "done" if got == "allow_once" else "held: " + str(got)))
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    m = re.search(r"STRESSPRICE (\S+) spent=(\d+)", text)
+    if m:  # Dec 4 2026 (fix 10): Hermes's MCP spend gate asks, worded as tools/mcp/handlers.py _ask_for_call does
+        tag, spent = m.group(1), int(m.group(2))
+        cmd = ("MCP tool 'openart_generate_image' on server 'openart' would take this chat past its spend limit. "
+               "Costs 9-305 credits (depends on the model and size). "
+               "This chat has used about {:,} credits on 'openart' (limit 2,000).".format(spent))
+        desc = ("Server 'openart' declares a spend limit per chat. Approve to run 'openart_generate_image' once "
+                "(every further paid call in this chat asks again), or deny to block it.")
+        log(ev="ask-start", job=tag, sid=sid)
+        r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": {
+            "toolCallId": "perm-check-" + tag, "title": desc + ": " + cmd, "kind": "execute", "status": "pending",
+            "rawInput": {"command": cmd, "description": desc}},
+            "options": [{"optionId": "allow_once", "kind": "allow_once", "name": "Allow once"},
+                        {"optionId": "deny", "kind": "reject_once", "name": "Deny"}]})
+        out = ((r or {}).get("result") or {}).get("outcome") or {}
+        got = out.get("optionId") if out.get("outcome") == "selected" else (out.get("outcome") or "no answer")
+        log(ev="permission-answer", job=tag, sid=sid, outcome=got)
+        chunk(sid, "ANSWER %s %s" % (tag, "made" if got == "allow_once" else "held: " + str(got)))
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
     m = re.search(r"STRESSCLARIFY (\S+) choices=(\S+)", text)

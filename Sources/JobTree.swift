@@ -254,7 +254,10 @@ extension Model {
         }
         saveTrail(id)
         endHumanSteps(session: helpers.first(where: { $0.id == id })?.sid, "cancelled")  // its open ask ends, its card goes
-        if cancel, let sid = helpers.first(where: { $0.id == id })?.sid { Engine.shared.cancel(session: sid) }
+        if cancel, let sid = helpers.first(where: { $0.id == id })?.sid {
+            Engine.shared.cancel(session: sid)
+            abandonLater(id, sid: sid)  // a turn that won't end isn't waited for forever (HelperControl.swift)
+        }
         if busy { stopTree(id) }  // its whole tree: sub-helpers, background programs, test apps (JobTree.swift)
     }
 
@@ -380,6 +383,7 @@ enum StopPlugin {
         }
         if !ok { BrowserGuard.log("stop: the one-stop plugin isn't in this copy of One; Stop ends only the helper's turn") }
         await MainQueuePlugin.sync()  // one helper at a time on a repo's main (RepoQueue.swift)
+        await SoulsPlugin.sync()  // a bot's routine runs with its soul (SoulsModel.swift)
         await RestartReplayPlugin.sync()  // a turn a restart cut is picked back up, never "will not be run again" (TurnJournal.swift)
     }
 }

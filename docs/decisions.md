@@ -3,6 +3,101 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A GitHub backup over SSH needs no Keychain (0.9.166, Dec 3 2026)
+
+Dec 3, 02:51 AM: with the Mac locked, every GitHub backup stopped. gh keeps its sign-in in the login Keychain, which
+locks with the Mac, so `gh auth token` gave nothing; the brain's own backup said "GitHub isn't signed in" every hour,
+and a plain `git` falls back to the osxkeychain helper, which can put a Keychain window up. Omar: take the backups' sign-in
+out of the Keychain, and no Keychain window from them.
+
+**Picked: a copy whose `origin` is SSH (`git@github.com:owner/name.git`) is sent with its own key** (the room's
+`core.sshCommand`, no passphrase, no agent, `credential.helper` empty), never through gh: `GitHubBackup.signIn`. Its hourly
+look at GitHub (private? shared?) still uses gh and simply waits while the Mac is locked. The daily and hourly checks (`GitHubVerify.fetch`, `confirm`) read an SSH copy with its key too, so a
+working key counts as signed in and no "GitHub isn't signed in" alert goes out (Omar got one for Co-Founder at 7:03 AM). `BackupGit.token` doesn't ask the
+Keychain at all while the screen is locked. **Rejected:** reading the token from KeePass (One opens KeePass with a master
+password kept in the same Keychain, also shut while the Mac is locked) and keeping a token in a plain file. HTTPS copies
+work as before. Guarded by the SSH lines in `--test-github-backup`.
+
+## A message going into one helper holds up nobody else (0.9.165, Dec 2 2026)
+
+Dec 2, 10:38 to 10:55 PM: a tell to one helper waited behind that helper's 26-minute turn (the engine runs a `/steer`
+that finds no turn of its own to steer as a queued prompt). While it waited, the main chat's reply, ready in the engine
+at 10:46:44, only showed after Omar pressed the top Stop, and two finished helpers said "No progress" until nudged.
+Every turn's end waited on one app-wide `steeringNow`.
+
+**Picked: one in-flight message per conversation** (the main chat or one helper). A turn's end waits only for its own
+conversation's message, and messages to different helpers go in side by side, still one at a time and in order for each.
+**Rejected:** a time cap on the wait (a message still on its way into that same helper belongs to its turn; cutting the
+wait would mark it done while the engine runs the message). Guarded by `SteerGateCheck` in `--test-helpers`.
+
+## The bug button opens a Report a bug window (0.9.163, Dec 2 2026)
+
+Omar: "All I saw was what went wrong at the bottom of the chat but it was not clear to me that I was entering a bug
+report… I don't have the audio set up right now so it's very silent."
+
+**Picked: one window, the same glass sheet as a bot's About/Edit** (Claude Design "Report a bug - Glass sheet", approved
+by Omar). Its ladybug, title and boxes say "bug report", so it reads with the sound off. They must write what went wrong:
+Send stays off until they do. The assistant asks at most two short questions inside the window, in a conversation of
+its own; nothing goes to the main chat. The exact report, then Send. **Rejected:** the chat flow of 0.9.161 (it looked
+like any other message), and attaching a picture of the window (Omar: "no attaching pictures or anything like that";
+a picture can show the chat, and the report is public). Guarded by `--test-bug-report` parts 4 and 5, which render
+each step and read its words back.
+
+## Connections icons stay tappable while one is open (0.9.162, Dec 2 2026)
+
+EK: "When I'm selected in email I can't click to the other icon." Connections and the setup tour share one canvas
+(`WorldCanvas`). Its `picking` flag means two things: the look (the others dim) and, before, whether taps land.
+
+**Picked: taps are their own flag (`tapAlways`), on for Connections, off for the tour.** The tour keeps ignoring taps
+while the assistant talks over the icons; Connections dims the others but every icon answers, and switching clears
+the way picked under the last one. **Rejected:** `picking: true` in Connections, which would lose the dimming that
+shows which one is open. Guarded by `--test-connections-switch` (real clicks, a picture after each switch).
+
+## The bug button (0.9.161, Dec 2 2026)
+
+A user asked for an easy way to report bugs; Omar approved the design.
+
+**Picked: one ladybug at the top right, and the chat does the rest.** No form, no new screen or setting. The
+assistant asks "What went wrong?" and at most two follow-ups, then writes one hidden `[bug-report: …]` line. One adds
+its own facts (version, macOS, what it was doing, its AI, the week's ERROR lines), so the person is never asked for
+logs.
+
+**Picked: show the exact report, send only on Send.** The ask-before-posting rule: the card under the reply is the
+whole report, already cleaned of names, emails, phones, home folders, keys and passwords. Don't send means nothing
+leaves. The assistant can't send it.
+
+**Picked: a tiny relay, not a GitHub key in the app.** A Cloudflare Worker (`relay/one-bugs`) holds a fine-grained
+key that can only touch this repo's issues, and limits each random install id to 5 reports a day. A key inside a
+public app would be anyone's.
+
+**Rejected: an email address or a form on the website.** Both need the person to leave One and type it all again,
+and neither can add One's facts.
+
+## Every bot and every room's AI has a soul (0.9.157, Dec 1 2026)
+
+Omar: "every agent and every room will need to have a soul." A soul (`SOUL.md`) says what a bot or room AI owns, the
+goal it answers to (with a date), where it comes from, and what it does alone, asks first and never does.
+
+**Picked: One reads it; the gate is said after it.** A bot's sits next to its `bot.md`; a room AI's at
+`<room>/agents/<ai>/SOUL.md`, where Omar's rooms and the kit keep it (0.9.158; 0.9.157 read `<room>/SOUL.md`, which
+still counts). It goes into a bot's rules
+once per conversation (NoteCache), into its routines' runs (engine plugin `one-souls`: routines run in the gateway under
+`local-…` ids, so the plugin finds the job by the engine's admission or its stored prompt), and into a room AI's prompt
+once per conversation, then one line. Cut at 4,000 characters. `Souls.gate` follows every soul: policy.yaml and asking
+before sending, spending, posting or deleting win.
+
+**Picked: the flows end in a tag line and One writes the file** (`[bot-soul: …]`, `[room-soul: …]`), so the shape is
+the same every time and a check can prove it. A rebuild keeps the old one as `SOUL.before-<date>.md`.
+
+**Picked: one "needs a soul" item a day at most, each bot or room AI once ever, never Nyx** (unless `soulNyx`), only on
+this Mac's screen. More than that reads as nagging.
+
+**Rejected: shipping the course kit's soul-builder.** Its license forbids it (see "Never bundle the Next Badge Kit");
+One ships its own recipe in its own words, and never overwrites a room's own copy.
+
+**Guard.** `SoulsCheck` (in `--test-helpers`) and `tools/souls-check.py` (preflight). Red on the checks-only commit
+(run 46800719217), green with the change.
+
 ## Backup: shared rooms and the brain's own files to GitHub too, and a verify command (0.9.156, Nov 30 2026)
 
 **Asked (Omar, Nov 30 2026).** "Complete synchronization between iCloud (or whatever we have locally) and GitHub. If

@@ -112,7 +112,7 @@ enum FollowUpCheck {
         }
         check(
             "the changed one has its new words; the taken-back one is gone", m.followUps.map(\.display) == ["Extra word: DATE", "Extra word: ELDER"])
-        m.toggleStop()  // back on
+        m.turnBackOn()  // back on
         await wait(20) { m.bubbles.filter(\.fromMe).count == 3 }  // the ask is shown once the engine is ready
         check("turning back on sends them as the next turn, in one go", m.bubbles.last { $0.fromMe }?.text == "Extra word: DATE\nExtra word: ELDER")
         await wait(120) { !m.thinking }

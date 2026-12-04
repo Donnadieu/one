@@ -66,7 +66,8 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
         }
         if HumanCheckLive.launch() || HandoffQA.launch() || HelperStress.launch() || WindowGuardCheck.launch() { return }  // test modes
         if MessageHistoryCheck.launch() || MessageHistoryClickCheck.launch() || MessageTypingPerfCheck.launch() { return }  // --test-message-* checks
-        if ResetCheck.launch() { return }  // --test-reset (tools/reset-check.sh)
+        if ResetCheck.launch() || BugReportCheck.launch() { return }  // --test-reset (tools/reset-check.sh), --test-bug-report
+        if ConnectionsSwitchCheck.launch() { return }  // --test-connections-switch (ConnectionsCheck.swift)
         if CommandLine.arguments.contains("--test-helpers") {
             TestWorld.enter()  // stand-in engine calls, in-memory saved helpers; run with ONE_SUPPORT_DIR set to an empty folder
             guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {
@@ -405,13 +406,17 @@ struct Entry {
                     ("long-panel", AnyView(EmptyView())),
                     ("message-history", MessageHistoryRender.scene(open: true)), ("message-history-closed", MessageHistoryRender.scene(open: false)),
                 ]
-                for (name, v) in views + HelperStopScene.renders + (GoalRender.names + BotsRender.names).map { ($0, AnyView(EmptyView())) } {
+                for (name, v) in views + HelperStopScene.renders
+                    + (GoalRender.names + BotsRender.names + BugRender.names).map { ($0, AnyView(EmptyView())) }
+                {
                     if name.hasPrefix("rooms-") {
                         RoomsRender.png(v, "\(out)-\(name).png")
                         print("wrote \(out)-\(name).png")
                         continue
                     }
-                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) { continue }
+                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) || BugRender.draw(name, out) {
+                        continue
+                    }
                     if name.hasPrefix("home-") {
                         let n = Int(name.dropFirst(5)) ?? 10
                         HomeRender.pointFirst = name == "home-pointed"

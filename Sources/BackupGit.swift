@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // MARK: - The programs the GitHub backup runs: git, git-crypt and GitHub's own sign-in tool (gh)
@@ -101,10 +102,20 @@ enum BackupGit {
         if let a = active { out = [a] + out.filter { $0 != a } }
         return out
     }
+    /// gh keeps its sign-in in the Mac's Keychain, which locks with the Mac: asked then, it gives nothing and can put a
+    /// Keychain window up (Dec 3 2026, 02:51: every backup stopped). While the Mac is locked One doesn't ask at all;
+    /// a copy reached over SSH (`overSSH`) doesn't need it.
     static func token(_ account: String) -> String? {
+        if screenLocked { return nil }
         let r = gh(["auth", "token", "--hostname", "github.com", "--user", account])
         let t = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
         return r.code == 0 && !t.isEmpty ? t : nil
+    }
+
+    /// The Mac's screen is locked (and with it the login Keychain).
+    static var screenLocked: Bool {
+        guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (d["CGSSessionScreenIsLocked"] as? Bool) ?? false
     }
 
     /// Starts GitHub's device sign-in: gh prints a one-time code, the person types it on github.com/login/device in

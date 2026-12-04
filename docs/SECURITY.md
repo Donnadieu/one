@@ -276,6 +276,15 @@ tool-execution privilege":
   the engine can take as a result*, not about scrubbing what it reads. That
   gap is real and should be treated as an open question, not a solved one.
 
+## GitHub backups over SSH (0.9.166)
+
+- A room's GitHub copy may be reached over SSH (`git@github.com:...`). One then sends it with the room's own
+  `core.sshCommand` and an empty `credential.helper`: no gh token, no Keychain, no prompt (`GitHubBackup.signIn`).
+- One never makes or stores those keys. On Omar's Mac they are one deploy key per repo (write access), no passphrase,
+  owner-only (600) under `<support>/keys/brain-backup/`, with a copy in his KeePass. A key opens only its own repo.
+- `BackupGit.token` never asks the Keychain while the screen is locked (`BackupGit.screenLocked`), so a locked Mac
+  can't get a Keychain window from the backup.
+
 ## Resolved findings (fixed as of 0.9.81 — kept here as the record of what closed)
 
 These three were tracked as open, unfixed findings as of the 0.9.79 security
@@ -456,3 +465,26 @@ treats it as information only: a line counts only for a conversation that is one
 logged as a headline (its room's name and a hash of the detail to tell repeats apart); the detail is written only to
 that room's own memory, never to the shared log (`<support>/activity/log.jsonl`), the phone chat's news or another
 room's note.
+
+## The bug button and its relay (0.9.161)
+
+- **What leaves the Mac, and when.** Only a report the person has seen on the card and sent with **Send**
+  (`BugGate` in `Sources/BugReport.swift`: nothing before Send, Don't send = nothing, ever, once per report).
+  The assistant only writes the `[bug-report: …]` line; it can't send. The report is the assistant's line plus
+  One's version, macOS, what One was doing, its AI and the last ERROR lines of the week from the engine's
+  `errors.log` (never warnings, which carry tool output, and never conversation ids).
+- **Taken out before it is shown** (`BugRedact.clean`): the person's own names (what One calls them, their Mac
+  account and full name), emails, phone numbers, `/Users/<name>` and `/home/<name>`, private key blocks,
+  sign-ins inside web addresses, `password=`/`token:`-style values and "my password is …", known key shapes
+  (GitHub, AI makers, Slack, AWS, Google, three-part sign-in tickets) and any 32+ character run of letters and
+  digits. The assistant is told to leave out other people's names; the card is the last check.
+- **The install id** is a random UUID made on first use (UserDefaults `bugInstall`). It carries no personal
+  data; the relay keeps only its SHA-256, and the public issue shows 12 characters of that hash.
+- **The relay** (`relay/one-bugs`, a Cloudflare Worker on the owner's existing Cloudflare account) takes JSON
+  only, at most 16 KB, 5 reports a day per install, 10 per address (hashed) and 200 a day in all (KV counts,
+  kept two days). It files the issue in Donnadieu/one labelled `from-user` and `needs-triage`, with the report
+  inside a code block (no @mentions, no early end), and answers One with the issue's address or a plain error,
+  never GitHub's own words.
+- **Its GitHub key** is a fine-grained token on the owner's account, Donnadieu/one only, Issues read/write (plus
+  the required Metadata read). It is the Worker secret `GITHUB_TOKEN` and is kept in the owner's password
+  manager. It is never in the app or this repo; One knows only the relay's address.

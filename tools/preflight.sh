@@ -159,6 +159,9 @@ grep "✗" "$T/lg/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/rp/support" "$T/rp/cloud"
 check "room.yaml privacy: Nyx and the personal room never offered for sharing or in the global recipe list; room.yaml only where missing; assistant/ never overwritten" bash -c "ONE_SUPPORT_DIR=$T/rp/support ONE_CLOUD_DIR=$T/rp/cloud $TBIN --test-rooms-privacy | tee $T/rp/out.txt | grep -q '^rooms privacy ok'"
 grep "✗" "$T/rp/out.txt" 2>/dev/null | sed 's/^/    /'
+mkdir -p "$T/rl/support" "$T/rl/cloud"
+check "room labels: the left list, Rooms and Routines show each room's role; [bot: …] lines and search --room keep the old names; a shared room's label stays on this Mac and its folder is never written" bash -c "ONE_SUPPORT_DIR=$T/rl/support ONE_CLOUD_DIR=$T/rl/cloud $TBIN --test-room-labels | tee $T/rl/out.txt | grep -q '^room labels ok'"
+grep "✗" "$T/rl/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 3 "Instant copies, earlier versions, putting one back, the locked copy in iCloud"
 mkdir -p "$T/hist/support" "$T/hist/cloud"
@@ -188,6 +191,12 @@ part 2 "Push to talk: a second press never gets the first one's late words; noth
 mkdir -p "$T/ls"
 check "a late final or cancel of an earlier press is dropped; what letting go does; his words never in the log" bash -c "ONE_SUPPORT_DIR=$T/ls $TBIN --test-listener | tee $T/ls/out.txt | grep -q '^listener ok'"
 grep "✗" "$T/ls/out.txt" 2>/dev/null | sed 's/^/    /'
+
+part 2 "The bug button: nothing private shown, nothing sent before Send; the relay refuses big or too many reports"
+mkdir -p "$T/bug"
+check "names, emails, phones, home folders, keys and passwords out before it's shown; One's facts and error lines; nothing leaves before Send, Don't send sends nothing, exactly the shown report once" bash -c "ONE_SUPPORT_DIR=$T/bug $TBIN --test-bug-report | tee $T/bug/out.txt | grep -q '^bug report ok'"
+grep "✗" "$T/bug/out.txt" 2>/dev/null | sed 's/^/    /'
+check "the relay (stand-in GitHub): files one issue labelled from-user and needs-triage; refuses a too-big report, a 6th of the day from one install, many from one address; GitHub's no costs nothing" node --test relay/one-bugs/test/relay.test.js
 
 part 2 "The engine's own learning stays under the nightly limits"
 check "stop means stop (engine): a stopped helper's wake-ups dropped (Nov 9), its tools blocked, its and its sub-helpers' background programs and sub-helpers stopped, never another's; their message lifts it" /usr/bin/python3 tools/stop-plugin-check.py
@@ -227,6 +236,8 @@ check "one helper at a time on a repo's main (engine): which commands count (a p
 mkdir -p "$T/rt"; check "every repo job gets its own copy, also a repo named by name (Forge Desktop, Donnadieu/one, the One repo; never an everyday 'one'); the orb says whose turn it is on main" bash -c "ONE_SUPPORT_DIR=$T/rt $TBIN --test-repo-turns | tee $T/rt/out.txt | grep -q '^repo turns ok'"
 grep "✗" "$T/rt/out.txt" 2>/dev/null | sed 's/^/    /'
 check "the main-queue plugin bundled" test -f "$APP/Contents/Resources/one-main-queue/__init__.py"
+check "a bot's routine runs with its soul (engine plugin): the soul then the gate on its first turn, found by the engine's admission, its id or its prompt; nothing for a chat, a later turn, a routine with no soul or a broken map; a long soul cut" /usr/bin/python3 tools/souls-check.py
+check "the souls plugin bundled" test -f "$APP/Contents/Resources/one-souls/__init__.py"
 check "the after-job review is held at 5 recipes a day and 1 per recipe; the person, helpers and the nightly review never are" /usr/bin/python3 tools/learning-cap-check.py
 # The real engine and the learning cap: runs in .github/workflows/fresh-install.yml (tools/learning-cap-engine-check.sh).
 
@@ -424,6 +435,13 @@ if true; then  # a real window on the CI runner's own screen
   mkdir -p "$T/lp"
   LIMIT=300 check "long messages fold and stay open once opened; a long paste asks as a file or as text by every road in (⌘V, Caps Lock, Edit › Paste, right-click, a drop, dictation, focus on a message), once (Esc, click outside, Return), the file holds the exact text, short pastes and pictures unchanged" bash -c "ONE_SUPPORT_DIR=$T/lp perl -e 'alarm 280; exec @ARGV' $TBIN --test-long-paste > $T/lp/out.txt 2>&1; grep -q '^long paste: all checks passed' $T/lp/out.txt || { grep -E '✗|refusing|stopped' $T/lp/out.txt; tail -4 $T/lp/out.txt; exit 1; }"
   grep "✗" "$T/lp/out.txt" 2>/dev/null | sed 's/^/    /'
+fi
+
+part 2 "Connections: every icon opens, one after another (EK, Dec 2 2026)"
+if true; then  # a real window on the CI runner's own screen
+  mkdir -p "$T/cs"
+  check "Email, Passwords, Calendar, Email again, then every icon in turn: each real click opens it, a way picked for one never carries over, the picture after each switch shows it" bash -c "ONE_SUPPORT_DIR=$T/cs perl -e 'alarm 120; exec @ARGV' $TBIN --test-connections-switch > $T/cs/out.txt 2>&1; grep -q '^connections switch: all checks passed' $T/cs/out.txt || { grep -E '✗|refusing|   click|answered' $T/cs/out.txt; tail -3 $T/cs/out.txt; exit 1; }"
+  grep "✗" "$T/cs/out.txt" 2>/dev/null | sed 's/^/    /'
 fi
 
 part 3 "Earlier messages"

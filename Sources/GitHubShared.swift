@@ -110,12 +110,14 @@ enum GitHubShared {
         }
         let work = home.appendingPathComponent(name, isDirectory: true)
         G.titles[work.standardizedFileURL.path] = title
+        let ssh = G.overSSH(BackupGit.run(["remote", "get-url", "origin"], in: work).out.trimmingCharacters(in: .whitespacesAndNewlines))
         // 2. Private and theirs alone, looked at once an hour.
         if st.checked.map({ now.timeIntervalSince($0) >= 3600 }) ?? true {
             switch h.visibility(owner, name) {
             case .publicCopy:
                 return hard(
                     &st, "its GitHub copy (\(name)) is public, so I won't back it up there. Make it private on GitHub and I'll carry on.", room, now)
+            case .unreachable(let why) where ssh && why == "not signed in": break  // locked Mac: its key still sends it
             case .unreachable(let why): return G.transient(why, &st, room, now)
             case .missing:
                 if fm.fileExists(atPath: work.appendingPathComponent(".git").path) {

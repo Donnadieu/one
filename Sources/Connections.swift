@@ -361,18 +361,18 @@ struct ConnectionsWorld: View {
                         WorldCanvas(
                             t: fixedT ?? tl.date.timeIntervalSince(WorldLook.start),
                             lit: picked.flatMap { id in all.firstIndex { $0.id == id } }, picking: picked == nil,
-                            linked: st.on, speaking: false,
+                            linked: st.on, speaking: false, tapAlways: true,
                             tap: { n in
                                 withAnimation(.easeOut(duration: 0.3)) {
                                     picked = picked == n.id ? nil : n.id
-                                    note = nil
+                                    (note, option) = (nil, nil)  // a way picked under Email never carries over to Passwords
                                 }
                             },
                             dim: ConnectionsWorld.soon.subtracting(st.on.keys), nodes: all)
                     }.scaleEffect(k * (shown || fixedT != nil || reduceMotion ? 1 : 0.96)).frame(width: geo.size.width, height: geo.size.height)
                         .opacity(shown || fixedT != nil ? 1 : 0)
-                }
-                detail(sel).frame(height: 120).padding(.bottom, 22)
+                }.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ConnectionsWorld.stage = $0 }
+                detail(sel).frame(height: 120).padding(.bottom, 22).onChange(of: [picked, option]) { ConnectionsWorld.seen?(picked, option) }
             }
         }.backupPopup($picked, m: m).preferredColorScheme(.dark)
             .task { if fixedT == nil { await reload() } }

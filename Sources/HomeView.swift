@@ -93,6 +93,7 @@ struct HomeView: View {
                                     GeometryReader { g in Color.clear.onChange(of: g.frame(in: .named("chat")).minY) { _, y in pager.pageTop = y } })
                             if m.openHelper == nil && !historyShown {
                                 ForEach(m.routineAsks) { a in RoutineAskCard(a: a).starCalm() }  // routines wait on you (RoutineCareTend.swift)
+                                if let s = m.soulAsk { SoulAskCard(a: s).starCalm() }  // a bot or room AI with no soul, once (SoulsModel.swift)
                             }
                             if m.openHelper != nil {
                                 EmptyView()  // a bot's or helper's chat: its pinned header leads back to the assistant (StarHelper.swift)
@@ -299,6 +300,7 @@ struct HomeView: View {
         .overlayPreferenceValue(BotAnchors.self) { a in GeometryReader { g in BotThreads(m: m, points: a.mapValues { g[$0] }) } }
         .overlayPreferenceValue(BotAnchors.self) { a in GeometryReader { g in BotMenuLayer(m: m, points: a.mapValues { g[$0] }) } }
         .modifier(BotPopups(m: m))  // a bot's sheet and the archived bots (BotSheet.swift)
+        .modifier(BugPopup(m: m))  // the ladybug's "Report a bug" window (BugReportSheet.swift)
         .modifier(HomeStars())
         .background(HomeBackdrop())
         .frame(minWidth: (m.shelf.isEmpty || shelfCollapsed ? 560 : 830) + (m.bots.isEmpty ? 0 : 160))

@@ -16,6 +16,8 @@ import Foundation
 ///                                 the next screen starts clean (SetupTapsCheck.swift). Red on 0.9.153.
 ///   2026-12-03 ask-first          Hermes's approvals and clarify questions wait for the person on the yes card of the
 ///                                 chat they came from (AskFirstCheck.swift). Red on 0.9.166 (One allowed them itself).
+///   2026-12-03 process-exit-wake  A helper Hermes wakes when a process it started exits shows that turn: working,
+///                                 its words, then done (HelperWakeCheck.swift). Red on 0.9.166 (the words were dropped).
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -108,6 +110,9 @@ extension HelperStress {
         // 2026-12-03 ask-first
         print("2026-12-03 ask-first: Hermes's approvals and questions wait for the person, on the right chat's card")
         await askFirstCheck(m)
+        // 2026-12-03 process-exit-wake
+        print("2026-12-03 process-exit-wake: a helper woken by Hermes when its background build exits")
+        await helperWakeCheck(m)
 
         // 2026-11-29 setup-taps
         print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")

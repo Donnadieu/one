@@ -1,5 +1,4 @@
-// One — a one-button personal assistant (test build 0.2).
-// The face is this app. The engine is Hermes, run privately for One via ACP.
+// One — a one-button personal assistant. The face is this app; the engine is Hermes, run privately via ACP.
 // Setup is a conversation the assistant leads. The user never sees a terminal.
 import Quartz
 import SwiftUI
@@ -14,6 +13,10 @@ import UniformTypeIdentifiers
 
 final class OneDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // A test or a render prints one line at a time, even into a pipe, so CI's log stamps each line when it happened.
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--test") || $0.hasPrefix("--render") }) {
+            setvbuf(stdout, nil, _IOLBF, 0)
+        }
         if CommandLine.arguments.contains("--print-profile") {
             print(Access.profile())
             exit(0)
@@ -473,9 +476,20 @@ struct Entry {
             print(Installer.hooksReport())  // human step + standing goals
             exit(0)
         }
+        if args.contains("--engine-upgrade-test") {
+            // Like --install-test: the engine home stays `hermes` (not the self-test one), so the move is the real one.
+            // CI only, from a test copy, into ONE_SUPPORT_DIR (fresh-install.yml installs an older pin there first).
+            let env = ProcessInfo.processInfo.environment
+            guard env["ONE_SUPPORT_DIR"] != nil, !TestWorld.isProduction(Env.support), env["GITHUB_ACTIONS"] == "true",
+                Bundle.main.bundleIdentifier != TestWorld.productionID
+            else {
+                print("refusing: --engine-upgrade-test runs in CI only, from a test copy, with ONE_SUPPORT_DIR set to a scratch folder")
+                exit(2)
+            }
+            runHeadless { exit(await EngineUpgradeCheck.run()) }
+        }
         if args.contains("--install-test") {
-            // Fresh-user test: set ONE_SUPPORT_DIR to an empty folder and OPENROUTER_API_KEY.
-            // Without ONE_SUPPORT_DIR it would switch the person's real One to a test model (it did once).
+            // Fresh-user test: needs ONE_SUPPORT_DIR (an empty folder) and OPENROUTER_API_KEY, or it switches the real One.
             guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {
                 print("refusing: set ONE_SUPPORT_DIR to an empty folder first")
                 exit(2)

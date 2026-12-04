@@ -244,6 +244,10 @@ struct ConnectionsWorld: View {
     @State var picked: String? = nil
     @State var note: String? = nil
     @State var option: String? = nil
+    @State var fix: String? = nil
+    @State var secret = ""  // Bitwarden's master password, only while its box is open (ConnectionsPasswords.swift)
+    @State var checking = false
+    @State var checked: [String]? = nil
     /// What's connected, read off the main thread and kept, never per frame: the calendar check is a
     /// slow call to macOS (~40 ms), and running it on every animation frame made Connections come in
     /// at ~11 frames a second ("clack, clack, clack"). Home reads it ahead (`prefetch`), so the screen
@@ -307,7 +311,7 @@ struct ConnectionsWorld: View {
             if !c.contains("Email") { c.append("Email") }
             if !c.contains("Calendar") { c.append("Calendar") }
         }
-        return c
+        return ConnectionCheck.gate(c)  // shown only while its real check passes (ConnectionCheck.swift)
     }
     static let soon: Set<String> = ["Phone", "News"]
     static let how: [String: [String]] = [
@@ -382,26 +386,9 @@ struct ConnectionsWorld: View {
     /// ("Something else…" = build a new connection together, experimental).
     func connect(_ id: String, _ with: String) {
         note = nil
-        if id == "Passwords" && with == "KeePass" {
-            let p = NSOpenPanel()
-            p.message = "Pick your KeePass file (.kdbx)"
-            p.allowedContentTypes = []
-            p.allowsOtherFileTypes = true
-            guard p.runModal() == .OK, let db = p.url else { return }
-            var reads = (UserDefaults.standard.string(forKey: "connectorReads") ?? "").split(separator: "\n").map(String.init)
-            if !reads.contains(db.path) { reads.append(db.path) }
-            UserDefaults.standard.set(reads.joined(separator: "\n"), forKey: "connectorReads")
-            UserDefaults.standard.set("KeePass", forKey: "passwordsWith")
-            Task { @MainActor in
-                _ = await hermesRun(["config", "set", "vault.keepass.database", db.path])
-                _ = await Engine.shared.start()
-                close()
-                await m.send(
-                    "I just connected my KeePass file (\(db.lastPathComponent)). Check that you can see my logins (names only), and if it needs my master password or a key file, help me set that up.",
-                    toNova: true)
-            }
-            return
-        }
+        fix = nil
+        if id == "Passwords" && (with == "1Password" || with == "Bitwarden") { return connectPasswords(with) }
+        if id == "Passwords" && with == "KeePass" { return connectKeePass() }
         if GoogleSignIn.enabled && ((id == "Email" && with == "Gmail") || (id == "Calendar" && with == "Google")) {
             note = "Opening Google in your browser. Sign in there, then come back."
             Task { @MainActor in
@@ -503,7 +490,9 @@ struct ConnectionsWorld: View {
             return
         }
         switch id {
-        case "Passwords": d.removeObject(forKey: "passwordsWith")
+        case "Passwords":
+            d.removeObject(forKey: "passwordsWith")
+            _ = ConnectionCheck.keep("Passwords", nil)
         case "Browser":
             Task {
                 await MyChrome.disconnect()
@@ -591,9 +580,10 @@ struct ConnectionsWorld: View {
                 if let note {
                     Text(note).font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xE8B48A)).multilineTextAlignment(.center).frame(maxWidth: 440)
                 }
+                fixButton
             }
         } else {
-            Button("Done") { close() }.buttonStyle(.plain).font(.system(size: 14, weight: .medium)).foregroundStyle(WorldLook.cream.opacity(0.7))
+            checkAllRow
         }
     }
 }

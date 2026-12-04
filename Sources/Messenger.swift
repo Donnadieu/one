@@ -54,6 +54,7 @@ enum Messenger {
             return note("skipped: test or command-line copy \(CommandLine.arguments.dropFirst())")
         }
         guard configured else { return note("no bot set up") }
+        guard !EngineUpgrade.running else { return note("waits: the engine is being updated (EngineUpgrade.swift)") }
         if let p = proc, p.isRunning { return note("helper running (started by One)") }
         if helperAlive { return note("helper running") }
         // Don't hammer: one start per minute at most (a bad token would otherwise loop).

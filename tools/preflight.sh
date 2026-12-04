@@ -9,7 +9,9 @@
 #                                nowhere: they live in .github/workflows/fresh-install.yml now.
 #   tools/preflight.sh --quick   skip the slow helpers stress check
 #   tools/preflight.sh --part N  only the checks of part N (1..PARTS). CI runs every part side by side, each on its
-#                                own runner, so a pull request's check finishes in about 3 minutes, not 8.
+#                                own runner, so a pull request's check finishes in under 3 minutes (Omar, Dec 2
+#                                2026: a suite takes about 3 minutes, never longer; .github/workflows/preflight.yml
+#                                fails a part that runs past it, tools/suite-clock.sh).
 # Every check prints how long it took; the slowest are listed at the end (balance the parts with them).
 # Every check has a time limit (LIMIT seconds, 180 by default), so a stuck check fails instead of holding a runner for hours.
 set -u
@@ -19,12 +21,12 @@ for a in "$@"; do
   [ "$a" = --quick ] && QUICK=1; [ "$prev" = --part ] && ONLY="$a"; prev="$a"
 done
 # The parts CI runs side by side (.github/workflows/preflight.yml lists the same numbers in its matrix).
-PARTS=4
+PARTS=5
 case "$ONLY" in "" | [1-9]) ;; *) echo "--part takes 1..$PARTS"; exit 2 ;; esac
 [ -n "$ONLY" ] && [ "$ONLY" -gt $PARTS ] && { echo "--part takes 1..$PARTS"; exit 2; }
 # .noindex: Spotlight never lists the test copies as apps
 T="${TMPDIR:-/tmp}/one-preflight-$$.noindex"; mkdir -p "$T"; export T
-trap 'rm -rf "$T"; defaults delete ai.forjado.one.preflight >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-old >/dev/null 2>&1' EXIT
+trap 'rm -rf "$T"; defaults delete ai.forjado.one.preflight >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-old >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-ghb >/dev/null 2>&1' EXIT
 APP=build/app.noindex/One.app; BIN="$APP/Contents/MacOS/One"
 pass=0; fail=0; PART=1
 now() { perl -MTime::HiRes=time -e 'printf "%.1f", time'; }
@@ -55,6 +57,24 @@ check() {
     [ $rc = 142 ] && stuck
   fi
   printf '%s\t%s\t%s\n' "$s" "$PART" "${name:0:90}" >> "$T/times.tsv"
+}
+# later <key> <limit> <command…>: a slow check that only waits on its own processes starts now, in the background,
+# and `check_later <key> "<name>"` reads its result further down the same part. It needs a world of its own (its own
+# test copy and scratch folder), so it can't touch the checks running meanwhile. Its real time goes in the list.
+later() {
+  mine || return 0
+  local k=$1 lim=$2; shift 2
+  ( t0=$(now); perl -e 'alarm shift; exec @ARGV' "$lim" "$@" > "$T/later-$k.log" 2>&1; rc=$?; echo "$rc $(took "$t0")" > "$T/later-$k.rc.tmp"; mv "$T/later-$k.rc.tmp" "$T/later-$k.rc" ) &
+}
+check_later() {
+  mine || return 0
+  local k=$1 name=$2 rc s
+  while [ ! -e "$T/later-$k.rc" ]; do sleep 0.2; done
+  read -r rc s < "$T/later-$k.rc"
+  if [ "$rc" = 0 ]; then ok "$name" "$s"; else
+    bad "$name" "$s"; [ "$rc" = 142 ] && echo "      stopped: ran out of time"; sed 's/^/      /' "$T/later-$k.log" | tail -5
+  fi
+  printf '%s\t%s\t%s\n' "$s" "$PART" "${name:0:78} (beside others)" >> "$T/times.tsv"
 }
 
 # The person's live One must survive this run: note its engine helper now, compare at the end.
@@ -118,7 +138,7 @@ check "second run changes nothing" cmp "$T/once.py" "$T/ovl/engine/agent/vault_b
 printf 'def other():\n    pass\n' > "$T/ovl/engine/agent/vault_backends/base.py"
 check "reports failure when Hermes changed" bash -c "ONE_SUPPORT_DIR=$T/ovl $BIN --apply-overlay | grep -q 'overlay failed'"
 
-part 1 "Standing goals (/goal)"
+part 5 "Standing goals (/goal)"
 check "the goals overlay is bundled" test -f "$APP/Contents/Resources/one_goals.py" -a -f "$APP/Contents/Resources/one_goal_progress.py"
 mkdir -p "$T/goalovl/engine/acp_adapter" "$T/goalovl/engine/hermes_cli"
 cp tests/fixtures/acp_gateway_server_pristine.py "$T/goalovl/engine/acp_adapter/gateway_server.py"
@@ -137,8 +157,7 @@ check "the hooked connection still loads" /usr/bin/python3 -c "import ast,sys; a
 check "goals keep going while they make progress: more turns while the count moves, the ceiling, a stall pauses, waiting for you, no count (the judge), its own helpers at work" /usr/bin/python3 tools/goal-progress-check.py "$T/goalovl/engine"
 check "notes kept out of the goal, the yes rule added, held only while its goal works, Stop pauses it, mid-goal messages reach it, an answer picks a waiting goal back up, held while its own helpers work" /usr/bin/python3 tools/goal-overlay-check.py
 check "typed /goal commands, Goal: helper jobs, the engine's goal row in plain words, the goal line, Stop" bash -c "ONE_SUPPORT_DIR=$T/goals $TBIN --test-goals | tee $T/goals-out.txt | grep -q '^goals ok'"
-# The real engine with a stand-in model: runs in .github/workflows/fresh-install.yml (tools/goal-engine-check.sh),
-# which is the only venue with One's engine installed.
+# The real engine with a stand-in model: .github/workflows/fresh-install.yml (tools/goal-engine-check.sh).
 
 part 3 "Skill folders: a link back up never loops the engine"
 mkdir -p "$T/sw/engine/agent"
@@ -170,8 +189,21 @@ grep "✗" "$T/hist/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 2 "Backup to GitHub: each room its own private copy, backed up on save, quiet on success, loud on failure (stand-in GitHub)"
 mkdir -p "$T/ghb/support" "$T/ghb/github"
-check "a new room and one made later get a private copy, a save is backed up once the typing stops, the private folder is encrypted, secrets stay off, a room already backed up is adopted as it is, a public copy is refused, a failure is said once after an hour, success says nothing, a shared room goes to the owner's own private copy one way and is adopted by its title, an iCloud placeholder is never sent empty, a copy shared with others is refused, the brain's own files go with their rooms linked, verify finds a missing or behind room and the daily check says it once" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github $TBIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
-grep "✗" "$T/ghb/out.txt" 2>/dev/null | sed 's/^/    /'
+# 1.5 to 2 minutes of git on a stand-in GitHub, nothing on screen: it runs beside this part's other checks, from a test
+# copy of its own (its own settings), and its result is read at the end of the part.
+GHB_DESC="a new room and one made later get a private copy, a save is backed up once the typing stops, the private folder is encrypted, secrets stay off, a room already backed up is adopted as it is, a public copy is refused, a failure is said once after an hour, success says nothing, a shared room goes to the owner's own private copy one way and is adopted by its title, an iCloud placeholder is never sent empty, a copy shared with others is refused, the brain's own files go with their rooms linked, verify finds a missing or behind room and the daily check says it once"
+mine && GHB_BIN="$(tools/test-copy.sh preflight-ghb "$T/app-ghb")/Contents/MacOS/One"
+later ghb 240 env GHB_BIN="${GHB_BIN:-}" bash -c "ONE_SUPPORT_DIR=$T/ghb/support ONE_GITHUB_FAKE=$T/ghb/github \$GHB_BIN --test-github-backup | tee $T/ghb/out.txt | grep -q '^github backup ok'"
+
+part 4
+# 1.5 minutes of a stand-in engine and its own test copy with its own settings (tools/helpers-check.sh), nothing it
+# shares with the checks beside it: it starts here and its result is read at the end of part 4 (was 94 s in line).
+HS_DESC="100 at once; engine killed, One killed and an update mid-run: every one listed, none doubled or falsely done, all finish"
+[ $QUICK = 0 ] && later hs 480 bash -c "tools/helpers-check.sh --no-build > '$T/hs.txt' 2>&1"
+part 3
+# A real headless Chrome on a scratch profile over a pipe (no port, never 9224), about 30 s: beside part 3's checks.
+mine && mkdir -p "$T/br"
+later live 240 bash -c "/usr/bin/python3 tools/chrome-copy-live-check.py > $T/br/live.txt 2>&1"
 
 part 3 "Improve: the look-only score (made-up records)"
 mkdir -p "$T/imp"
@@ -192,13 +224,13 @@ mkdir -p "$T/ls"
 check "a late final or cancel of an earlier press is dropped; what letting go does; his words never in the log" bash -c "ONE_SUPPORT_DIR=$T/ls $TBIN --test-listener | tee $T/ls/out.txt | grep -q '^listener ok'"
 grep "✗" "$T/ls/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 2 "The bug button: nothing private shown, nothing sent before Send; the relay refuses big or too many reports"
+part 1 "The bug button: nothing private shown, nothing sent before Send; the relay refuses big or too many reports"
 mkdir -p "$T/bug"
 check "names, emails, phones, home folders, keys and passwords out before it's shown; One's facts and error lines; nothing leaves before Send, Don't send sends nothing, exactly the shown report once" bash -c "ONE_SUPPORT_DIR=$T/bug $TBIN --test-bug-report | tee $T/bug/out.txt | grep -q '^bug report ok'"
 grep "✗" "$T/bug/out.txt" 2>/dev/null | sed 's/^/    /'
 check "the relay (stand-in GitHub): files one issue labelled from-user and needs-triage; refuses a too-big report, a 6th of the day from one install, many from one address; GitHub's no costs nothing" node --test relay/one-bugs/test/relay.test.js
 
-part 2 "The engine's own learning stays under the nightly limits"
+part 5 "The engine's own learning stays under the nightly limits"
 check "stop means stop (engine): a stopped helper's wake-ups dropped (Nov 9), its tools blocked, its and its sub-helpers' background programs and sub-helpers stopped, never another's; their message lifts it" /usr/bin/python3 tools/stop-plugin-check.py
 mkdir -p "$T/stoptree"; check "stop means stop (One): every program a stopped helper started is closed, also one left with no parent; another helper's and the person's own live on" bash -c "ONE_SUPPORT_DIR=$T/stoptree $TBIN --test-stop-tree | tee $T/stoptree/out.txt | grep -q '^stop tree ok'"
 grep "✗" "$T/stoptree/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -226,6 +258,15 @@ cp "$T/stallovl/engine/cron/scheduler.py" "$T/stallovl/once.py"
 ONE_SUPPORT_DIR="$T/stallovl" "$BIN" --apply-overlay >/dev/null
 check "second run changes nothing" cmp "$T/stallovl/once.py" "$T/stallovl/engine/cron/scheduler.py"
 check "the hooked scheduler still parses" /usr/bin/python3 -c "import ast; ast.parse(open('$T/stallovl/engine/cron/scheduler.py').read())"
+check "the 1Password overlay bundled (with Connections' status read)" test -f "$APP/Contents/Resources/one_op_app.py" -a -f "$APP/Contents/Resources/one_vault_status.py"
+mkdir -p "$T/opovl/engine/agent/vault_backends"
+cp tests/fixtures/vault_onepassword_pristine.py "$T/opovl/engine/agent/vault_backends/onepassword.py"
+check "the 1Password overlay hooks a clean engine's 1Password backend (pinned Hermes)" bash -c "ONE_SUPPORT_DIR=$T/opovl $BIN --apply-overlay | grep -q '1password overlay ok'"
+check "and copies the module and the status read next to it" bash -c "cmp tools/overlay/agent/vault_backends/one_op_app.py $T/opovl/engine/agent/vault_backends/one_op_app.py && cmp tools/overlay/agent/vault_backends/one_vault_status.py $T/opovl/engine/agent/vault_backends/one_vault_status.py"
+cp "$T/opovl/engine/agent/vault_backends/onepassword.py" "$T/opovl/once.py"
+ONE_SUPPORT_DIR="$T/opovl" "$BIN" --apply-overlay >/dev/null
+check "second run changes nothing" cmp "$T/opovl/once.py" "$T/opovl/engine/agent/vault_backends/onepassword.py"
+check "1Password through the app's own integration (EK's Mac, Dec 2): unlocked when the app answers, its logins read with no session, OP_BIOMETRIC_UNLOCK_ENABLED passed on, Hermes's own lock otherwise; the status read for op and bw" /usr/bin/python3 tools/op-app-check.py "$T/opovl/engine" tests/fixtures/vault_onepassword_pristine.py
 check "a routine's quiet reply (Nov 25, 27): cut off at 4 min, the same turn again once the AI answers, with its work; never a Stop, a restart, a limit or a wall" /usr/bin/python3 tools/routine-stall-logic-check.py
 # The real engine with a stand-in model: tools/routine-stall-check.sh in .github/workflows/fresh-install.yml.
 check "the stop plugin bundled" test -f "$APP/Contents/Resources/one-stop/__init__.py"
@@ -327,9 +368,20 @@ if mine; then
   /usr/bin/python3 -c 'import time; time.sleep(300)' gateway run & GWP=$!
   echo "{\"pid\": $GWP}" > "$T/gw2/hermes/gateway.pid"
   GW2_T0=$(now)
-  (cd "$T/gw2/r" && ONE_SUPPORT_DIR="$T/gw2" perl -e 'alarm 60; exec @ARGV' "$TBIN" --check-update >/dev/null 2>&1)
-  (cd "$T/gw2/r" && ONE_SUPPORT_DIR="$T/gw2" perl -e 'alarm 90; exec @ARGV' "$TBIN" --render-world p >/dev/null 2>&1)
+  # Its own test copy: this render crashes on CI runners (Dec 2), and macOS keeps crash history per app id, so the
+  # copy every later check launches never inherits it.
+  GW2BIN="$(tools/test-copy.sh preflight-render "$T/gw2app")/Contents/MacOS/One"
+  (cd "$T/gw2/r" && ONE_SUPPORT_DIR="$T/gw2" perl -e 'alarm 60; exec @ARGV' "$GW2BIN" --check-update >/dev/null 2>&1)
+  (cd "$T/gw2/r" && ONE_SUPPORT_DIR="$T/gw2" perl -e 'alarm 90; exec @ARGV' "$GW2BIN" --render-world p >"$T/gw2/render.txt" 2>&1)
+  RW=$?
   echo "    (check-update and renders took $(took "$GW2_T0") s)"
+  # The render's own result isn't this check's question, but it must never crash silently: say where (CI, Dec 2).
+  if [ $RW != 0 ]; then
+    echo "    note: --render-world exited $RW here after $(grep -c '^wrote ' "$T/gw2/render.txt" 2>/dev/null) frames; last: $(grep '^wrote ' "$T/gw2/render.txt" 2>/dev/null | tail -1)"
+    sleep 2
+    /usr/bin/python3 tools/crash-frames.py "$HOME/Library/Logs/DiagnosticReports" One 2>/dev/null | sed 's/^/      /'
+  fi
+  check "a test copy that crashed never holds the next one on macOS's reopen-windows prompt (Dec 2: 180 s)" bash -c "tools/test-copy-restore-check.sh --no-build | grep -q '^restore off ok'"
   check "check-update and renders leave it running" kill -0 $GWP
   check "and never start an engine" bash -c "! pgrep -f '$T/gw2/engine' >/dev/null"
   kill $GWP 2>/dev/null
@@ -340,15 +392,13 @@ mkdir -p "$T/br"
 check "same profile and port, hidden, never from a test copy; Claude sign-in read from its cookie" bash -c "ONE_SUPPORT_DIR=$T/br $TBIN --test-browser | tee $T/br/out.txt | grep -q '^browser ok'"
 grep "FAIL" "$T/br/out.txt" 2>/dev/null | sed 's/^/    /'
 check "copying their Chrome again never loses the hidden browser's own sign-ins; a failed copy leaves its cookies untouched (Nov 18: X)" /usr/bin/python3 tools/chrome-copy-check.py
-LIMIT=240 check "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)" bash -c "/usr/bin/python3 tools/chrome-copy-live-check.py > $T/br/live.txt 2>&1"
-grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "A hidden browser never shows in the Dock or Stage Manager and never comes to the front"
+part 5 "A hidden browser never shows in the Dock or Stage Manager and never comes to the front"
 mkdir -p "$T/hb"
 LIMIT=240 check "started hidden through the Mac, never in front, background-only; still hidden when the Mac opens Chrome; a start request only on an allowed profile" bash -c "ONE_SUPPORT_DIR=$T/hb $TBIN --test-hidden-browser 2>&1 | tee $T/hb/out.txt | grep -q '^hidden browser ok'"
 grep -E "✗|macOS sent|…" "$T/hb/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "A helper's tabs close when it's done, and only its own (Nov 28 2026: 41 tabs, 9 GB on port 9224)"
+part 4 "A helper's tabs close when it's done, and only its own (Nov 28 2026: 41 tabs, 9 GB on port 9224)"
 check "every tab in a hidden browser is noted with the conversation that opened or used it; the plugin only reads" /usr/bin/python3 tools/tab-owners-check.py
 mkdir -p "$T/ht"
 LIMIT=240 check "a finished, stopped or cleared helper's tabs close; a waiting one's and another's stay; idle orphans swept; cap; cookies survive" bash -c "ONE_SUPPORT_DIR=$T/ht $TBIN --test-hidden-tabs 2>&1 | tee $T/ht/out.txt | grep -q '^hidden tabs ok'"
@@ -375,13 +425,13 @@ LIMIT=240 check "one helper per phone reply, never twice; a tell reaches it; its
 grep "✗" "$T/pt.txt" 2>/dev/null | sed 's/^/    /'
 grep -q "phone-tags-check ok" "$T/pt.txt" 2>/dev/null || grep -q "✗" "$T/pt.txt" 2>/dev/null || tail -12 "$T/pt.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "A helper waiting for One to restart can't be cleared and picks back up after it (stand-in engine, no cost; Nov 17 replayed)"
+part 4 "A helper waiting for One to restart can't be cleared and picks back up after it (stand-in engine, no cost; Nov 17 replayed)"
 LIMIT=240 check "a folder granted or a restart asked, then its turn ends: Waiting for One to restart, no Got it or done-helper, Stop works; after the restart it carries on in the same conversation and finishes; also one an older One showed done or took off the screen" \
   bash -c "tools/restart-wait-check.sh --no-build > '$T/rw.txt' 2>&1"
 grep -e "✗" -e "^   \[" "$T/rw.txt" 2>/dev/null | sed 's/^/    /'
 grep -q "restart-wait-check ok" "$T/rw.txt" 2>/dev/null || grep -q "✗" "$T/rw.txt" 2>/dev/null || tail -12 "$T/rw.txt" 2>/dev/null | sed 's/^/    /'
 
-part 4 "What they sent survives One going away mid-turn (stand-in engine, no cost; Nov 10-22 replayed)"
+part 5 "What they sent survives One going away mid-turn (stand-in engine, no cost; Nov 10-22 replayed)"
 LIMIT=400 check "the main chat's turn in flight, a message typed during it, a choice tapped on an asking helper and an answer sent into a working helper's turn, then One killed: each goes again exactly once when One opens, nothing shows twice, and a third open runs nothing" \
   bash -c "tools/restart-replay-check.sh --no-build > '$T/rr.txt' 2>&1"
 grep -e "✗" -e "^   \[" "$T/rr.txt" 2>/dev/null | sed 's/^/    /'
@@ -394,15 +444,7 @@ grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
 grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.txt" 2>/dev/null || tail -12 "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
 
 part 4
-if [ $QUICK = 0 ]; then
-  mine && echo "Lots of helpers survive restarts (stand-in engine, no cost)"
-  LIMIT=480 check "100 at once; engine killed, One killed and an update mid-run: every one listed, none doubled or falsely done, all finish" \
-    bash -c "tools/helpers-check.sh --no-build > '$T/hs.txt' 2>&1"
-  grep "✗" "$T/hs.txt" 2>/dev/null | sed 's/^/    /'
-  grep -q "helpers-check ok" "$T/hs.txt" 2>/dev/null || grep -q "✗" "$T/hs.txt" 2>/dev/null || tail -12 "$T/hs.txt" 2>/dev/null | sed 's/^/    /'  # cut off with no ✗: show where
-elif mine; then
-  echo "Lots of helpers survive restarts: skipped (--quick)"
-fi
+[ $QUICK = 1 ] && mine && echo "Lots of helpers survive restarts: skipped (--quick)"
 
 part 4 "The top row stays reachable after a bad restored window frame"
 check "name pill, Voice, Rooms, Connections, Routines, Push to talk, Folders, Switch AI and Stop all still on screen" bash -c "tools/window-guard-check.sh $TBIN | tee $T/wg.txt | grep -q '^window guard ok'"
@@ -425,10 +467,8 @@ check "Ready for you search: titles, the text inside a file, day grouping, the O
 grep "✗" "$T/ss/out.txt" 2>/dev/null | sed 's/^/    /'
 grep "✗" "$T/sk/out.txt" 2>/dev/null | sed 's/^/    /'
 
-# Home glass: tools/glass-check.sh (`make glass`). It reads the window's live visual-effect layers,
-# which a macOS runner has no compositing window server behind — every reading comes back blur -1.0 —
-# so it is owner-only and runnable by name, rather than the `[ $CI = 0 ]` line it used to be here,
-# which every venue bypassed with --ci.
+# Home glass: tools/glass-check.sh (`make glass`), owner-only: a runner has no compositing window server, so every
+# reading comes back blur -1.0 (it used to be a `[ $CI = 0 ]` line here, which every venue bypassed with --ci).
 
 part 1 "Long messages and pastes"
 if true; then  # a real window on the CI runner's own screen
@@ -437,7 +477,7 @@ if true; then  # a real window on the CI runner's own screen
   grep "✗" "$T/lp/out.txt" 2>/dev/null | sed 's/^/    /'
 fi
 
-part 2 "Connections: every icon opens, one after another (EK, Dec 2 2026)"
+part 4 "Connections: every icon opens, one after another (EK, Dec 2 2026)"
 if true; then  # a real window on the CI runner's own screen
   mkdir -p "$T/cs"
   check "Email, Passwords, Calendar, Email again, then every icon in turn: each real click opens it, a way picked for one never carries over, the picture after each switch shows it" bash -c "ONE_SUPPORT_DIR=$T/cs perl -e 'alarm 120; exec @ARGV' $TBIN --test-connections-switch > $T/cs/out.txt 2>&1; grep -q '^connections switch: all checks passed' $T/cs/out.txt || { grep -E '✗|refusing|   click|answered' $T/cs/out.txt; tail -3 $T/cs/out.txt; exit 1; }"
@@ -474,9 +514,8 @@ part 3 "No browser window without their yes"
 check "visible launches blocked (open -a, AppleScript, no --headless), logged, one window per yes" /usr/bin/python3 tools/browser-guard-check.py
 check "a bot's or helper's routine edits, posts, messages, installs and room changes are noted; reading and its own scratch aren't" /usr/bin/python3 tools/activity-check.py
 check "no hand-made restart or reinstall of One while it's open or a routine is at work; One --update allowed" /usr/bin/python3 tools/restart-guard-check.py
-# The real engine LOADS the browser guard: runs in .github/workflows/fresh-install.yml
-# (tools/browser-guard-engine-check.sh). Until PER-33 it was named only here, behind `[ $CI = 0 ]`,
-# so the one check proving the guard is loaded by Hermes ran nowhere.
+# The real engine LOADS the browser guard: .github/workflows/fresh-install.yml (tools/browser-guard-engine-check.sh).
+# Until PER-33 it was named only here, behind `[ $CI = 0 ]`, so it ran nowhere.
 
 part 3 "Updater"
 if mine; then
@@ -502,45 +541,31 @@ mkdir -p "$T/rcare"
 check "a routine that fails on a sign-in raises one needs-you item and one phone ping, a pre-flight an hour before catches a missing cookie, later failures stay quiet while it's open, reminders never at night, and a fix catches the missed runs up one at a time" bash -c "ONE_SUPPORT_DIR=$T/rcare $TBIN --test-routine-care | tee $T/rcare/out.txt | grep -q '^routine care ok'"
 grep "✗" "$T/rcare/out.txt" 2>/dev/null | sed 's/^/    /'
 
-# Screens: the renders read the real brain, so they say nothing on a runner, and `[ $CI = 0 ] && mine`
-# meant no venue ever ran them. A visual change is rendered on purpose and shown before it lands —
-# `One --render-world <prefix>` (AGENTS.md) — so that is where this belongs, not in a dead branch here.
+# Screens: the renders read the real brain, so they say nothing on a runner. A visual change is rendered on purpose
+# and shown before it lands (`One --render-world <prefix>`, AGENTS.md), not in a dead branch here.
 
-# Fresh install into an empty folder: runs in .github/workflows/fresh-install.yml, on a machine that
-# has no One on it. It carries all five assertions that used to be here (install ok, the empty folder,
-# the pinned engine commit, KeePass, the tools Python). This block was `[ $FULL = 1 ] && [ $CI = 0 ]`,
-# and no venue could satisfy both, so `make full` ran it nowhere.
+# Fresh install into an empty folder: .github/workflows/fresh-install.yml, on a machine with no One on it (install ok,
+# the empty folder, the pinned engine commit, KeePass, the tools Python). It was a block no venue could run.
 
-part 1 "Your files and settings are production"
-mkdir -p "$T/prod"
-check "a test run as your real One refuses and does nothing" bash -c "ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $BIN --test-connections-open 1 | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ]"
-# Nov 9, 2026: a render run as the real One wrote assistantName = "Elias" into the person's settings.
-defaults export ai.forjado.one "$T/prod/defaults.before" >/dev/null 2>&1 || : > "$T/prod/defaults.before"
-for r in --render-routines --render-world --render-switch-ai; do
-  check "a render as your real One refuses ($r)" bash -c "ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $BIN $r $T/prod/r | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ] && ! ls $T/prod/r* >/dev/null 2>&1"
-done
-defaults export ai.forjado.one "$T/prod/defaults.after" >/dev/null 2>&1 || : > "$T/prod/defaults.after"
-check "renders and tests left your real settings exactly as they were" cmp -s "$T/prod/defaults.before" "$T/prod/defaults.after"
-check "a test copy keeps to its own world (with a scratch folder)" bash -c "ONE_SUPPORT_DIR=$T/prod $TBIN --test-production | tee $T/prod/out.txt | grep -q '^production ok'"
-grep "✗" "$T/prod/out.txt" 2>/dev/null | sed 's/^/    /'
-check "a test copy keeps to its own world (no folder given)" bash -c "env -u ONE_SUPPORT_DIR $TBIN --test-production | grep -q '^production ok'"
-
-# The gate that was widened in PER-33, both ways round. Every check above runs with GITHUB_ACTIONS
-# set, so "neither variable set, therefore refuse" was executed nowhere at all, and the claim that
-# ONE_LIVE_CHECK does not relax the two production refusals was asserted by nothing. If a later edit
-# folds the bundle-id guard into the CI branch, or makes the live check default to true, these go red.
-check "a test with no CI and no live check refuses" bash -c "env -u GITHUB_ACTIONS -u ONE_LIVE_CHECK ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $TBIN --test-production | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ]"
-check "a live check still refuses to run as your real One" bash -c "ONE_LIVE_CHECK=jobs-check.sh ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $BIN --test-connections-open 1 | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ]"
-# tools/ci-only.sh unlocks ONE script, by name, and only one that says it is owner-only: an export
-# left in a shell must not open tools/preflight.sh, which writes this Mac's own One folder.
-check "ONE_LIVE_CHECK=1 does not unlock preflight itself" bash -c "env -u GITHUB_ACTIONS ONE_LIVE_CHECK=1 tools/preflight.sh 2>&1 | grep -q '^refusing'"
-check "a live check's name does not unlock a different script" bash -c "env -u GITHUB_ACTIONS ONE_LIVE_CHECK=jobs-check.sh tools/preflight.sh 2>&1 | grep -q '^refusing'"
-# 0.9.74: "reset onboarding" emptied `helpers` and a finished "Message history" helper vanished.
-check "reset onboarding clears setup settings only, never helpers, bubbles or the shelf (the 0.9.74 incident)" bash -c "tools/reset-check.sh --no-build | tee $T/reset.txt | grep -q '^reset: all checks passed'"
-grep "✗" "$T/reset.txt" 2>/dev/null | sed 's/^/    /'
+. tools/preflight-production.sh  # part 1 "Your files and settings are production" (its own file: length)
 made_list > "$T/made.after"; shelf_list > "$T/shelf.after"
 check "no file in your Made by folder went missing" bash -c "[ -z \"\$(comm -23 '$T/made.before' '$T/made.after')\" ]"
 check "no card on your Ready for you shelf went missing" bash -c "[ -z \"\$(comm -23 '$T/shelf.before' '$T/shelf.after')\" ]"
+
+part 4 "Lots of helpers survive restarts (it ran beside the checks above)"
+if [ $QUICK = 0 ]; then
+  check_later hs "$HS_DESC"
+  grep "✗" "$T/hs.txt" 2>/dev/null | sed 's/^/    /'
+  grep -q "helpers-check ok" "$T/hs.txt" 2>/dev/null || grep -q "✗" "$T/hs.txt" 2>/dev/null || tail -12 "$T/hs.txt" 2>/dev/null | sed 's/^/    /'  # cut off with no ✗: show where
+fi
+
+part 3 "A real hidden Chrome keeps its sign-ins (it ran beside the checks above)"
+check_later live "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)"
+grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
+
+part 2 "Backup to GitHub (it ran beside the checks above)"
+check_later ghb "$GHB_DESC"
+grep "✗" "$T/ghb/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part "$ONLY" "Your live One"
 GW_AFTER=$(gw_id)

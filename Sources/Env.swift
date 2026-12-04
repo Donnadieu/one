@@ -59,7 +59,7 @@ enum Env {
     static func vars() -> [String: String] {
         var e = ProcessInfo.processInfo.environment
         let h = NSHomeDirectory()
-        e["PATH"] = "\(engineDir.path)/.hermes/bin:\(h)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        e["PATH"] = "\(engineDir.path)/.hermes/bin:\(support.path)/bin:\(h)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         if Demo.on {  // only what the demo's engine needs; no ssh agent, tokens or the owner's name (Demo.swift)
             e = Demo.engineVars(e)
             e["PATH"] = Demo.path(engine: engineDir)
@@ -80,6 +80,10 @@ enum Env {
         let op = support.appendingPathComponent("op")
         try? FileManager.default.createDirectory(at: op, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         e["OP_CONFIG_DIR"] = op.path
+        // Nor can it read the 1Password app's settings file (another app's container), so it never sees that
+        // "Integrate with 1Password CLI" is on; this tells it to ask the app. One's own `op` (OPInstall) sits in
+        // One's folder: on the engine's PATH after its own tools.
+        e["OP_BIOMETRIC_UNLOCK_ENABLED"] = "true"
         // Hermes records which phone bot is in use under ~/.local/state, which the folder lock closes,
         // so the bot never connected. Keep that record in One's own home (also apart from any other Hermes).
         e["HERMES_GATEWAY_LOCK_DIR"] = hermesHome.appendingPathComponent("gateway-locks").path

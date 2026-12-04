@@ -135,6 +135,11 @@ person's own Mac, not about a server One's team operates.
   ran all its runs moves to the Finished list, and a missed time is a calm "Missed" mark. Checked by preflight
   "Routines" (`One --test-routines`). Run again on a finished routine can be refused by the engine's lifecycle guard
   (a prompt naming an iCloud path, as Argo's does); then the card hands the job, already approved, to the assistant.
+- Dec 4 2026: "Daily posts" worked and was logged failed (cause Other) with a fixer started for nothing: One read
+  jobs.json in the second the engine's `last_status` was `delivery_queued` (the run handed its message to the send
+  queue; `cron/delivery_outcome.py` makes it `ok` or `delivery_failed` a second later). `Routines.failedRecord` and the
+  nightly review's failing-routine line now read `delivery_queued` as worked; an error or `blocked_config` still fails.
+  Checked by `RoutineCareCheck` part 12 (`One --test-routine-care`) and `One --test-improve`, both red first.
 
 A requirement with no row above, or a row saying NOT YET ENFORCED, is a real
 gap: file it in `docs/exec-plans/tech-debt-tracker.md` rather than assuming

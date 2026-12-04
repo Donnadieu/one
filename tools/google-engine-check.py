@@ -1,6 +1,5 @@
 """Run by tools/google-engine-check.sh (CI only): One's Google wiring against the pinned engine's own skill."""
 import datetime
-import json
 import os
 import re
 import subprocess

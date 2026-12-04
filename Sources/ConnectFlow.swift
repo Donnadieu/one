@@ -84,7 +84,8 @@ struct ConnectFlow {
     }
     var googleReady: @MainActor () -> Bool = { GoogleSignIn.ready }
     var googleSignIn: @MainActor () async -> GoogleSignIn.Result? = { await GoogleSignIn.run() }
-    var mailAccounts: @MainActor () async -> [MailAccount] = { await Task.detached { Bridge.mailAccountList() }.value }
+    /// nil = Mail wouldn't answer One (the Mac's Automation permission is off, or Mail itself failed).
+    var mailAccounts: @MainActor () async -> [MailAccount]? = { await Task.detached { Bridge.mailAccountRead() }.value }
     var readOne: @MainActor (MailAccount) async -> String? = { a in await Task.detached { Bridge.oneSubject(a) }.value }
     var calendarAllowed: @MainActor () async -> Bool = { await Bridge.askCalendar() }
     var calendarAccounts: @MainActor () async -> Int = { await Task.detached { Bridge.calendarAccounts }.value }
@@ -92,6 +93,13 @@ struct ConnectFlow {
     var say: @MainActor (String) -> Void = { line in Task { _ = await Speaker.shared.sayNow(line) } }
     var pause: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(3)) }
     var tries = 200  // 3 s apart: 10 minutes to add an account
+
+    /// What the big Connect button on a tile connects; nil = no Connect button (Disconnect only).
+    /// `connected` = the choices a real check says are on for that tile.
+    static func button(_ id: String, _ state: String, _ option: String?, _ connected: [String]) -> String? {
+        guard state == "off" else { return nil }
+        return option ?? ConnectionsWorld.how[id]?.first ?? id
+    }
 
     static func route(_ id: String, _ with: String, googleReady: Bool) -> ConnectRoute {
         if with.hasPrefix("Something") { return .other }
@@ -153,7 +161,7 @@ struct ConnectFlow {
         let name = MailProvider.title(with)
         let via = with == "Mac Mail" ? "Mac Mail" : "\(name) through Mac Mail"
         note("Connecting \(via) on this Mac.")
-        func found() async -> MailAccount? { await mailAccounts().first { MailProvider.matches(with, $0) } }
+        func found() async -> MailAccount? { (await mailAccounts() ?? []).first { MailProvider.matches(with, $0) } }
         var acct = await found()
         if acct == nil {
             openAccounts()
@@ -220,7 +228,9 @@ struct ConnectFlow {
 
 extension Bridge {
     /// Every account in the Mac's Mail app, with its kind, server and addresses (empty when Mail can't be read).
-    static func mailAccountList() -> [MailAccount] {
+    static func mailAccountList() -> [MailAccount] { mailAccountRead() ?? [] }
+    /// The same, but nil when Mail wouldn't answer (Automation permission off, or Mail failed): never mistaken for no account.
+    static func mailAccountRead() -> [MailAccount]? {
         let src = """
             set out to ""
             set AppleScript's text item delimiters to ","
@@ -244,7 +254,7 @@ extension Bridge {
             end tell
             return out
             """
-        return parseAccounts(applescript(src) ?? "")
+        return applescript(src).map { parseAccounts($0) }
     }
     /// One line per account: name, kind, server, addresses (comma-separated), split by tabs.
     static func parseAccounts(_ s: String) -> [MailAccount] {

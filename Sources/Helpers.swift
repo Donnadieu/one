@@ -38,6 +38,7 @@ struct Helper: Identifiable, Codable {
     var seen: Bool?  // false: finished and not opened yet (orange until they tap it). nil = from before this existed: seen.
     var lastStepAt: Date?  // when it last started a step (its trail file says so)
     var routine: UUID?  // sent for a good morning / status report: the assistant gives one combined report when the batch is done
+    var watching: String?  // a "Watch (every 10m):" job with Hermes's loop set on its conversation (HelperWatch.swift)
     var lookOnly: Bool?  // its job said "Look only:": the engine blocks saving, pushing, releasing, installing, posting (LookOnly.swift)
     var repos: [String]?  // git repos it works in directly (HelperRepos.swift); nil = from before this existed
     var stopping: Bool?  // stopped, its tree still closing: "Stopping… N programs left" (JobTree.swift)
@@ -138,6 +139,7 @@ enum Helpers {
     /// A job that starts with "Goal:" goes out as a standing goal (Goals.swift): the engine sets it from its /goal line.
     static func brief(assistant: String, user: String, task: String) -> String {
         let b = job(assistant: assistant, user: user, task: task)
+        if HelperWatch.parse(task) != nil { return b + HelperWatch.briefNote }  // Hermes re-checks it (HelperWatch.swift)
         return Goals.helperGoal(task).map { Goals.helperPrompt(goal: $0.goal, turns: $0.turns, brief: b) } ?? b
     }
     static func job(assistant: String, user: String, task: String) -> String {

@@ -49,7 +49,7 @@ enum HelperStopCheck {
         }
         Access.override = []
         Persona.write(assistant: "Ava", user: "Omar", connections: [], passwords: "ask each time")
-        Engine.shared.onPermission = { _, opts, ans in ans(opts.first { $0.0.hasPrefix("allow") }?.0) }
+        Engine.shared.onAsk = { a in a.answer(a.clarify ? "" : a.options.first?.0) }  // a live check says yes itself
         if let e = await Engine.shared.start() {
             print("FAIL engine didn't start: \(e)")
             return false

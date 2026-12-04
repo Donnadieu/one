@@ -33,43 +33,48 @@ enum Installer {
         p.arguments = ["--install"]
         try? p.run()
     }
-    /// One's additions to the engine (the KeePass password backend). Copies keepass.py and registers it
-    /// in base.py by a small text patch, so it survives engine reinstalls and new installs. Safe to run often.
-    /// True when the engine already has KeePass plugged in (what applyOverlay sets up).
+    /// KeePass is a Hermes login-backend plugin (`one-keepass`, Hermes's `ctx.register_login_backend`): its files go in
+    /// the engine home's plugins folder and Hermes's own files stay as Hermes wrote them, so an engine update is a pin
+    /// change, not a repair (Hermes audit fix 9). Turning it on (plugins.enabled, vault.keepass.enabled) is
+    /// `KeePassPlugin.sync`. True when the engine home has it.
     static var keepassWired: Bool {
-        let vb = Env.engineDir.appendingPathComponent("agent/vault_backends")
-        let base = (try? String(contentsOf: vb.appendingPathComponent("base.py"), encoding: .utf8)) ?? ""
-        return base.contains("KeePassLoginBackend") && FileManager.default.fileExists(atPath: vb.appendingPathComponent("keepass.py").path)
+        let d = Env.hermesHome.appendingPathComponent("plugins/one-keepass")
+        return ["__init__.py", "backend.py", "plugin.yaml"].allSatisfy { FileManager.default.fileExists(atPath: d.appendingPathComponent($0).path) }
     }
+    /// Text an older One added to Hermes's base.py, and what was there before.
+    static let oldKeePassPatch = [
+        (
+            "    from agent.vault_backends.keepass import KeePassLoginBackend\n    return (OnePasswordLoginBackend, BitwardenLoginBackend, KeePassLoginBackend)",
+            "    return (OnePasswordLoginBackend, BitwardenLoginBackend)"
+        ),
+        (
+            "    if name == \"keepass\":\n        from agent.vault_backends.keepass import find_cli\n        return find_cli(section if isinstance(section, dict) else {}) is not None and bool((section or {}).get(\"database\"))\n",
+            ""
+        ),
+    ]
     @discardableResult static func applyOverlay() -> Bool {
         SkillWalkFix.apply()  // the engine's skill walks skip a folder already walked (LinkGuard.swift)
         let fm = FileManager.default
         let vb = Env.engineDir.appendingPathComponent("agent/vault_backends")
-        guard let src = Bundle.main.url(forResource: "keepass", withExtension: "py"),
-            fm.fileExists(atPath: vb.path)
-        else { return false }
-        let dst = vb.appendingPathComponent("keepass.py")
-        if (try? Data(contentsOf: dst)) != (try? Data(contentsOf: src)) {
-            try? fm.removeItem(at: dst)
-            try? fm.copyItem(at: src, to: dst)
-        }
+        guard let src = Bundle.main.url(forResource: "one-keepass", withExtension: nil), fm.fileExists(atPath: vb.path) else { return false }
+        // An older One's patch comes back out: Hermes reserves a built-in name, so the plugin needs base.py as shipped.
         let basef = vb.appendingPathComponent("base.py")
-        guard var t = try? String(contentsOf: basef, encoding: .utf8) else { return false }
-        if t.contains("KeePassLoginBackend") { return true }
-        let r1 = "    return (OnePasswordLoginBackend, BitwardenLoginBackend)"
-        let r2 = "    if name == \"onepassword\":"
-        guard t.contains(r1), t.contains(r2) else { return false }
-        t = t.replacingOccurrences(
-            of: r1,
-            with:
-                "    from agent.vault_backends.keepass import KeePassLoginBackend\n    return (OnePasswordLoginBackend, BitwardenLoginBackend, KeePassLoginBackend)"
-        )
-        t = t.replacingOccurrences(
-            of: r2,
-            with:
-                "    if name == \"keepass\":\n        from agent.vault_backends.keepass import find_cli\n        return find_cli(section if isinstance(section, dict) else {}) is not None and bool((section or {}).get(\"database\"))\n"
-                + r2)
-        return (try? t.write(to: basef, atomically: true, encoding: .utf8)) != nil
+        if var b = try? String(contentsOf: basef, encoding: .utf8), b.contains("KeePassLoginBackend") {
+            for (added, was) in oldKeePassPatch { b = b.replacingOccurrences(of: added, with: was) }
+            guard !b.contains("KeePassLoginBackend"), (try? b.write(to: basef, atomically: true, encoding: .utf8)) != nil else { return false }
+        }
+        try? fm.removeItem(at: vb.appendingPathComponent("keepass.py"))  // the old copy, now the plugin's backend.py
+        let dst = Env.hermesHome.appendingPathComponent("plugins/one-keepass")
+        try? fm.createDirectory(at: dst, withIntermediateDirectories: true)
+        for f in ["__init__.py", "backend.py", "plugin.yaml"] {
+            let a = src.appendingPathComponent(f)
+            let b = dst.appendingPathComponent(f)
+            if (try? Data(contentsOf: b)) != (try? Data(contentsOf: a)) {
+                try? fm.removeItem(at: b)
+                guard (try? fm.copyItem(at: a, to: b)) != nil else { return false }
+            }
+        }
+        return true
     }
     /// Hook appended to the engine's `tools/browser_vault_tool.py`: it loads One's human-step hand-off
     /// (`tools/one_human_step.py`, copied next to it) and never breaks the vault if that fails.

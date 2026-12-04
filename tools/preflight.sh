@@ -463,6 +463,11 @@ grep "✗" "$T/sk/out.txt" 2>/dev/null | sed 's/^/    /'
 # Home glass: tools/glass-check.sh (`make glass`), owner-only: a runner has no compositing window server, so every
 # reading comes back blur -1.0 (it used to be a `[ $CI = 0 ]` line here, which every venue bypassed with --ci).
 
+part 1 "Status lines show in full (EK, Nov 30 2026: Connections cut its Always Allow step to one line)"
+mkdir -p "$T/sf"
+check "the line under Connect in Connections › Browser shows every line, inside the pop-up, at the usual and the smallest window" bash -c "ONE_SUPPORT_DIR=$T/sf $TBIN --test-status-fit | tee $T/sf/out.txt | grep -q '^status fit ok'"
+grep -E "PASS|FAIL" "$T/sf/out.txt" 2>/dev/null | sed 's/^/    /'
+
 part 1 "Long messages and pastes"
 if true; then  # a real window on the CI runner's own screen
   mkdir -p "$T/lp"
@@ -540,33 +545,7 @@ grep "✗" "$T/rcare/out.txt" 2>/dev/null | sed 's/^/    /'
 # Fresh install into an empty folder: .github/workflows/fresh-install.yml, on a machine with no One on it (install ok,
 # the empty folder, the pinned engine commit, KeePass, the tools Python). It was a block no venue could run.
 
-part 1 "Your files and settings are production"
-mkdir -p "$T/prod"
-check "a test run as your real One refuses and does nothing" bash -c "ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $BIN --test-connections-open 1 | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ]"
-# Nov 9, 2026: a render run as the real One wrote assistantName = "Elias" into the person's settings.
-defaults export ai.forjado.one "$T/prod/defaults.before" >/dev/null 2>&1 || : > "$T/prod/defaults.before"
-for r in --render-routines --render-world --render-switch-ai; do
-  check "a render as your real One refuses ($r)" bash -c "ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $BIN $r $T/prod/r | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ] && ! ls $T/prod/r* >/dev/null 2>&1"
-done
-defaults export ai.forjado.one "$T/prod/defaults.after" >/dev/null 2>&1 || : > "$T/prod/defaults.after"
-check "renders and tests left your real settings exactly as they were" cmp -s "$T/prod/defaults.before" "$T/prod/defaults.after"
-check "a test copy keeps to its own world (with a scratch folder)" bash -c "ONE_SUPPORT_DIR=$T/prod $TBIN --test-production | tee $T/prod/out.txt | grep -q '^production ok'"
-grep "✗" "$T/prod/out.txt" 2>/dev/null | sed 's/^/    /'
-check "a test copy keeps to its own world (no folder given)" bash -c "env -u ONE_SUPPORT_DIR $TBIN --test-production | grep -q '^production ok'"
-
-# The gate that was widened in PER-33, both ways round. Every check above runs with GITHUB_ACTIONS
-# set, so "neither variable set, therefore refuse" was executed nowhere at all, and the claim that
-# ONE_LIVE_CHECK does not relax the two production refusals was asserted by nothing. If a later edit
-# folds the bundle-id guard into the CI branch, or makes the live check default to true, these go red.
-check "a test with no CI and no live check refuses" bash -c "env -u GITHUB_ACTIONS -u ONE_LIVE_CHECK ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $TBIN --test-production | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ]"
-check "a live check still refuses to run as your real One" bash -c "ONE_LIVE_CHECK=jobs-check.sh ONE_SUPPORT_DIR=$T/prod perl -e 'alarm 30; exec @ARGV' $BIN --test-connections-open 1 | grep -q '^refusing' && [ \${PIPESTATUS[0]} = 2 ]"
-# tools/ci-only.sh unlocks ONE script, by name, and only one that says it is owner-only: an export
-# left in a shell must not open tools/preflight.sh, which writes this Mac's own One folder.
-check "ONE_LIVE_CHECK=1 does not unlock preflight itself" bash -c "env -u GITHUB_ACTIONS ONE_LIVE_CHECK=1 tools/preflight.sh 2>&1 | grep -q '^refusing'"
-check "a live check's name does not unlock a different script" bash -c "env -u GITHUB_ACTIONS ONE_LIVE_CHECK=jobs-check.sh tools/preflight.sh 2>&1 | grep -q '^refusing'"
-# 0.9.74: "reset onboarding" emptied `helpers` and a finished "Message history" helper vanished.
-check "reset onboarding clears setup settings only, never helpers, bubbles or the shelf (the 0.9.74 incident)" bash -c "tools/reset-check.sh --no-build | tee $T/reset.txt | grep -q '^reset: all checks passed'"
-grep "✗" "$T/reset.txt" 2>/dev/null | sed 's/^/    /'
+. tools/preflight-production.sh  # part 1 "Your files and settings are production" (its own file: length)
 made_list > "$T/made.after"; shelf_list > "$T/shelf.after"
 check "no file in your Made by folder went missing" bash -c "[ -z \"\$(comm -23 '$T/made.before' '$T/made.after')\" ]"
 check "no card on your Ready for you shelf went missing" bash -c "[ -z \"\$(comm -23 '$T/shelf.before' '$T/shelf.after')\" ]"

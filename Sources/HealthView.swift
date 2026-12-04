@@ -75,10 +75,11 @@ struct HealthLineIn: View {
                     } else {
                         Circle().fill(b.critical ? HealthLook.warm : WorldLook.cream.opacity(0.55)).frame(width: 6, height: 6)
                     }
-                    Text(l.text).font(.system(size: 12)).foregroundStyle(WorldLook.cream.opacity(0.72)).lineLimit(1)
+                    Text(l.text).font(.system(size: 12)).foregroundStyle(WorldLook.cream.opacity(0.72)).lineLimit(2).fixedSize(
+                        horizontal: false, vertical: true)
                     if l.more > 0 { Text("· \(l.more) more").font(.system(size: 12)).foregroundStyle(WorldLook.cream.opacity(0.4)).fixedSize() }
                 }
-                .padding(.horizontal, 10).frame(height: 24).contentShape(Rectangle())
+                .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help("See what's slowing your Mac").transition(.opacity)
             .accessibilityLabel(l.text + (l.more > 0 ? ", and \(l.more) more" : ""))

@@ -13,8 +13,7 @@ import UniformTypeIdentifiers
 
 final class OneDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // A test or a render prints one line at a time, even into a file or a pipe: CI's log then stamps each line
-        // with the moment it happened, so a slow check shows where its time goes (buffered, it all came at the end).
+        // A test or a render prints one line at a time, even into a pipe, so CI's log stamps each line when it happened.
         if CommandLine.arguments.contains(where: { $0.hasPrefix("--test") || $0.hasPrefix("--render") }) {
             setvbuf(stdout, nil, _IOLBF, 0)
         }
@@ -226,6 +225,7 @@ struct Entry {
         if let code = MyChrome.cli(args) ?? StorageCLI.run(args) ?? RoutineCare.cli(args) { exit(code) }  // brain storage: StorageCLI.swift
         SelectCheck.main(args)  // `--test-select`: a test copy only
         FolderSheetCheck.main(args)  // `--test-folders-fit`: a test copy only
+        StatusFitCheck.main(args)  // `--test-status-fit`: a test copy only
         Diagnostics.main(args)  // `--test-glass`, `--test-voice-stress`, `--crash-line <pid>` (Diagnostics.swift)
         if let k = args.firstIndex(of: "--test-connections-open") {
             TestWorld.enter()  // a test copy only: one window, the Connections sheet opened in it
@@ -410,14 +410,16 @@ struct Entry {
                     ("message-history", MessageHistoryRender.scene(open: true)), ("message-history-closed", MessageHistoryRender.scene(open: false)),
                 ]
                 for (name, v) in views + HelperStopScene.renders
-                    + (GoalRender.names + BotsRender.names + BugRender.names).map { ($0, AnyView(EmptyView())) }
+                    + (GoalRender.names + BotsRender.names + BugRender.names + StatusFitCheck.names).map { ($0, AnyView(EmptyView())) }
                 {
                     if name.hasPrefix("rooms-") {
                         RoomsRender.png(v, "\(out)-\(name).png")
                         print("wrote \(out)-\(name).png")
                         continue
                     }
-                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) || BugRender.draw(name, out) {
+                    if LongMessageRender.draw(name, out) || GoalRender.draw(name, out) || BotsRender.draw(name, out) || BugRender.draw(name, out)
+                        || StatusFitCheck.draw(name, out)
+                    {
                         continue
                     }
                     if name.hasPrefix("home-") {
@@ -489,8 +491,7 @@ struct Entry {
             runHeadless { exit(await EngineUpgradeCheck.run()) }
         }
         if args.contains("--install-test") {
-            // Fresh-user test: set ONE_SUPPORT_DIR to an empty folder and OPENROUTER_API_KEY.
-            // Without ONE_SUPPORT_DIR it would switch the person's real One to a test model (it did once).
+            // Fresh-user test: needs ONE_SUPPORT_DIR (an empty folder) and OPENROUTER_API_KEY, or it switches the real One.
             guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {
                 print("refusing: set ONE_SUPPORT_DIR to an empty folder first")
                 exit(2)

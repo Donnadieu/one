@@ -175,11 +175,8 @@ enum Installer {
             logger.warning("one_account_usage not installed: %s", _one_exc)
 
         """
-    @discardableResult static func applyUsageMeter() -> Bool {
-        hook(
-            "agent", "one_account_usage", into: "account_usage.py", mark: "_one_account_usage_install", text: usageHook,
-            needs: ["def _usage_windows(", "def _fetch_anthropic_account_usage(", "\"utilization\"", "logger = "])
-    }
+    /// Now a Hermes plugin (UsageMeterPlugin.swift); the hook text stays here only to take an older One's copy back out.
+    @discardableResult static func applyUsageMeter() -> Bool { UsageMeterPlugin.apply() }
     /// Hook appended to the engine's `cron/scheduler.py`: a routine's streamed reply quiet for 4 minutes is cut off,
     /// and a turn that ends on the model waits for the AI and runs again with its work so far (`cron/one_routine_stall.py`).
     /// Nov 25 and 27 2026: routines sat 11 to 72 minutes on a dead reply, then failed and lost every step.
@@ -203,7 +200,7 @@ enum Installer {
     static func hooksReport() -> String {
         (applyHumanStep() ? "human-step overlay ok" : "human-step overlay failed") + "\n"
             + (applyGoals() ? "goals overlay ok" : "goals overlay failed") + "\n"
-            + (applyUsageMeter() ? "usage overlay ok" : "usage overlay failed") + "\n"
+            + (applyUsageMeter() ? "usage plugin ok" : "usage plugin failed") + "\n"
             + (applyRoutineStall() ? "routine stall overlay ok" : "routine stall overlay failed") + "\n"
             + (applyOnePasswordApp() ? "1password overlay ok" : "1password overlay failed") + "\n"
             + (applyRPC() ? "rpc overlay ok" : "rpc overlay failed")
@@ -511,82 +508,5 @@ final class SignIn: @unchecked Sendable {
             return "\(provider) isn't signed in properly on my end."
         }
         return "\(provider) didn't answer (\(err))."
-    }
-}
-
-/// Sign in with Google from One itself: a small Python helper opens the browser and saves the login
-/// where the Google skill reads it (hermes/google_tokens/<email>.json). Returns the email, or nil.
-enum GoogleSignIn {
-    /// On by default. The Google app is published but unverified: people see Google's "not verified" screen once,
-    /// and at most 100 people can sign in until Google's review. Without the bundled client file it falls back to the Mac's accounts.
-    static var enabled: Bool {
-        UserDefaults.standard.bool(forKey: "googleSignIn") && Bundle.main.url(forResource: "google_client_secret", withExtension: "json") != nil
-    }
-    static var venv: URL { Env.support.appendingPathComponent("tools-venv") }
-    static func ensureVenv() -> Bool {
-        let py = venv.appendingPathComponent("bin/python")
-        if FileManager.default.isExecutableFile(atPath: py.path),
-            shell(py.path, ["-c", "import google_auth_oauthlib, googleapiclient"]) == 0
-        {
-            return true
-        }
-        let tools = Env.hermesHome.appendingPathComponent("tools")
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: tools.path)) ?? []
-        guard let uvDir = names.first(where: { $0.hasPrefix("uv-") }), let pyDir = names.first(where: { $0.hasPrefix("python-") }) else {
-            return false
-        }
-        let uv = tools.appendingPathComponent("\(uvDir)/uv").path
-        guard shell(uv, ["venv", "-q", "--python", tools.appendingPathComponent("\(pyDir)/bin/python3").path, venv.path]) == 0 else { return false }
-        var env = Env.vars()
-        env["VIRTUAL_ENV"] = venv.path
-        guard
-            shell(
-                uv,
-                [
-                    "pip", "install", "-q", "google-api-python-client", "google-auth-oauthlib", "google-auth-httplib2", "websockets", "requests",
-                    "pyyaml",
-                ], env: env) == 0
-        else { return false }
-        linkTools()
-        return true
-    }
-    /// Skills call `$HOME/.cache/one-py/bin/python`: a path with no spaces that points at One's tools Python.
-    static func linkTools() {
-        guard !Env.selfTest, ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] == nil else { return }
-        let link = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".cache/one-py")
-        try? FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == venv.path { return }
-        try? FileManager.default.removeItem(at: link)
-        try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: venv)
-    }
-    @discardableResult static func shell(_ exe: String, _ args: [String], env: [String: String]? = nil, out: Pipe? = nil) -> Int32 {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = args
-        if let env { p.environment = env }
-        p.standardOutput = out ?? FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return -1 }
-        p.waitUntilExit()
-        return p.terminationStatus
-    }
-    static func run() async -> String? {
-        await withCheckedContinuation { c in
-            DispatchQueue.global().async {
-                guard let script = Bundle.main.url(forResource: "google_signin", withExtension: "py"),
-                    let secret = Bundle.main.url(forResource: "google_client_secret", withExtension: "json")
-                        ?? Optional(Env.hermesHome.appendingPathComponent("google_client_secret.json")),
-                    FileManager.default.fileExists(atPath: secret.path), ensureVenv()
-                else {
-                    c.resume(returning: nil)
-                    return
-                }
-                let o = Pipe()
-                let rc = shell(venv.appendingPathComponent("bin/python").path, ["-I", script.path, secret.path, Env.hermesHome.path], out: o)
-                let txt = String(decoding: o.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                let email = (try? JSONSerialization.jsonObject(with: Data(txt.utf8)) as? [String: String])?["email"]
-                c.resume(returning: rc == 0 ? email : nil)
-            }
-        }
     }
 }

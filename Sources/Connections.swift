@@ -72,7 +72,7 @@ enum Bridge {
         let cmd = rest.first ?? "help"
         func out(_ s: String) { print(s) }
         if a[k] == "--cal" {
-            guard calendarOK else {
+            guard calendarOK && !MacCalendar.off else {  // off: they pressed Disconnect, whatever the Mac still allows
                 out("Calendar isn't connected yet. Tell them to open One and tap Connect next to Calendar.")
                 return 3
             }
@@ -216,19 +216,33 @@ enum Bridge {
     static let mailCommands = ["accounts", "list", "read", "search", "draft"]
     static let mailHelp = "Mail commands: accounts, list [n], read ID, search WORDS, draft TO SUBJECT BODY (opens a draft; never sends)"
 
-    /// Told to the assistant every turn, so it knows what's connected and how to use it.
+    /// Told to the assistant every turn, so it knows what's connected and how to use it. Only what a real check
+    /// found (MailCalendarCheck.swift), never a saved label.
     static var note: String {
         var parts: [String] = []
         let fake = FakeMail.path != nil  // a test inbox: nothing else from this Mac
-        if calendarOK && !fake {
+        let v = fake ? [:] : MailCalendarCheck.stored()
+        if calendarOK && !MacCalendar.off && !fake {
             parts.append(
                 "CALENDAR is connected: run `\(exe) --cal list 7` (next 7 days), `--cal add \"title\" 2026-10-24T15:00 2026-10-24T16:00`, `--cal remove ID`, `--cal calendars`. Before adding, check for clashes and say them. Adding to their own calendar is fine on your own; inviting other people needs their yes."
             )
         }
-        if fake || UserDefaults.standard.bool(forKey: "mailConnected") {
+        let google = [v["gmail"], v["google-calendar"]].compactMap { $0 }.filter(\.on)
+        if !google.isEmpty {
+            let who = Array(Set(google.flatMap(\.who))).sorted()
+            let per = who.contains { !$0.isEmpty } ? " and GOOGLE_ACCOUNT=<that email> (one token per account in google_tokens/)" : ""
             parts.append(
-                "EMAIL is connected through the Mail app: `\(exe) --mail list 15`, `--mail read ID`, `--mail search WORDS`, `--mail draft TO SUBJECT BODY`. You can never send: draft opens in Mail and they press Send. Never claim you sent anything."
+                "\(google.map { $0.line }.joined(separator: "; ")), checked: use Hermes's google-workspace skill with HERMES_HOME=\"\(Env.hermesHome.path)\"\(per). Read freely; sending an email or inviting people needs their yes first."
             )
+        }
+        if fake || v["mac-mail"]?.on == true {
+            let with = UserDefaults.standard.string(forKey: "mailWith").map { $0 == "Mac Mail" ? "" : " (\($0))" } ?? ""
+            parts.append(
+                "EMAIL\(with) is connected through the Mail app: `\(exe) --mail list 15`, `--mail read ID`, `--mail search WORDS`, `--mail draft TO SUBJECT BODY`. You can never send: draft opens in Mail and they press Send. Never claim you sent anything."
+            )
+        }
+        for (k, x) in v.sorted(by: { $0.key < $1.key }) where k.hasPrefix("browser:") && !x.on {
+            parts.append("\(x.line) If they ask for it, say so plainly with that fix; never try it silently.")
         }
         return parts.isEmpty
             ? "" : "\n\n(One app note, not from the user: " + parts.joined(separator: " ") + " Never tell them these can't be connected.)"
@@ -303,21 +317,18 @@ struct ConnectionsWorld: View {
     nonisolated static func connected() -> [String] {
         var c = ["Files", "Web"] + BackupCard.connectedIDs
         if MyChrome.connected { c.append("Browser") }  // only their Chrome's copy: another hidden browser must leave Connect tappable
-        for x in custom() where !c.contains(x.id) { c.append(x.id) }
-        if Bridge.calendarOK && Bridge.calendarAccounts > 0 { c.append("Calendar") }
-        if UserDefaults.standard.bool(forKey: "mailConnected") { c.append("Email") }
+        // Email and Calendar only after a real check (MailCalendarCheck.swift); a browser Gmail built together too.
+        for x in custom() where !c.contains(x.id) && !MailCalendarCheck.browserGoogle(x) { c.append(x.id) }
+        for x in mcpConnected(HermesConnections.configured()) where !c.contains(x) { c.append(x) }
+        for t in MailCalendarCheck.onTiles() where !c.contains(t) { c.append(t) }
         if UserDefaults.standard.string(forKey: "passwordsWith") != nil { c.append("Passwords") }
-        if UserDefaults.standard.bool(forKey: "googleConnected") {
-            if !c.contains("Email") { c.append("Email") }
-            if !c.contains("Calendar") { c.append("Calendar") }
-        }
         return ConnectionCheck.gate(c)  // shown only while its real check passes (ConnectionCheck.swift)
     }
     static let soon: Set<String> = ["Phone", "News"]
     static let how: [String: [String]] = [
-        "Email": ["Gmail", "Outlook", "iCloud", "Yahoo", "Something else…"],
+        "Email": ["Gmail", "Outlook", "iCloud", "Yahoo", "Mac Mail", "Something else…"],
         "Passwords": ["KeePass", "1Password", "Bitwarden", "Something else…"],
-        "Calendar": ["Google", "iCloud", "Outlook", "Something else…"],
+        "Calendar": ["Google", "Mac Calendar", "iCloud", "Outlook", "Something else…"],
         "Browser": ["Chrome", "Arc", "Something else…"],
         "Files": ["This Mac", "Something else…"],
         "Web": ["Built in", "Something else…"],
@@ -327,12 +338,13 @@ struct ConnectionsWorld: View {
     static let other = Node(
         id: "Something else", symbol: "plus", line: "Not on the list? Tell me what you use and we'll build it together.", voice: nil)
     /// The usual connections, anything built together under a new name, and "Something else" last.
-    static func nodes(_ made: [Custom] = custom()) -> [Node] {
+    static func nodes(_ made: [Custom] = custom(), mcp: [HermesConnections.MCP] = HermesConnections.configured()) -> [Node] {
         let known = Set(worldNodes.map(\.id))
         let extra = made.filter { !known.contains($0.id) }.map {
             Node(id: $0.id, symbol: "puzzlepiece.extension", line: "Built together with you: \($0.with).", voice: nil)
         }
-        return worldNodes + [BackupCard.node] + extra + [other]
+        let hermes = mcpNodes(mcp, known: known.union(extra.map(\.id)))  // set up in Hermes (ConnectionsHermes.swift)
+        return worldNodes + [BackupCard.node] + extra + hermes + [other]
     }
     func state(_ id: String) -> String {
         id == ConnectionsWorld.other.id ? "other" : on[id] != nil ? "on" : ConnectionsWorld.soon.contains(id) ? "soon" : "off"
@@ -379,7 +391,12 @@ struct ConnectionsWorld: View {
                 detail(sel).frame(height: 120).padding(.bottom, 22).onChange(of: [picked, option]) { ConnectionsWorld.seen?(picked, option) }
             }
         }.backupPopup($picked, m: m).preferredColorScheme(.dark)
-            .task { if fixedT == nil { await reload() } }
+            .task {
+                guard fixedT == nil else { return }
+                await reload()
+                await MailCalendarCheck.refresh(fresh: 60)  // a real check when it opens, at most once a minute
+                await reload()
+            }
     }
     /// Connect: things One can do itself (Calendar on this Mac, a KeePass file) happen right here.
     /// Everything else is handed to the assistant, which walks them through it in the chat
@@ -389,25 +406,6 @@ struct ConnectionsWorld: View {
         fix = nil
         if id == "Passwords" && (with == "1Password" || with == "Bitwarden") { return connectPasswords(with) }
         if id == "Passwords" && with == "KeePass" { return connectKeePass() }
-        if GoogleSignIn.enabled && ((id == "Email" && with == "Gmail") || (id == "Calendar" && with == "Google")) {
-            note = "Opening Google in your browser. Sign in there, then come back."
-            Task { @MainActor in
-                if let email = await GoogleSignIn.run() {
-                    UserDefaults.standard.set(true, forKey: "googleConnected")
-                    m.markConnected("Email")
-                    m.markConnected("Calendar")
-                    note = nil
-                    picked = nil
-                    close()
-                    await m.send(
-                        "I just signed in with Google as \(email). Gmail and Google Calendar are connected (use the google-workspace skill with GOOGLE_ACCOUNT=\(email)). Check my next 3 events and my unread count to make sure it works.",
-                        toNova: true)
-                } else {
-                    note = "Google sign-in didn't finish. Tap Connect to try again."
-                }
-            }
-            return
-        }
         if id == "Browser" && with == "Chrome" {
             note =
                 "Copying your Chrome's sign-ins (Chrome can stay open). If your Mac asks about \u{201C}Chrome Safe Storage\u{201D}, type your Mac password and click Always Allow."
@@ -422,67 +420,45 @@ struct ConnectionsWorld: View {
             return
         }
         if (id == "Email" || id == "Calendar") && !with.hasPrefix("Something") {
-            Task { @MainActor in await connectMacAccount(id, with) }
+            Task { @MainActor in await connectAccount(id, with) }
             return
         }
         let ask =
             with.hasPrefix("Something")
-            ? """
-            \(id == "Something else" ? "I want to connect something new to you, something that isn't on the Connections list." : "I want to connect my \(id) to something One doesn't support yet.") Let's build it together.
-            1. First tell me in one line: this is experimental, built by you, may break, use at my own risk.
-            2. Follow your connect-goal-first skill. First ask what I want to happen, and who does what (one question with tap-choices built from outcomes, like "You text me" or "You read my texts"). Say my goal back in one line and wait for my yes. Then ask what I use. Pick a way that does THAT goal (check who sends, who receives, from whose number or account), say up front what it can't do, and if nothing free fits, tell me the honest options and their cost. Find the simplest way in: an official app or command-line tool on this Mac, an API, an export file, or my own browser. Do every step you can yourself; only ask me for things only I can do (approve a login, pick a file).
-            3. Never put a password or code into this chat. Logins go through my password manager or the app's own sign-in. Still ask before any money, sending, posting or deleting.
-            4. Save it as a skill in skills/my-connections/<short-name>/SKILL.md (my goal, how it works, what it can't do, what's off-limits).
-            5. Test it in front of me: one real read-only check, or for a sending goal one test message I said yes to. Tell me plainly what worked, what didn't, and what that means for my goal.
-            6. Only if the test passed, add an entry to \(ConnectionsWorld.customFile.path) (a JSON list; keep existing entries): {"id": "\(id == "Something else" ? "<a short name for it, e.g. Smart home>" : id)", "with": "<what I use>", "skill": "my-connections/<short-name>", "tested": "<today YYYY-MM-DD>"}. That makes it show up in Connections tagged Experimental.
-            """
+            ? HermesConnections.somethingElseAsk(id)  // Hermes's catalogs first (ConnectionsHermes.swift)
             : MyChrome.ask(id, with)
                 ?? "Connect my \(id) using \(with). Walk me through it one step at a time, do every part you can yourself, and test it when we're done."
         close()
         Task { @MainActor in await m.send(ask, toNova: true) }
     }
-    /// Email and Calendar use the accounts already on this Mac. If there's none yet, One opens
-    /// Internet Accounts, says what to do, and watches until the account shows up (up to 10 minutes).
-    func connectMacAccount(_ id: String, _ with: String) async {
-        let isMail = id == "Email"
-        if !isMail {
-            guard await Bridge.askCalendar() else {
-                note = "Calendar is still off. Turn it on in System Settings › Privacy & Security › Calendars › One."
-                return
-            }
-        }
-        // The calendar count is a slow call to macOS: keep it off the main thread so the screen keeps moving while it waits.
-        func have() async -> Bool { isMail ? Bridge.mailAccounts > 0 : await Task.detached { Bridge.calendarAccounts > 0 }.value }
-        func done() {
-            if isMail { UserDefaults.standard.set(true, forKey: "mailConnected") }
+    /// Email and Calendar: each choice goes its own way (ConnectFlow.swift); the screen shows every line it says.
+    func connectAccount(_ id: String, _ with: String) async {
+        switch await ConnectFlow().run(id, with, note: { note = $0 }) {
+        case .connected(let line):
             m.markConnected(id)
-            note = nil
-            picked = nil
+            if MailProvider.google(with) { MailCalendarCheck.onTiles().forEach { m.markConnected($0) } }  // one Google sign-in, both
+            note = line
             Task { await reload() }
-            Task { _ = await Speaker.shared.sayNow(isMail ? "Got it. I can see your email now." : "Got it. I can see your calendar now.") }
+            Task { _ = await Speaker.shared.sayNow(line) }
+            NSApp.activate(ignoringOtherApps: true)
+        case .assistant(let ask):
+            close()
+            await m.send(ask, toNova: true)
+        case .failed(let line): note = line
         }
-        if await have() {
-            done()
-            return
-        }
-        NSWorkspace.shared.open(Bridge.accountsPage)
-        let who = (with == "Gmail" || with == "Google") ? "Google" : with
-        let what = isMail ? "Mail" : "Calendars"
-        let line = "In the window that just opened, click \(who), sign in, and keep \(what) switched on. I'll notice when it's done."
-        note = line
-        Task { _ = await Speaker.shared.sayNow(line) }
-        for _ in 0..<200 {
-            try? await Task.sleep(for: .seconds(3))
-            if await have() {
-                done()
-                NSApp.activate(ignoringOtherApps: true)
-                return
-            }
-        }
-        note = "I didn't see a new account yet. Tap Connect when you've added it."
     }
     func disconnect(_ id: String) {
         let d = UserDefaults.standard
+        if id == "Email" || id == "Calendar" {  // removes what One holds; the check then says off (MailCalendarCheck)
+            let only = option.flatMap { MailCalendarCheck.chips(id).contains($0) ? $0 : nil }
+            Task {
+                await MailCalendarCheck.disconnect(id, only: only)
+                option = nil
+                picked = nil
+                await reload()
+            }
+            return
+        }
         if ConnectionsWorld.custom().contains(where: { $0.id == id }) {
             ConnectionsWorld.removeCustom(id)
             picked = nil
@@ -498,9 +474,6 @@ struct ConnectionsWorld: View {
                 await MyChrome.disconnect()
                 await reload()
             }
-        case "Email", "Calendar":
-            d.set(false, forKey: "googleConnected")
-            d.set(false, forKey: "mailConnected")
         default: break
         }
         picked = nil
@@ -511,13 +484,13 @@ struct ConnectionsWorld: View {
             VStack(spacing: 12) {
                 let opts = options(n.id)
                 let mine = now.custom.first { $0.id == n.id }
+                let checked = MailCalendarCheck.chips(n.id)  // only what a real check found
                 if !opts.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(opts, id: \.self) { o in
                             let chosen =
                                 option == o || (option == nil && (mine?.with == o || UserDefaults.standard.string(forKey: "passwordsWith") == o))
-                                || (n.id == "Calendar" && o == "Google" && UserDefaults.standard.bool(forKey: "googleConnected"))
-                                || (n.id == "Email" && o == "Gmail" && UserDefaults.standard.bool(forKey: "googleConnected"))
+                                || (option == nil && checked.contains(o))
                                 || (n.id == "Browser" && o == "Chrome" && on[n.id] != nil) || (n.id == "Files" && o == "This Mac")
                                 || (n.id == "Web" && o == "Built in")
                             HStack(spacing: 5) {
@@ -553,7 +526,10 @@ struct ConnectionsWorld: View {
                     }
                 case "on":
                     HStack(spacing: 18) {
-                        if let mine {
+                        if let l = MailCalendarCheck.label(n.id) {
+                            Label("Connected · \(l)", systemImage: "checkmark").font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Color(hex: 0xBFE3CC)).lineLimit(2)
+                        } else if let mine {
                             Label("Experimental · built by \(m.name)\(mine.tested.map { ", tested \($0)" } ?? "")", systemImage: "flask")
                                 .font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color(hex: 0xE8C98A))
                         } else {
@@ -567,17 +543,20 @@ struct ConnectionsWorld: View {
                             WorldLook.cream.opacity(0.55))
                     }
                 case "off":
+                    let with = option ?? ConnectionsWorld.how[n.id]?.first ?? n.id
                     Button {
-                        connect(n.id, option ?? ConnectionsWorld.how[n.id]?.first ?? n.id)
+                        connect(n.id, with)
                     } label: {
-                        Text("Connect").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x141416))
+                        // Says which one it connects ("Connect Gmail"), so Gmail is never mistaken for Mac Mail.
+                        Text(with.hasPrefix("Something") || with == n.id ? "Connect" : "Connect \(with)").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0x141416))
                             .frame(minWidth: 150).padding(.vertical, 11).background(Capsule().fill(WorldLook.cream))
                     }.buttonStyle(.plain)
                 default:
                     Text("Not built yet. Tap Something else… to try building it together (experimental).").font(.system(size: 13)).foregroundStyle(
                         WorldLook.cream.opacity(0.5))
                 }
-                if let note {
+                if let note = note ?? (state(n.id) == "off" ? MailCalendarCheck.problem(n.id) : nil) {
                     Text(note).font(.system(size: 12.5)).foregroundStyle(Color(hex: 0xE8B48A)).multilineTextAlignment(.center).frame(maxWidth: 440)
                 }
                 fixButton

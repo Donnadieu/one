@@ -138,7 +138,7 @@ extension Model {
     }
     /// A step only they can do is waiting for this bot: the orange ring on its orb.
     func stepWaiting(_ h: Helper) -> Bool {
-        h.bot != nil && humanSteps.contains { BotRoute.owner($0, in: helpers, helperFor: BlockedAsk.helperFor) == h.id }
+        asking(h) || (h.bot != nil && humanSteps.contains { BotRoute.owner($0, in: helpers, helperFor: BlockedAsk.helperFor) == h.id })
     }
     /// Ready for you: everything but a private room's bot's files.
     var shelfShown: [ShelfItem] { BotRoute.shown(shelf, hiding: BotRoute.hidden) }

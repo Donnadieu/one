@@ -97,7 +97,8 @@ check "the keeper's launch agent bundled (runs One --keeper every minute)" bash 
 check "helper sounds bundled" bash -c "test -s $APP/Contents/Resources/chime-done.mp3 && test -s $APP/Contents/Resources/chime-yes.mp3"
 check "shipped skills bundled" bash -c "[ \"\$(cd skills && find . -name SKILL.md | sort)\" = \"\$(cd $APP/Contents/Resources/skills && find . -name SKILL.md | sort)\" ] && [ -n \"\$(find skills -name SKILL.md)\" ]"
 check "shipped skill descriptions are short (60 max)" bash -c "for f in \$(find skills -name SKILL.md); do d=\$(sed -n 's/^description: *//p' \$f | head -1); [ -n \"\$d\" ] && [ \${#d} -le 60 ] || { echo \"\$f\"; exit 1; }; done"
-check "no Google secret or sign-in in the app" bash -c "! ls $APP/Contents/Resources | grep -q google"
+# The Google sign-in step (google_signin.py) ships since 0.9.161 (Connections › Gmail); a Google sign-in key never does.
+check "no Google sign-in key in the app (the sign-in script ships, no key)" bash -c "! ls $APP/Contents/Resources | grep -q google_client_secret && ls $APP/Contents/Resources | grep -qx google_signin.py"
 check "no keys or tokens bundled" bash -c "! grep -rlI -E 'BEGIN (RSA |OPENSSH )?PRIVATE KEY|sk-ant-|ghp_[A-Za-z0-9]{20}' $APP/Contents/Resources"
 
 part 1 "KeePass overlay"
@@ -200,16 +201,22 @@ grep "✗" "$T/budget/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/phone"; check "hand-offs from the phone: one page only (taps, typing, Done; nothing else), sealed with a key only the link has, one phone, ends when done or on another site, audited without what was typed" bash -c "ONE_SUPPORT_DIR=$T/phone $TBIN --test-phone-handoff | tee $T/phone/out.txt | grep -q '^phone handoff ok'"
 grep "✗" "$T/phone/out.txt" 2>/dev/null | sed 's/^/    /'
 check "the usage meter bundled" test -f "$APP/Contents/Resources/usage_meter.py"
-check "with its percent overlay" test -f "$APP/Contents/Resources/one_account_usage.py"
+check "with its percent fix as a Hermes plugin" test -f "$APP/Contents/Resources/one-usage-meter/__init__.py" -a -f "$APP/Contents/Resources/one-usage-meter/meter.py" -a -f "$APP/Contents/Resources/one-usage-meter/plugin.yaml"
 mkdir -p "$T/usageovl/engine/agent"
 : > "$T/usageovl/engine/agent/__init__.py"
 cp tests/fixtures/account_usage_pristine.py "$T/usageovl/engine/agent/account_usage.py"
-check "the usage overlay hooks a clean engine's meter (pinned Hermes)" bash -c "ONE_SUPPORT_DIR=$T/usageovl $BIN --apply-overlay | grep -q 'usage overlay ok'"
-check "and copies the module next to it" cmp tools/overlay/agent/one_account_usage.py "$T/usageovl/engine/agent/one_account_usage.py"
-cp "$T/usageovl/engine/agent/account_usage.py" "$T/usageovl/once.py"
+check "the usage plugin applies to a clean engine (pinned Hermes)" bash -c "ONE_SUPPORT_DIR=$T/usageovl $BIN --apply-overlay | grep -q 'usage plugin ok'"
+check "Hermes's account_usage.py is left as Hermes wrote it" cmp tests/fixtures/account_usage_pristine.py "$T/usageovl/engine/agent/account_usage.py"
+check "the plugin goes in the engine home" cmp tools/overlay/plugins/one-usage-meter/meter.py "$T/usageovl/hermes/plugins/one-usage-meter/meter.py"
+cp tests/fixtures/account_usage_old_one_hook.py "$T/usageovl/engine/agent/account_usage.py"
+touch "$T/usageovl/engine/agent/one_account_usage.py"
 ONE_SUPPORT_DIR="$T/usageovl" "$BIN" --apply-overlay >/dev/null
-check "second run changes nothing" cmp "$T/usageovl/once.py" "$T/usageovl/engine/agent/account_usage.py"
-check "the Claude meter reads percent (Nov 11: 1% read as 100%): 1.0 = 1%, 100 = 100%, limits[].percent wins, Codex fractions untouched" /usr/bin/python3 tools/usage-meter-check.py "$T/usageovl/engine" tests/fixtures/account_usage_pristine.py
+check "an older One's hook is taken back out of Hermes's file" cmp tests/fixtures/account_usage_pristine.py "$T/usageovl/engine/agent/account_usage.py"
+check "and its copied module with it" test ! -e "$T/usageovl/engine/agent/one_account_usage.py"
+cp -R "$T/usageovl/hermes/plugins/one-usage-meter" "$T/usageovl/once"
+ONE_SUPPORT_DIR="$T/usageovl" "$BIN" --apply-overlay >/dev/null
+check "second run changes nothing" diff -r "$T/usageovl/once" "$T/usageovl/hermes/plugins/one-usage-meter"
+check "the Claude meter reads percent (Nov 11: 1% read as 100%): 1.0 = 1%, 100 = 100%, limits[].percent wins, Codex fractions untouched" /usr/bin/python3 tools/usage-meter-check.py "$T/usageovl/engine" tests/fixtures/account_usage_pristine.py tools/overlay/plugins/one-usage-meter
 check "the routine stall overlay bundled" test -f "$APP/Contents/Resources/one_routine_stall.py"
 mkdir -p "$T/stallovl/engine/cron"
 cp tests/fixtures/cron_scheduler_pristine.py "$T/stallovl/engine/cron/scheduler.py"

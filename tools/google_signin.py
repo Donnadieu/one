@@ -61,7 +61,16 @@ payload["scopes"] = sorted(granted)  # only what they allowed, as Hermes stores 
 single = os.path.join(home, "google_token.json")
 os.makedirs(os.path.join(home, "google_tokens"), exist_ok=True)
 os.chmod(os.path.join(home, "google_tokens"), 0o700)
+try:  # Hermes 0.23's own writer: owner-only (0600) from the first byte, replaced atomically
+    from pathlib import Path
+
+    from _secure_storage import write_private_json  # noqa: E402
+except Exception:
+    write_private_json = None
 for path in (os.path.join(home, "google_tokens", f"{email}.json"),) + ((single,) if not per_account or not os.path.exists(single) else ()):
+    if write_private_json:
+        write_private_json(Path(path), payload)
+        continue
     with open(path, "w") as f:
         f.write(json.dumps(payload, indent=2))
     os.chmod(path, 0o600)

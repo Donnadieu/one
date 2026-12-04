@@ -48,8 +48,11 @@ extension HelperStress {
         check("a file edit is still allowed by itself (\(outcome("E1") ?? "none"))", outcome("E1") == "allow_once" && m.asks.isEmpty)
         _ = await wait(15) { !m.thinking }
 
+        let q0 = Date()
         await m.send("Set up the call. STRESSCLARIFY Q1 choices=Morning|Evening")
+        let sent = Date().timeIntervalSince(q0)
         _ = await wait(20) { !m.asks.isEmpty }
+        let shown = Date().timeIntervalSince(q0)
         let q = m.asks.first
         check(
             "a clarify question shows its choices as buttons (\(q?.options.map(\.1) ?? []))",
@@ -58,7 +61,9 @@ extension HelperStress {
         let qa = { events().last { $0.ev == "clarify-answer" && $0.job == "Q1" } }
         _ = await wait(10) { qa() != nil }
         check("it came as a form, since One says it takes them (\(qa()?.via ?? "none"))", qa()?.via == "form")
-        check("and the tap is the answer (\(qa()?.answer ?? "none"))", qa()?.answer == "Evening")
+        check(
+            "and the tap is the answer (\(qa()?.answer ?? "none"); sent in \(Int(sent)) s, card at \(Int(shown)) s, engine got \(qa()?.raw ?? "nothing"))",
+            qa()?.answer == "Evening")
         _ = await wait(15) { !m.thinking }
 
         m.spawnHelper(title: "Ship the fix", task: "STRESSASK H1 what=merge_pull_request_12")

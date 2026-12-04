@@ -184,7 +184,7 @@ def prompt(rid, sid, text):
             ids = {"choice-%d" % i: c for i, c in enumerate(choices)}
             answer = ids.get(out.get("optionId"), "") if out.get("outcome") == "selected" else ""
             via = "permission"
-        log(ev="clarify-answer", job=tag, sid=sid, via=via, answer=answer)
+        log(ev="clarify-answer", job=tag, sid=sid, via=via, answer=answer, raw=json.dumps(r)[:300] if r else "timed out")
         chunk(sid, "ANSWER %s %s" % (tag, answer))
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return

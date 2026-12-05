@@ -90,7 +90,10 @@ PLIST
 cp voice/*.mp3 "$APP/Contents/Resources/"
 cp sounds/chime-done.mp3 sounds/chime-yes.mp3 "$APP/Contents/Resources/"
 cp tools/speak.py tools/speak_file.py tools/install_voice.sh "$APP/Contents/Resources/"
-cp tools/overlay/agent/vault_backends/keepass.py tools/overlay/agent/one_account_usage.py "$APP/Contents/Resources/"
+cp tools/overlay/agent/vault_backends/keepass.py "$APP/Contents/Resources/"
+# The usage-meter fix is a Hermes plugin (UsageMeterPlugin.swift)
+mkdir -p "$APP/Contents/Resources/one-usage-meter"
+cp tools/overlay/plugins/one-usage-meter/__init__.py tools/overlay/plugins/one-usage-meter/meter.py tools/overlay/plugins/one-usage-meter/plugin.yaml "$APP/Contents/Resources/one-usage-meter/"
 cp tools/overlay/tools/one_human_step.py tools/overlay/tools/one_own_tab.py "$APP/Contents/Resources/"
 cp tools/overlay/acp_adapter/one_goals.py tools/overlay/hermes_cli/one_goal_progress.py "$APP/Contents/Resources/"
 cp tools/overlay/tools/one_my_chrome.py tools/overlay/tools/one_ai_catalog.py "$APP/Contents/Resources/"
@@ -123,9 +126,11 @@ mkdir -p "$APP/Contents/Library/LaunchAgents"
 cp assets/ai.forjado.one.keeper.plist "$APP/Contents/Library/LaunchAgents/"
 # Skills that ship with One (skills/<category>/<name>/SKILL.md); One copies them into the engine (BundledSkills).
 cp -R skills "$APP/Contents/Resources/skills"
-# Sign in with Google is dropped from releases (email and calendar use the Mac's own accounts). Developer builds only: ONE_GOOGLE=1.
+# Connections › Email › Gmail signs in with Google (Sources/ConnectFlow.swift). The sign-in script ships in every One
+# and uses the Google sign-in key in the engine folder (hermes/google_client_secret.json, read by the google-workspace skill).
+# A key inside the app is for developer builds only (ONE_GOOGLE=1); releases never carry one, it's set up per Mac.
+cp tools/google_signin.py "$APP/Contents/Resources/"
 if [ "${ONE_GOOGLE:-0}" = 1 ] && [ -f "$HOME/.hermes/google_client_secret.json" ]; then
-  cp tools/google_signin.py "$APP/Contents/Resources/"
   cp "$HOME/.hermes/google_client_secret.json" "$APP/Contents/Resources/google_client_secret.json"
 fi
 cp assets/One.icns "$APP/Contents/Resources/One.icns"

@@ -25,6 +25,24 @@ boundaries today, not an aspirational version of them.
   and (since 0.9.81) `chmod(0o700)`s the containing `google_tokens/`
   directory itself, so the list of connected Google accounts isn't
   group/other-readable even before any individual token file is read.
+  Since 0.9.157 the script ships in every One (Connections › Email › Gmail)
+  but no Google sign-in key does: it uses the key already in the engine's
+  folder (`hermes/google_client_secret.json`), or the assistant helps the
+  person make their own. Its check reads only the newest inbox message's
+  Subject header (`format=metadata`), shown on the person's own screen and
+  never written anywhere; the token is saved only after that read works.
+  Since 0.9.161 it saves the token in Hermes's own shape (`type`, only the
+  scopes the person allowed, Hermes's scope list read from its `setup.py`),
+  runs in the engine's Python, and writes the single `google_token.json` only
+  when Hermes's skill keeps one token (or none exists yet). Connected is
+  decided by Hermes's own scripts (`google_api.py gmail labels`,
+  `setup.py --check-live`), which print label names and status lines, never
+  a token; One keeps only on/off, the account address and a plain line in
+  `Support/mail-calendar-check.json`. Disconnect runs Hermes's
+  `setup.py --revoke` (revokes the token with Google, deletes it) for every
+  account One holds, then deletes One's own copies under `google_tokens/`.
+  A token copied from another Hermes on the same Mac shares that grant, so
+  Disconnect signs that copy out too.
 - **KeePass master password**: read from the macOS Keychain
   (`keychain_service`/`keychain_account` in `vault.keepass.*` config), never
   prompted for and never passed as a CLI argument — the bridge
@@ -554,3 +572,15 @@ the app still shows its own Authorize box, so the person stays in charge) and `<
 2BUA8C4S2C) and Gatekeeper says notarized; anything else is deleted, nothing from Homebrew or a third party.
 `one_op_app.py` lets Hermes's 1Password backend read through the app's integration when no token or session is set;
 every other path is still Hermes's own. Nothing about a manager is written to the brain.
+
+## Asking first is enforced by Hermes, not by words (Hermes audit fix 3)
+
+- The engine no longer runs with `HERMES_YOLO_MODE` (which skipped every approval). Hermes's smart guardian judges
+  the commands it flags (`approvals.mode: smart`, One's `smart_policy`); routines are denied anything that needs a
+  person (`approvals.cron_mode: deny`).
+- Omar's ask-first list (money, sending, posting, deleting, merging, releasing, installing) is One's guard plugin
+  returning Hermes's own `approve` directive (`one-browser-guard/askfirst.py`), so the gate asks even when a helper
+  forgets the rule. It fails closed: no answer in 300 s, an error in the gate, or nobody there means it doesn't run.
+- One never answers an approval itself and never offers "for this session" or "always"; each yes covers one action.
+  A file edit Hermes asks about is still allowed by itself, as before.
+

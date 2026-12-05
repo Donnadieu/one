@@ -356,6 +356,14 @@ struct Entry {
                     ("me-card", AnyView(MeCard(m: Model.shared))),
                     ("cw-passwords", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Passwords"))),
                     ("cw-calendar", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "Calendar"))),
+                    (
+                        "cw-email",
+                        AnyView(
+                            ConnectionsWorld(
+                                m: Model.shared, fixedT: 40, picked: "Email",
+                                note: "Connecting Gmail with your Google sign-in. Sign in in the tab that opens.",
+                                option: "Gmail"))
+                    ),
                     ("cw-news", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "News"))),
                     ("cw-backup", BackupCard.render()),
                     (
@@ -535,9 +543,9 @@ struct Entry {
                 let out = Box("")
                 Engine.shared.onText = { out.v += $0 }
                 Engine.shared.onTool = { print("  tool:", $0) }
-                Engine.shared.onPermission = { q, opts, ans in
-                    print("  permission asked:", q, opts.map(\.0))
-                    ans("deny")
+                Engine.shared.onAsk = { a in
+                    print("  asked:", a.question, a.options.map(\.0))
+                    a.answer(a.clarify ? "" : "deny")
                 }
                 for q in [
                     "Who are you, and what's my name? One sentence.",

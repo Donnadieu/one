@@ -1,7 +1,7 @@
-"""Checks One's usage-meter overlay (tools/overlay/agent/one_account_usage.py) on the engine's REAL account_usage.py
-(the pinned Hermes's, hooked by `One --apply-overlay`), with the real Nov 11 2026 /api/oauth/usage answer.
+"""Checks One's usage-meter Hermes plugin (tools/overlay/plugins/one-usage-meter) on the engine's REAL, untouched
+account_usage.py (the pinned Hermes's), with the real Nov 11 2026 /api/oauth/usage answer.
 
-Run: python3 tools/usage-meter-check.py <engine folder whose agent/account_usage.py One hooked> [<pristine copy>]
+Run: python3 tools/usage-meter-check.py <engine folder> <pristine copy> <plugin folder>
      (prints "usage meter ok" when every case passes; CI runs it in preflight)
 Cases: the pristine engine reads 1% as 100% (the bug), hooked it reads 1% as 1% and 100 as 100, `limits[].percent`
 wins when sent (and adds a window only `limits` has), the 5-hour window too, Codex fractions unchanged, an odd
@@ -18,6 +18,7 @@ if not hasattr(datetime, "UTC"):  # the engine wants Python 3.11's datetime.UTC;
     datetime.UTC = datetime.timezone.utc
 ENGINE = os.path.abspath(sys.argv[1])
 PRISTINE = sys.argv[2] if len(sys.argv) > 2 else None
+PLUGIN = os.path.abspath(sys.argv[3]) if len(sys.argv) > 3 else None  # One's one-usage-meter Hermes plugin
 sys.path.insert(0, ENGINE)
 fails = 0
 
@@ -95,8 +96,11 @@ if PRISTINE:
           str(week(raw, NOV11)))
 
 au = load(os.path.join(ENGINE, "agent", "account_usage.py"), "agent.account_usage")
-check("the hook is in and wrapped the engine's own reader", getattr(au, "_one_usage_percent", False)
-      and hasattr(au._usage_windows, "__wrapped__"))
+agent.account_usage = au
+check("Hermes's own file has no One line in it", "_one_" not in open(os.path.join(ENGINE, "agent", "account_usage.py")).read())
+plugin = load(os.path.join(PLUGIN, "__init__.py"), "one_usage_meter_plugin") if PLUGIN else None
+check("One's Hermes plugin wraps the engine's own reader when Hermes loads it", plugin is not None and plugin.register(None) is None
+      and getattr(au, "_one_usage_percent", False) and hasattr(au._usage_windows, "__wrapped__"))
 check("Nov 11's answer: the week reads 1%, not 100%", week(au, NOV11) == 1.0, str(week(au, NOV11)))
 w = windows(au, NOV11)["Current week"]
 check("with its reset time and account scope", w.reset_at is not None and w.reset_at.year == 2026 and w.scope == "account")
@@ -123,7 +127,7 @@ check("the model-only weeks stay model-scoped and read percent too", model["Opus
 codex = au._usage_windows({"primary_window": {"used_percent": 0.4, "reset_at": None}}, (("primary_window", "Session"),),
                           "used_percent", "reset_at", fraction=True)
 check("other providers untouched: a Codex fraction 0.4 still reads 40%", codex[0].used_percent == 40.0, str(codex[0].used_percent))
-check("installing twice changes nothing", importlib.import_module("agent.one_account_usage").install(au)
+check("installing twice changes nothing", plugin is not None and plugin.install()
       and au._usage_windows.__wrapped__.__name__ == "_usage_windows")
 
 print("usage meter ok" if fails == 0 else f"usage meter: {fails} failed")

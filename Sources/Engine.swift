@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 
 final class Engine: @unchecked Sendable {
     static let shared = Engine()
-    private let lock = NSLock()
+    let lock = NSLock()
     private var proc: Process?
     private var stdin: FileHandle?
     private var buf = Data()
@@ -22,15 +22,15 @@ final class Engine: @unchecked Sendable {
     private var sessionID: String?
     /// Helper sessions (one per background job): where their words go, and which ones this engine has open.
     private var sessionHandlers: [String: (text: @Sendable (String) -> Void, tool: @Sendable (String) -> Void)] = [:]
-    private var loaded: Set<String> = []
+    var loaded: Set<String> = []  // conversations open in this engine (EngineWake.swift reads it)
     private let wlock = NSLock()
     static var workDir: String { (Brain.exists ? Brain.root : Env.support).path }
 
     // Set on the main thread (every turn), read on the engine's reader thread: guarded (see `Guarded`).
     @Guarded var onText: (@Sendable (String) -> Void)? = nil
     @Guarded var onTool: (@Sendable (String) -> Void)? = nil
-    /// (question, options[(id, label)], answer)
-    @Guarded var onPermission: (@Sendable (String, [(String, String)], @escaping @Sendable (String?) -> Void) -> Void)? = nil
+    /// An approval or clarify question from Hermes, for the person (EngineAsks.swift)
+    @Guarded var onAsk: (@Sendable (EngineAsk) -> Void)? = nil
 
     /// Hermes keeps a background helper (gateway) per home. Restart it only when it's stale: orphaned,
     /// or left by the engine this process just replaced. A healthy one serving another engine (the
@@ -242,7 +242,7 @@ final class Engine: @unchecked Sendable {
         stdin = i.fileHandleForWriting
         buf = Data()
         lock.unlock()
-        let ini = await call("initialize", ["protocolVersion": 1, "clientCapabilities": [String: Any]()], timeout: 120)
+        let ini = await call("initialize", ["protocolVersion": 1, "clientCapabilities": Engine.clientCapabilities], timeout: 120)
         if stale(gen) { return Engine.replaced }
         guard ini["result"] != nil else { return "The assistant didn't start." }
         let dir = (Brain.exists ? Brain.root : Env.support).path
@@ -511,7 +511,7 @@ final class Engine: @unchecked Sendable {
         }
     }
 
-    private func write(_ obj: [String: Any]) {
+    func write(_ obj: [String: Any]) {
         guard let d = try? JSONSerialization.data(withJSONObject: obj) else { return }
         lock.lock()
         let h = stdin
@@ -551,7 +551,7 @@ final class Engine: @unchecked Sendable {
             let hh = usid.flatMap { sessionHandlers[$0] }
             lock.unlock()
             let toMain = usid == nil || usid == mainID
-            if !toMain && hh == nil { return }  // e.g. history replayed while a session reopens
+            if !toMain && hh == nil { return woke(usid, u["sessionUpdate"] as? String, u) }  // Hermes woke it, or a replay (EngineWake)
             let textCB = toMain ? onText : hh?.text
             let toolCB = toMain ? onTool : hh?.tool
             let kind = u["sessionUpdate"] as? String
@@ -574,24 +574,8 @@ final class Engine: @unchecked Sendable {
             return
         }
         guard let id = m["id"] else { return }  // a request from Hermes to us
-        if method == "session/request_permission" {
-            let tc = params["toolCall"] as? [String: Any] ?? [:]
-            let title = tc["title"] as? String ?? "Do something on your Mac"
-            let opts = (params["options"] as? [[String: Any]] ?? []).compactMap { o -> (String, String)? in
-                guard let oid = o["optionId"] as? String else { return nil }
-                return (oid, o["name"] as? String ?? oid)
-            }
-            let reply: @Sendable (String?) -> Void = { choice in
-                let outcome: [String: Any] = choice.map { ["outcome": "selected", "optionId": $0] } ?? ["outcome": "cancelled"]
-                self.write(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])
-            }
-            // No technical permission prompts: the folder lock and the engine's catastrophic-command floor
-            // are the guardrails. Money, sending, posting and deleting are asked in plain words (SOUL.md).
-            if let ok = opts.first(where: { $0.0 == "allow_once" || $0.0.hasPrefix("allow") }) {
-                reply(ok.0)
-                return
-            }
-            if let ask = onPermission { ask(title, opts, reply) } else { reply(nil) }
+        if let method, Engine.askMethods.contains(method) {
+            handleAsk(id, method, params)  // asked of the person, never allowed by One itself (EngineAsks.swift)
         } else {
             write(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "not supported by One"]])
         }

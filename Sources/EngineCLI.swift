@@ -18,17 +18,6 @@ enum EngineCLI {
             print(Installer.hooksReport())  // human step + standing goals
             exit(0)
         }
-        if args.contains("--engine-upgrade-test") {
-            // Like --install-test: the engine home stays `hermes` (not the self-test one), so the move is the real one.
-            // CI only, from a test copy, into ONE_SUPPORT_DIR (fresh-install.yml installs an older pin there first).
-            let env = ProcessInfo.processInfo.environment
-            guard env["ONE_SUPPORT_DIR"] != nil, !TestWorld.isProduction(Env.support), env["GITHUB_ACTIONS"] == "true",
-                Bundle.main.bundleIdentifier != TestWorld.productionID
-            else {
-                print("refusing: --engine-upgrade-test runs in CI only, from a test copy, with ONE_SUPPORT_DIR set to a scratch folder")
-                exit(2)
-            }
-            Entry.runHeadless { exit(await EngineUpgradeCheck.run()) }
-        }
+        if args.contains("--engine-upgrade-test") { EngineUpgradeCheck.fromCommandLine() }  // CI only (EngineUpgradeCheck.swift)
     }
 }

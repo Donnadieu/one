@@ -93,6 +93,27 @@ jobs:
       - name: "Bitwarden unlocked from One's own box through the real engine (one-vault plugin, _one/rpc): wrong password refused and never echoed, right one unlocks"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/vault-engine-check.sh
+      - name: "Omar's ask-first list through the real engine's approval gate: each kind asked, ordinary work not, his No holds it, routines denied, smart policy reaches the guardian"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/ask-first-engine-check.sh
+      - name: "The price on the yes card: One's OpenArt prices and limit are a Hermes spend policy, and its spend gate asks in the words One shows"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/spend-limit-engine-check.sh
+      - name: "Watch it and tell me: One's /loop sets Hermes's recurring check on a conversation over ACP, and /loop stop clears it (real engine)"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/loop-engine-check.sh
+      - name: "Something else looks in Hermes first: the MCP and plugin catalogs One's ask names work on the real engine, and its MCP servers are the ones One shows"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/catalog-engine-check.sh
+      - name: "Long chats stay light: prepared compaction on and refresh-prompts recorded, with One's own commands, on the real engine"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/prompt-refresh-engine-check.sh
+      - name: "The Claude meter's percent fix as a Hermes plugin: the real engine's plugin loader picks it up, Hermes's file untouched"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/usage-plugin-engine-check.sh
+      - name: "Gmail and Calendar on Hermes's own Google sign-in: One's calls and token shape match the pinned engine's google-workspace skill"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/google-engine-check.sh
       - name: The real engine's Telegram adapter turns a reply's choices line into tap buttons (one-phone-tags)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-choices-engine-check.sh

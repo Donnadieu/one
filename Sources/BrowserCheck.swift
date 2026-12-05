@@ -140,6 +140,7 @@ enum BrowserCheck {
             "no browser yet: the assistant knows the self-test for a failed Connect")
 
         BrowserGuardCheck.run(expect)
+        HermesConnectionsCheck.run(expect)  // "Something else…" looks in Hermes first; its MCP servers show (fix 8)
         humanCheck(expect)
         BrowserRestartsCheck.run(expect)
 

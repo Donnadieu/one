@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 
 final class Engine: @unchecked Sendable {
     static let shared = Engine()
-    private let lock = NSLock()
+    let lock = NSLock()
     private var proc: Process?
     private var stdin: FileHandle?
     private var buf = Data()
@@ -22,7 +22,7 @@ final class Engine: @unchecked Sendable {
     private var sessionID: String?
     /// Helper sessions (one per background job): where their words go, and which ones this engine has open.
     private var sessionHandlers: [String: (text: @Sendable (String) -> Void, tool: @Sendable (String) -> Void)] = [:]
-    private var loaded: Set<String> = []
+    var loaded: Set<String> = []  // conversations open in this engine (EngineWake.swift reads it)
     private let wlock = NSLock()
     static var workDir: String { (Brain.exists ? Brain.root : Env.support).path }
 
@@ -551,7 +551,7 @@ final class Engine: @unchecked Sendable {
             let hh = usid.flatMap { sessionHandlers[$0] }
             lock.unlock()
             let toMain = usid == nil || usid == mainID
-            if !toMain && hh == nil { return }  // e.g. history replayed while a session reopens
+            if !toMain && hh == nil { return woke(usid, u["sessionUpdate"] as? String, u) }  // Hermes woke it, or a replay (EngineWake)
             let textCB = toMain ? onText : hh?.text
             let toolCB = toMain ? onTool : hh?.tool
             let kind = u["sessionUpdate"] as? String

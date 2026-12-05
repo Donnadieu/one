@@ -23,6 +23,14 @@ import Foundation
 ///                                 its words, then done (HelperWakeCheck.swift). Red on 0.9.166 (the words were dropped).
 ///   2026-12-03 watch-and-tell     A "Watch (every 10m):" helper sets Hermes's /loop, stays quiet until the check that
 ///                                 finds it, then turns orange once (HelperWatchCheck.swift). Red on 0.9.166.
+///   2026-11-30 gmail-connect      Picking Gmail in Connections › Email signs in with Google and never goes to the Mac's
+///                                 Mail app; Mac Mail only when picked; Outlook, iCloud and Yahoo each count only their
+///                                 own account in Mail; each says which one and reads a message (ConnectFlowCheck.swift).
+///                                 Red on 0.9.154.
+///   2026-12-02 honest-connect     Connected only after a real check (Hermes's own Google check, the Mac's calendar
+///                                 permission); Disconnect stays off; Google for Calendar and Gmail never go to the Mac
+///                                 apps; a revoked token or expired browser cookies say so once (HonestConnectCheck.swift).
+///                                 Red on 0.9.160.
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -130,6 +138,13 @@ extension HelperStress {
         // 2026-12-03 handoff-wakes
         print("2026-12-03 handoff-wakes: a bot hands the main assistant a job, and nobody types anything")
         await handoffWakeCheck(m)
+        // 2026-11-30 gmail-connect
+        print("2026-11-30 gmail-connect: each choice in Connections › Email goes its own way")
+        await gmailConnectCheck(m)
+
+        // 2026-12-02 honest-connect
+        print("2026-12-02 honest-connect: Connected only after a real check; Disconnect stays off")
+        await honestConnectCheck(m)
 
         print(fails == 0 ? "corrections ok" : "corrections failed: \(fails)")
         return fails == 0 ? 0 : 1

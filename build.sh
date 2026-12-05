@@ -126,9 +126,11 @@ mkdir -p "$APP/Contents/Library/LaunchAgents"
 cp assets/ai.forjado.one.keeper.plist "$APP/Contents/Library/LaunchAgents/"
 # Skills that ship with One (skills/<category>/<name>/SKILL.md); One copies them into the engine (BundledSkills).
 cp -R skills "$APP/Contents/Resources/skills"
-# Sign in with Google is dropped from releases (email and calendar use the Mac's own accounts). Developer builds only: ONE_GOOGLE=1.
+# Connections › Email › Gmail signs in with Google (Sources/ConnectFlow.swift). The sign-in script ships in every One
+# and uses the Google sign-in key in the engine folder (hermes/google_client_secret.json, read by the google-workspace skill).
+# A key inside the app is for developer builds only (ONE_GOOGLE=1); releases never carry one, it's set up per Mac.
+cp tools/google_signin.py "$APP/Contents/Resources/"
 if [ "${ONE_GOOGLE:-0}" = 1 ] && [ -f "$HOME/.hermes/google_client_secret.json" ]; then
-  cp tools/google_signin.py "$APP/Contents/Resources/"
   cp "$HOME/.hermes/google_client_secret.json" "$APP/Contents/Resources/google_client_secret.json"
 fi
 cp assets/One.icns "$APP/Contents/Resources/One.icns"

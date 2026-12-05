@@ -243,6 +243,10 @@ enum MailCalendarCheck {
     static func chips(_ tile: String, _ v: [String: Verdict] = verdicts()) -> [String] {
         v.values.filter { $0.tile == tile && $0.on }.map(\.chip)
     }
+    /// The same, without one built together in the hidden browser: picking Gmail there still offers Google's own sign-in.
+    static func signedIn(_ tile: String, _ v: [String: Verdict] = verdicts()) -> [String] {
+        v.filter { !$0.key.hasPrefix("browser:") && $0.value.tile == tile && $0.value.on }.map(\.value.chip)
+    }
 
     // MARK: For the shared connection check
     /// One tile's answer in the shape of the shared "Connected only after a real check" (being built for Passwords

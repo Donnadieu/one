@@ -213,11 +213,11 @@ enum JobsCheck {
         Persona.write(assistant: ai, user: user, connections: [], passwords: "ask each time")
         say("scratch: \(scratch.path)\nmodel: \(model)")
 
-        Engine.shared.onPermission = { q, opts, ans in
+        Engine.shared.onAsk = { a in
             askLock.lock()
-            asked.append("\(q) \(opts.map(\.0))")
+            asked.append("\(a.question) \(a.options.map(\.0))")
             askLock.unlock()
-            ans(opts.first { $0.0.contains("deny") || $0.0.contains("reject") }?.0)
+            a.answer(a.clarify ? "" : a.options.first { $0.1 == AskFirst.no }?.0)
         }
         deadline = Date().addingTimeInterval(Double(env["ONE_JOBS_SECONDS"] ?? "") ?? 760)
         if let e = await Engine.shared.start() {

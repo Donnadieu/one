@@ -5,7 +5,9 @@ It speaks the same ACP JSON-RPC over stdin/stdout as the real engine, costs noth
 Every helper job the check sends contains `STRESSJOB <id> secs=<n>`: the stand-in takes a step, says it is
 working (partial words, like a real helper mid-job), waits n seconds and only then ends with `DONE <id>`.
 `ask=1` after secs ends the job with a [choices: …] line (needs their yes; with `askjob=<id>` its first choice is
-`Go STRESSJOB <id> secs=30`, so a tap starts a long job). `STRESSCLOSE <title>` answers with
+`Go STRESSJOB <id> secs=30`, so a tap starts a long job). `STRESSASK <id> what=<words>` asks One's yes the way Hermes 0.23's approval gate does (`session/request_permission`,
+` edit=1` for a file edit), `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
+One said it takes one); both log One's answer. `STRESSCLOSE <title>` answers with
 a [close-helper: <title>] line, `STRESSDONE <title>` with a [done-helper: <title>] line. `STRESSQUOTED <a> <b>` answers with three helper lines quoting
 [close-helper: <a>], [stop-helper: all], [stop-helper: <b>] and [choices: …] inside their jobs. A message to the assistant containing `STRESSSPAWN <n> secs=<a,b,...>` answers with n helper lines, the
 first one written twice, and the whole reply delivered twice (how the real engine doubled a reply on
@@ -34,6 +36,24 @@ cancelled = set()
 c_lock = threading.Lock()
 # The start of One's note when something is handed to the main assistant (Handoffs.chiefNote in Sources/Handoffs.swift).
 HANDED = "something was handed to you just now"
+
+
+client_caps = {}
+asked = {}  # our request id -> [Event, the client's answer]
+ask_lock = threading.Lock()
+ask_ids = [9000]
+
+
+def ask_client(method, params, timeout=90):
+    """A request from the engine to One (Hermes 0.23's approval and clarify asks), and One's answer."""
+    with ask_lock:
+        ask_ids[0] += 1
+        rid = ask_ids[0]
+        ev = [threading.Event(), None]
+        asked[rid] = ev
+    send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+    ev[0].wait(timeout)
+    return ev[1]
 
 
 def log(**k):
@@ -121,6 +141,51 @@ def prompt(rid, sid, text):
         tool_done(sid, call)
         log(ev="restart-asked", job=token, sid=sid, resumed=ok)
         chunk(sid, "Added. I'll restart to use it, then finish." if kind == "GRANT" else "Asked One to restart. I'll restart and carry on after.")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    m = re.search(r"STRESSASK (\S+) what=(\S+)( edit=1)?", text)
+    if m:  # Dec 3 2026 (ask first): Hermes's approval gate asks One, exactly as gateway_server.py _answer_permission does
+        tag, what, edit = m.group(1), m.group(2).replace("_", " "), bool(m.group(3))
+        log(ev="ask-start", job=tag, sid=sid)
+        if edit:
+            title, raw = "Approve edit: notes/plan.md", {"edit": {"path": "notes/plan.md"}}
+        else:
+            desc = "One asks first: " + what
+            title, raw = desc + ": <terminal> (plugin approval rule)", {"command": "<terminal> (plugin approval rule)", "description": desc}
+        r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": {
+            "toolCallId": "perm-check-" + tag, "title": title, "kind": "execute", "status": "pending", "rawInput": raw},
+            "options": [{"optionId": "allow_once", "kind": "allow_once", "name": "Allow once"},
+                        {"optionId": "allow_session", "kind": "allow_always", "name": "Allow for session"},
+                        {"optionId": "allow_always", "kind": "allow_always", "name": "Allow always"},
+                        {"optionId": "deny", "kind": "reject_once", "name": "Deny"}]})
+        out = ((r or {}).get("result") or {}).get("outcome") or {}
+        got = out.get("optionId") if out.get("outcome") == "selected" else (out.get("outcome") or "no answer")
+        log(ev="permission-answer", job=tag, sid=sid, outcome=got)
+        chunk(sid, "ANSWER %s %s" % (tag, "done" if got == "allow_once" else "held: " + str(got)))
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    m = re.search(r"STRESSCLARIFY (\S+) choices=(\S+)", text)
+    if m:  # Hermes's clarify: an elicitation/create form to a client that says it takes one, else a permission card
+        tag, choices = m.group(1), m.group(2).replace("_", " ").split("|")
+        question = "Which time works best?"
+        if (client_caps.get("elicitation") or {}).get("form") is not None:
+            r = ask_client("elicitation/create", {"sessionId": sid, "mode": "form", "message": question, "requestedSchema": {
+                "type": "object", "properties": {"answer": {"type": "string", "enum": choices}}, "required": ["answer"]}})
+            res = (r or {}).get("result") or {}
+            answer = (res.get("content") or {}).get("answer") if res.get("action") == "accept" else ("" if res else None)
+            via = "form"
+        else:
+            r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": {
+                "toolCallId": "clarify-" + tag, "title": question, "kind": "other", "status": "pending",
+                "rawInput": {"question": question, "choices": choices}},
+                "options": [{"optionId": "choice-%d" % i, "kind": "allow_once", "name": c} for i, c in enumerate(choices)]
+                + [{"optionId": "skip", "kind": "reject_once", "name": "Skip"}]})
+            out = ((r or {}).get("result") or {}).get("outcome") or {}
+            ids = {"choice-%d" % i: c for i, c in enumerate(choices)}
+            answer = ids.get(out.get("optionId"), "") if out.get("outcome") == "selected" else ""
+            via = "permission"
+        log(ev="clarify-answer", job=tag, sid=sid, via=via, answer=answer, raw=json.dumps(r)[:300] if r else "timed out")
+        chunk(sid, "ANSWER %s %s" % (tag, answer))
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
     m = re.search(r"STRESSSLOWMAIN (\S+) steps=(\d+) secs=(\d+(?:\.\d+)?)", text)
@@ -239,7 +304,14 @@ def main():
         except ValueError:
             continue
         method, rid, p = m.get("method"), m.get("id"), m.get("params") or {}
+        if method is None and rid in asked:  # One's answer to the engine's own request
+            ev = asked.pop(rid)
+            ev[1] = m
+            ev[0].set()
+            continue
         if method == "initialize":
+            client_caps.update(p.get("clientCapabilities") or {})
+            log(ev="initialize", caps=p.get("clientCapabilities") or {})
             send({"jsonrpc": "2.0", "id": rid, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": True}}})
         elif method == "session/new":
             sid = "fake-" + uuid.uuid4().hex[:12]

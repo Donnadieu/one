@@ -17,6 +17,8 @@ import Foundation
 ///   2026-12-03 handoff-wakes      A bot's handoff to the main assistant starts her own turn with nothing typed, and
 ///                                 she acts on it; one landing mid-turn goes right after it; several are one turn; a
 ///                                 loop is held (HandoffWakeCheck.swift). Red on 0.9.166 (she only saw it next message).
+///   2026-12-03 ask-first          Hermes's approvals and clarify questions wait for the person on the yes card of the
+///                                 chat they came from (AskFirstCheck.swift). Red on 0.9.166 (One allowed them itself).
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -105,6 +107,10 @@ extension HelperStress {
             ImproveAsk.section().contains("engine-restart-drops-answer") && ImproveAsk.section().contains("not now"))
         check("a tap on another reply's Yes is left alone", !m.nightAskPick(ImproveAsk.yes))
         _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
+
+        // 2026-12-03 ask-first
+        print("2026-12-03 ask-first: Hermes's approvals and questions wait for the person, on the right chat's card")
+        await askFirstCheck(m)
 
         // 2026-11-29 setup-taps
         print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")

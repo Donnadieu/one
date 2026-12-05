@@ -72,7 +72,9 @@ enum Env {
         e["AGENT_BROWSER_ARGS"] = "--no-sandbox,--disable-dev-shm-usage"
         // Never a browser window on their screen: the engine's browser tools stay hidden (see BrowserGuard).
         e["AGENT_BROWSER_HEADED"] = "false"
-        e["HERMES_YOLO_MODE"] = "1"  // regular people can't judge "script execution" prompts
+        // No HERMES_YOLO_MODE: Hermes's smart guardian judges flagged commands and the ask-first list reaches the person
+        // (EngineAsks.swift). It used to skip every gate, so "ask first" was only words (Hermes audit, Dec 3 2026).
+        e.removeValue(forKey: "HERMES_YOLO_MODE")
         // The browser helper keeps its files in ~/.config by default, which the folder lock closes.
         e["BH_HOME"] = support.appendingPathComponent("browser").path
         // 1Password's `op` keeps its settings in ~/.config/op, which the folder lock closes

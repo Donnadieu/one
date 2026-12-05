@@ -99,6 +99,9 @@ jobs:
       - name: "The price on the yes card: One's OpenArt prices and limit are a Hermes spend policy, and its spend gate asks in the words One shows"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/spend-limit-engine-check.sh
+      - name: "Watch it and tell me: One's /loop sets Hermes's recurring check on a conversation over ACP, and /loop stop clears it (real engine)"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/loop-engine-check.sh
       - name: The real engine's Telegram adapter turns a reply's choices line into tap buttons (one-phone-tags)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-choices-engine-check.sh

@@ -75,6 +75,11 @@ extension Model {
     }
 
     func helperWoke(_ sid: String, text: String?, step: String?) {
+        if let w = helpers.first(where: { $0.sid == sid && $0.stoppedByYou == true && $0.watching != nil }) {
+            update(w.id) { $0.watching = nil }  // stopped: its loop goes too (HelperWatch.swift)
+            Task { _ = await Engine.shared.promptSession(sid, HelperWatch.stopCommand, onText: { _ in }, onTool: { _ in }) }
+            return
+        }
         guard let h = helpers.first(where: { $0.sid == sid }), h.stoppedByYou != true, h.stopping != true,
             h.state != "working" || HelperWake.last[h.id] != nil
         else { return }
@@ -112,7 +117,9 @@ extension Model {
         HelperWake.last[id] = nil
         flushStreamed()
         pulseEnd(id)
-        guard let h = helpers.first(where: { $0.id == id }), h.state == "working", h.stoppedByYou != true else { return }
+        guard let h = helpers.first(where: { $0.id == id }), h.state == "working" || h.watching != nil else { return }
+        if watchCheckEnded(id) { return }  // a watch's check that found nothing new: quiet (HelperWatch.swift)
+        guard h.stoppedByYou != true else { return }
         update(id) { h in
             h.reply = Helpers.dropStrayLines(h.reply, helper: h.title)
             let parts = Choices.split(h.reply)

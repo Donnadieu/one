@@ -9,7 +9,8 @@ working (partial words, like a real helper mid-job), waits n seconds and only th
 ` edit=1` for a file edit), `STRESSPRICE <id> spent=<n>` asks the way Hermes's MCP spend
 gate does past a chat's limit; `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
 One said it takes one); both log One's answer. `STRESSWAKE <id> after=<n>` ends its turn after starting a "background build", then n seconds later
-runs a turn of its own on that conversation (a process exit, as Hermes 0.23 does). `STRESSCLOSE <title>` answers with
+runs a turn of its own on that conversation (a process exit, as Hermes 0.23 does). A `/loop` prompt is Hermes's recurring check: for a STRESSWATCH job it runs two checks of its own (the second ends
+with LOOP_COMPLETE). `STRESSCLOSE <title>` answers with
 a [close-helper: <title>] line, `STRESSDONE <title>` with a [done-helper: <title>] line. `STRESSQUOTED <a> <b>` answers with three helper lines quoting
 [close-helper: <a>], [stop-helper: all], [stop-helper: <b>] and [choices: …] inside their jobs. A message to the assistant containing `STRESSSPAWN <n> secs=<a,b,...>` answers with n helper lines, the
 first one written twice, and the whole reply delivered twice (how the real engine doubled a reply on
@@ -208,6 +209,25 @@ def prompt(rid, sid, text):
             via = "permission"
         log(ev="clarify-answer", job=tag, sid=sid, via=via, answer=answer, raw=json.dumps(r)[:300] if r else "timed out")
         chunk(sid, "ANSWER %s %s" % (tag, answer))
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    if text.startswith("/loop "):  # Dec 3 2026 (watch): Hermes's /loop; its checks are turns the engine starts itself
+        w = re.search(r"STRESSWATCH (\S+)", text)
+        log(ev="loop-stop" if text.strip() == "/loop stop" else "loop-set", job=w.group(1) if w else None, sid=sid, text=text[:300])
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        if w and text.strip() != "/loop stop":
+            tag = w.group(1)
+
+            def tick(n, words):
+                log(ev="loop-tick", job=tag, sid=sid, text=str(n))
+                chunk(sid, words)
+            threading.Timer(1.5, tick, args=(1, "Checked again: CI is still running.")).start()
+            threading.Timer(5.0, tick, args=(2, "CI is green on PR 9: all 4 checks passed.\nLOOP_COMPLETE")).start()
+        return
+    m = re.search(r"STRESSWATCH (\S+)", text)
+    if m:
+        log(ev="start", job=m.group(1), sid=sid, resumed=False)
+        chunk(sid, "First check: CI is still running (2 of 4 checks done).")
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
     m = re.search(r"STRESSWAKE (\S+) after=(\d+(?:\.\d+)?)", text)

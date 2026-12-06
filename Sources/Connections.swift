@@ -535,8 +535,8 @@ struct ConnectionsWorld: View {
                             .font(.system(size: 12)).foregroundStyle(WorldLook.cream.opacity(0.5))
                     }
                 case "on":
-                    if let with = ConnectFlow.button(n.id, "on", option, MailCalendarCheck.signedIn(n.id)) {
-                        connectButton(n.id, with)  // bug #223: another choice picked on a connected tile, like Google
+                    if let with = ConnectFlow.button(n.id, "on", option, ConnectFlow.onNow(n.id)) {
+                        connectButton(n.id, with)  // bugs #223, #222: another choice picked on a connected tile
                     } else {
                         HStack(spacing: 18) {
                             if let l = MailCalendarCheck.label(n.id) {

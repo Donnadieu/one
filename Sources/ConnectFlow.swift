@@ -94,13 +94,25 @@ struct ConnectFlow {
     var pause: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(3)) }
     var tries = 200  // 3 s apart: 10 minutes to add an account
 
+    /// The choices a real check says are on for a tile (what `button` gets as `connected`). Passwords: the manager
+    /// Connections shows as connected (`passwordsWith`, else a KeePass file set in the engine).
+    static func onNow(
+        _ id: String, _ passwordsWith: String? = UserDefaults.standard.string(forKey: "passwordsWith"),
+        _ cfg: @autoclosure () -> String = FrontPage.config()
+    ) -> [String] {
+        if id == "Passwords" { return FrontPage.passwordSource(passwordsWith, cfg()).map { [$0] } ?? [] }
+        return MailCalendarCheck.signedIn(id)
+    }
+
     /// What the big Connect button on a tile connects; nil = no Connect button (Disconnect only).
     /// `connected` = the choices a real check says are on for that tile.
     static func button(_ id: String, _ state: String, _ option: String?, _ connected: [String]) -> String? {
         if state == "off" { return option ?? ConnectionsWorld.how[id]?.first ?? id }
         // Bug #223: Email or Calendar already on (the Mac's calendar, Mac Mail, one built together) and another choice
         // picked, like Google: it gets its own Connect, instead of a tile with only Disconnect that ignores the tap.
-        guard state == "on", ["Email", "Calendar"].contains(id), let o = option, !o.hasPrefix("Something"), !connected.contains(o)
+        // Bug #222: the same for Passwords (KeePass on, 1Password picked); Connect 1Password runs One's own check.
+        guard state == "on", ["Email", "Calendar", "Passwords"].contains(id), let o = option, !o.hasPrefix("Something"),
+            !connected.contains(o)
         else { return nil }
         return o
     }

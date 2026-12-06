@@ -7,8 +7,9 @@ import Foundation
 /// or read): Gmail goes through One's own Google sign-in and never Mail; with no Google sign-in key on the Mac the
 /// assistant helps make one, still never Mail; Mac Mail only when picked; Outlook, iCloud and Yahoo each go through
 /// Mail and count only their own kind of account; every one says on screen which one it's connecting and reads one
-/// message to check it worked. Red on 0.9.154. Sections 11-12 (bug #223): a tile already on offers Connect for another
-/// choice picked on it, and Mail refusing One says so with the fix instead of a silent 10-minute wait.
+/// message to check it worked. Red on 0.9.154. Sections 11-12 (bug #223, and #222 for Passwords): a tile already on
+/// offers Connect for another choice picked on it, and Mail refusing One says so with the fix instead of a silent
+/// 10-minute wait.
 extension HelperStress {
     @MainActor
     final class Stand {
@@ -221,7 +222,21 @@ extension HelperStress {
             "the one already connected, or nothing picked → Disconnect only",
             b("Calendar", "on", "Mac Calendar", ["Mac Calendar"]) == nil && b("Calendar", "on", nil, ["Mac Calendar"]) == nil)
         check("Something else… builds it with the assistant, no Connect button", b("Email", "on", "Something else…", ["Mac Mail"]) == nil)
-        check("other tiles keep Disconnect only", b("Passwords", "on", "1Password", ["KeePass"]) == nil)
+        // Bug #222 (from a user): Passwords on with KeePass, and 1Password picked: the same dead end (Disconnect only),
+        // so only KeePass could ever be used. Picking another manager offers Connect for it.
+        let op = b("Passwords", "on", "1Password", ["KeePass"])
+        check("Passwords on with KeePass, 1Password picked → Connect 1Password (\(op ?? "no button"))", op == "1Password")
+        let bw = b("Passwords", "on", "Bitwarden", ["1Password"])
+        check("Passwords on with 1Password, Bitwarden picked → Connect Bitwarden (\(bw ?? "no button"))", bw == "Bitwarden")
+        check(
+            "Passwords: the manager already connected, or nothing picked → Disconnect only",
+            b("Passwords", "on", "KeePass", ["KeePass"]) == nil && b("Passwords", "on", nil, ["KeePass"]) == nil)
+        let picked = ConnectFlow.onNow("Passwords", "KeePass", "")
+        check("what Passwords has on: the manager picked in Connections (\(picked))", picked == ["KeePass"])
+        let file = ConnectFlow.onNow("Passwords", nil, "vault:\n  keepass:\n    database: /Users/x/logins.kdbx\n")
+        check("what Passwords has on: a KeePass file set in the engine counts (\(file))", file == ["KeePass"])
+        check("what Passwords has on: nothing set up → nothing", ConnectFlow.onNow("Passwords", nil, "").isEmpty)
+        check("Browser keeps Disconnect only (Arc isn't built)", b("Browser", "on", "Arc", ["Chrome"]) == nil)
 
         // 12. Bug #223: Mail wouldn't answer One (the Mac's Automation permission off). It waited 10 minutes for an
         // account in Internet Accounts and never said why. Now it says so at once, with the one fix.

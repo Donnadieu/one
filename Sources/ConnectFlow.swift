@@ -94,6 +94,14 @@ struct ConnectFlow {
     var pause: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(3)) }
     var tries = 200  // 3 s apart: 10 minutes to add an account
 
+    /// The choices a real check says are on for a tile (what `button` gets as `connected`).
+    static func onNow(
+        _ id: String, _ passwordsWith: String? = UserDefaults.standard.string(forKey: "passwordsWith"),
+        _ cfg: @autoclosure () -> String = FrontPage.config()
+    ) -> [String] {
+        MailCalendarCheck.signedIn(id)
+    }
+
     /// What the big Connect button on a tile connects; nil = no Connect button (Disconnect only).
     /// `connected` = the choices a real check says are on for that tile.
     static func button(_ id: String, _ state: String, _ option: String?, _ connected: [String]) -> String? {

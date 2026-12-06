@@ -205,6 +205,9 @@ part 3
 # A real headless Chrome on a scratch profile over a pipe (no port, never 9224), about 30 s: beside part 3's checks.
 mine && mkdir -p "$T/br"
 later live 240 bash -c "/usr/bin/python3 tools/chrome-copy-live-check.py > $T/br/live.txt 2>&1"
+# Omar's corrections replayed (about 95 s of its own stand-in engine and test copy): beside part 3's checks. In line it
+# held part 2 past 3 minutes once the Dec 5 audit fixes added their scenarios (Dec 6 nightly: 3 min 4 s, all passed).
+later cc 240 bash -c "tools/corrections-check.sh --no-build > '$T/cc.txt' 2>&1"
 
 part 3 "Improve: the look-only score (made-up records)"
 mkdir -p "$T/imp"
@@ -444,12 +447,6 @@ LIMIT=400 check "the main chat's turn in flight, a message typed during it, a ch
 grep -e "✗" -e "^   \[" "$T/rr.txt" 2>/dev/null | sed 's/^/    /'
 grep -q "restart-replay-check ok" "$T/rr.txt" 2>/dev/null || grep -q "✗" "$T/rr.txt" 2>/dev/null || tail -12 "$T/rr.txt" 2>/dev/null | sed 's/^/    /'
 
-part 2 "Omar's corrections replayed (stand-in engine, no cost): the Nov 17 cut-off main chat, the nightly review's question"
-LIMIT=200 check "a 24 s, 4-step main-chat turn ends in its own answer (no 'not processed', no canned line, no helper named from his words); the review's question shows once, Yes sends its helper, Not now holds 7 days" \
-  bash -c "tools/corrections-check.sh --no-build > '$T/cc.txt' 2>&1"
-grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
-grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.txt" 2>/dev/null || tail -12 "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
-
 part 4
 [ $QUICK = 1 ] && mine && echo "Lots of helpers survive restarts: skipped (--quick)"
 
@@ -574,6 +571,11 @@ fi
 part 3 "A real hidden Chrome keeps its sign-ins (it ran beside the checks above)"
 check_later live "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)"
 grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
+
+part 3 "Omar's corrections replayed (stand-in engine, no cost; it ran beside the checks above)"
+check_later cc "a 24 s, 4-step main-chat turn ends in its own answer (no 'not processed', no canned line, no helper named from his words); the review's question shows once, Yes sends its helper, Not now holds 7 days"
+grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
+grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.txt" 2>/dev/null || tail -12 "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
 
 part 5 "Standing goals: the overlay check (it ran beside the checks above)"
 check_later gov "notes kept out of the goal, the yes rule added, held only while its goal works, Stop pauses it, mid-goal messages reach it, an answer picks a waiting goal back up, held while its own helpers work"

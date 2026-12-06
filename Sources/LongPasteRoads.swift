@@ -71,7 +71,11 @@ extension LongPasteCheck {
             with: .rightMouseDown, location: tv.convert(NSPoint(x: 4, y: 4), to: nil), modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         if let right, let cm = tv.menu(for: right), let i = cm.items.firstIndex(where: { $0.action == #selector(NSText.paste(_:)) }) {
-            cm.performActionForItem(at: i)
+            // A real right-click sends a menu item with no target to the view it popped up on, the box.
+            // performActionForItem sends it to the key window, and a CI runner's test window is only sometimes key
+            // (Dec 5 main run 47560122338: "key: false", the paste went nowhere, the check failed with the box fine).
+            let it = cm.items[i]
+            NSApp.sendAction(#selector(NSText.paste(_:)), to: it.target ?? tv, from: it)
             asks("right-click › Paste")
         } else {
             check("right-click menu has Paste", false)

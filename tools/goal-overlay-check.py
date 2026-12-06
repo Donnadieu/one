@@ -169,9 +169,16 @@ async def main():
         await event(a, "s2", "message.delta", "t3", "three")
         await event(a, "s2", "message.complete", "t3")
         set_goal("s2", "done", 2)
-    t = time.time()
-    r, _ = await asyncio.gather(a.prompt("/goal count", "s2"), goal_runs())
-    check("held until the goal was done", r.stop_reason == "end_turn" and time.time() - t >= 0.9)
+        done_at.append(time.time())
+    # When the goal ended, not a fixed time: the hold polls every 0.5 s, so the old "at least 0.9 s" only held when
+    # the hold began within 0.1 s; a slow runner started it later and saw the goal done sooner (main, Dec 5 and 6).
+    done_at = []
+
+    async def returned():
+        r = await a.prompt("/goal count", "s2")
+        return r, time.time()
+    (r, back), _ = await asyncio.gather(returned(), goal_runs())
+    check("held until the goal was done", r.stop_reason == "end_turn" and bool(done_at) and back >= done_at[0])
     check("each later turn starts on a new paragraph, even one that starts before the hold", [x[1] for x in a._conn.sent].count("\n\n") == 2)
 
     # 3. Budget used: the goal is paused by the engine, the prompt returns.

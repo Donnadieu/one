@@ -60,7 +60,9 @@ final class Model: ObservableObject {
     @Published var roomInvites: [URL] = []
     @Published var soulAsk: Souls.Missing? = nil  // a bot or room AI with no soul: one item, once (Souls.swift)
     @Published var bug = BugGate()  // the bug button's report: shown, then sent only on Send (BugReport.swift)
-    @Published var bugSheet: BugSheet?  // the "Report a bug" window, open (BugSheet.swift, BugReportSheet.swift)
+    /// The "Report a bug" window, open (BugSheet.swift, BugReportSheet.swift). A panel like the others: opening it closes
+    /// whatever was showing, or it opened underneath and the ladybug looked like it did nothing (bug #203).
+    @Published var bugSheet: BugSheet? { didSet { if bugSheet != nil, oldValue == nil { closeOtherPanels(keep: .bug) } } }
     var clashes: [String] = []
 
     /// `--reset` (devs only): clears ONLY onboarding/setup so the next launch runs the welcome flow again.

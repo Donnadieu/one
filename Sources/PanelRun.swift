@@ -27,7 +27,7 @@ enum PanelRun {
             print("  \(ok ? "✓" : "✗") \(name)")
             if !ok { fails += 1 }
         }
-        func allClosed(except keep: Panel) -> Bool {
+        func allClosed(except keep: Panel? = nil) -> Bool {
             let states: [(Panel, Bool)] = [
                 (.shelf, m.openedShelf != nil), (.file, m.viewing != nil), (.routines, m.routinesOpen),
                 (.stopAsk, m.stopAsk != nil), (.meCard, m.meCard), (.connections, m.connectionsSheet),
@@ -72,6 +72,21 @@ enum PanelRun {
         m.connectionsSheet = true
         m.connectionsSheet.toggle()
         check("clicking Connections again closes it", !m.connectionsSheet)
+
+        // Bug #203 (from a user): "Tapping the bug button only puts a small line… nothing shows that you're now
+        // filing a bug report." The Report a bug window opened UNDER whatever panel was showing (Routines,
+        // Connections, Folders…), so the tap looked like it did nothing. It's a panel like the others now.
+        m.routinesOpen = true
+        m.startBugReport()
+        check("the ladybug over Routines: Routines closes, the Report a bug window is what shows", !m.routinesOpen && m.bugSheet != nil)
+        m.bugSheet?.what = "It froze"
+        m.startBugReport()
+        check("the ladybug again while it's open: the same window, what they wrote kept", m.bugSheet?.what == "It froze")
+        m.connectionsSheet = true
+        check("opening Connections closes the Report a bug window, nothing sent", m.bugSheet == nil && m.connectionsSheet && m.bug.state == .idle)
+        m.startBugReport()
+        check("the ladybug over Connections: Connections closes", !m.connectionsSheet && m.bugSheet != nil && allClosed())
+        m.bugClose()
 
         print("\(fails == 0 ? "panels ok" : "panels failed: \(fails)")")
         return fails == 0 ? 0 : 1

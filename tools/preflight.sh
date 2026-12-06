@@ -72,7 +72,8 @@ check_later() {
   while [ ! -e "$T/later-$k.rc" ]; do sleep 0.2; done
   read -r rc s < "$T/later-$k.rc"
   if [ "$rc" = 0 ]; then ok "$name" "$s"; else
-    bad "$name" "$s"; [ "$rc" = 142 ] && echo "      stopped: ran out of time"; sed 's/^/      /' "$T/later-$k.log" | tail -5
+    bad "$name" "$s"; [ "$rc" = 142 ] && echo "      stopped: ran out of time"
+    grep -E "✗|FAIL" "$T/later-$k.log" | head -8 | sed 's/^/      /'; sed 's/^/      /' "$T/later-$k.log" | tail -5  # which one, then where
   fi
   printf '%s\t%s\t%s\n' "$s" "$PART" "${name:0:78} (beside others)" >> "$T/times.tsv"
 }

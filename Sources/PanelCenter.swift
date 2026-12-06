@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - One panel at a time (Omar: "I don't see the use of having multiple overlapping windows").
 // Every in-window overlay (MeCard, Connections, Push-to-talk, Folders, Routines, the file/shelf readers, the
-// "stop this helper?" ask, and the big writing space) plus the separate Rooms window all funnel through
+// "stop this helper?" ask, the big writing space and the Report a bug window) plus the separate Rooms window all funnel through
 // `Model.closeOtherPanels`, called from each panel's own `didSet`. That makes "at most one panel visible" true
 // by construction: opening any one of them always clears every other one first.
 //
@@ -11,7 +11,7 @@ import Foundation
 
 /// Every panel this rule covers. `.rooms` is the one real macOS window among them (RoomGraphView.swift).
 enum Panel: Equatable {
-    case shelf, file, routines, stopAsk, meCard, connections, talkKey, folders, writing, rooms, switchAI, bots
+    case shelf, file, routines, stopAsk, meCard, connections, talkKey, folders, writing, rooms, switchAI, bots, bug
 }
 
 extension Model {
@@ -33,5 +33,6 @@ extension Model {
             botSheet = nil
             botsArchive = false
         }
+        if keep != .bug, bugSheet != nil { bugClose() }  // as Cancel does: nothing sent, never while sending
     }
 }

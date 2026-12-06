@@ -72,7 +72,8 @@ check_later() {
   while [ ! -e "$T/later-$k.rc" ]; do sleep 0.2; done
   read -r rc s < "$T/later-$k.rc"
   if [ "$rc" = 0 ]; then ok "$name" "$s"; else
-    bad "$name" "$s"; [ "$rc" = 142 ] && echo "      stopped: ran out of time"; sed 's/^/      /' "$T/later-$k.log" | tail -5
+    bad "$name" "$s"; [ "$rc" = 142 ] && echo "      stopped: ran out of time"
+    grep -E "✗|FAIL" "$T/later-$k.log" | head -8 | sed 's/^/      /'; sed 's/^/      /' "$T/later-$k.log" | tail -5  # which one, then where
   fi
   printf '%s\t%s\t%s\n' "$s" "$PART" "${name:0:78} (beside others)" >> "$T/times.tsv"
 }
@@ -201,6 +202,11 @@ part 4
 # shares with the checks beside it: it starts here and its result is read at the end of part 4 (was 94 s in line).
 HS_DESC="100 at once; engine killed, One killed and an update mid-run: every one listed, none doubled or falsely done, all finish"
 [ $QUICK = 0 ] && later hs 480 bash -c "tools/helpers-check.sh --no-build > '$T/hs.txt' 2>&1"
+part 3 "Brain search (One --search): first, before part 3's background checks start (its 1,000 notes have 2 s)"
+mkdir -p "$T/srch"
+check "private rooms and locked drawers never in a search that names no room, named rooms work, edits and deletes picked up, a broken index rebuilt, close spellings, 1,000 notes fast" bash -c "ONE_SUPPORT_DIR=$T/srch $TBIN --test-search | tee $T/srch/out.txt | grep -q '^search ok'"
+grep -E "✗|took:" "$T/srch/out.txt" 2>/dev/null | sed 's/^/    /'
+
 part 3
 # A real headless Chrome on a scratch profile over a pipe (no port, never 9224), about 30 s: beside part 3's checks.
 mine && mkdir -p "$T/br"
@@ -351,11 +357,6 @@ part 3 "Front page and recipe filer (USER.md, MEMORY.md from My Brain/assistant;
 mkdir -p "$T/fp/support" "$T/fp/cloud"
 check "USER.md from live connections, MEMORY.md filed then rebuilt, recipes filed into rooms, undo" bash -c "ONE_SUPPORT_DIR=$T/fp/support ONE_CLOUD_DIR=$T/fp/cloud $TBIN --test-front-page | tee $T/fp/out.txt | grep -q '^front page ok'"
 grep "✗" "$T/fp/out.txt" 2>/dev/null | sed 's/^/    /'
-part 3 "Brain search (One --search)"
-mkdir -p "$T/srch"
-check "private rooms and locked drawers never in a search that names no room, named rooms work, edits and deletes picked up, a broken index rebuilt, close spellings, 1,000 notes fast" bash -c "ONE_SUPPORT_DIR=$T/srch $TBIN --test-search | tee $T/srch/out.txt | grep -q '^search ok'"
-grep -E "✗|took:" "$T/srch/out.txt" 2>/dev/null | sed 's/^/    /'
-
 part 3 "Helpers: look only, own repo copies, earlier results, restarts that don't cut work off"
 mkdir -p "$T/hw"
 check "look-only marks (engine can't write them, only their message lifts one), a worktree for a repo another helper is in (removed after, unsaved work kept), today's related results, long turns kept while active, the chat waited for through a slow restart, restarts between steps" bash -c "ONE_SUPPORT_DIR=$T/hw $TBIN --test-helper-work | tee $T/hw/out.txt | grep -q '^helper work ok'"

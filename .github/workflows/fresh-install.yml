@@ -26,6 +26,10 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 40
     steps:
+      # A fresh install is slow by nature (the engine downloads and installs: about 3 minutes), but its checks aren't:
+      # the job has 10 minutes from its first step (tools/suite-clock.sh, the last step). It took 19 (Dec 8 2026).
+      - name: Start the clock
+        run: echo "ONE_CLOCK_T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner
         if: github.event_name != 'release'
@@ -71,60 +75,13 @@ jobs:
           test "$(git -C "$RUNNER_TEMP/fresh/engine" rev-parse HEAD)" = "$(cat "$APP/Contents/Resources/hermes-commit.txt")"
           grep -q KeePassLoginBackend "$RUNNER_TEMP/fresh/engine/agent/vault_backends/base.py"
           test -x "$RUNNER_TEMP/fresh/tools-venv/bin/python"
-      - name: The real engine loads the learning cap and holds the review's 6th edit
+      # Fifteen real-engine checks, side by side in four lanes (tools/fresh-checks.sh says which share one and why):
+      # one after another they were 15 of this job's 19 minutes. Each still has its own time limit, its own line and,
+      # when red, its own output; one red check never stops the others.
+      - name: "The real engine's checks, side by side: learning cap, standing goals, routines, hand-offs, phone messages, browser guard, Bitwarden, approvals, /loop, catalogs, long chats, the Claude meter, Google, phone buttons, restart replay, other AIs"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/learning-cap-engine-check.sh
-      - name: Standing goals through the real engine (stand-in model)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/goal-engine-check.sh
-      - name: "Routines through the real engine (stand-in model): a quiet reply is cut off within the idle limit, the same turn runs again once the AI answers, work kept"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/routine-stall-check.sh
-      - name: "Hand-offs on pages that exist only in their tab (make handoff): a code from One's card lands in that same tab, a step done in the page is shown live, nothing reopened"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        timeout-minutes: 15
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/handoff-check.sh --no-build
-      - name: The real engine answers recent phone messages and lists old ones (one-missed-messages)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/missed-messages-engine-check.sh
-      # Was named only on a `[ $CI = 0 ]` line in tools/preflight.sh, which every venue runs with
-      # --ci: so the plugin-level check passed while nothing proved the real engine LOADS the guard.
-      - name: The real engine loads the browser guard and blocks a visible browser
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/browser-guard-engine-check.sh
-      - name: "Bitwarden unlocked from One's own box through the real engine (one-vault plugin, _one/rpc): wrong password refused and never echoed, right one unlocks"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/vault-engine-check.sh
-      - name: "Hermes approves everything, started the way One starts it: a helper's git reset --hard runs with nobody asked, routines too, the hardline floor still blocks"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/ask-first-engine-check.sh
-      - name: "Watch it and tell me: One's /loop sets Hermes's recurring check on a conversation over ACP, and /loop stop clears it (real engine)"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/loop-engine-check.sh
-      - name: "Something else looks in Hermes first: the MCP and plugin catalogs One's ask names work on the real engine, and its MCP servers are the ones One shows"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/catalog-engine-check.sh
-      - name: "Long chats stay light: prepared compaction on and refresh-prompts recorded, with One's own commands, on the real engine"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/prompt-refresh-engine-check.sh
-      - name: "The Claude meter's percent fix as a Hermes plugin: the real engine's plugin loader picks it up, Hermes's file untouched"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/usage-plugin-engine-check.sh
-      - name: "Gmail and Calendar on Hermes's own Google sign-in: One's calls and token shape match the pinned engine's google-workspace skill"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/google-engine-check.sh
-      - name: The real engine's Telegram adapter turns a reply's choices line into tap buttons (one-phone-tags)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-choices-engine-check.sh
-      - name: "The real engine never tells a person their turn 'will not be run again'; a phone message a restart cut goes again exactly once (one-restart-replay)"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/restart-replay-engine-check.sh
-      - name: Other AIs and thinking levels through the real engine (its list, a key saved its way, levels for chats, helpers and routines)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: |
-          cd "$RUNNER_TEMP/fresh"
-          ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" perl -e 'alarm 300; exec @ARGV' "$TBIN" --test-other-ais-engine | tee other-ais.txt
-          grep -q "^other ais engine ok" other-ais.txt
+        timeout-minutes: 16
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/fresh-checks.sh
       - name: First launch on an empty brain (no questions, no git)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
@@ -136,6 +93,9 @@ jobs:
           PATH="$RUNNER_TEMP/fakebin:$PATH" ONE_GIT_LOG="$RUNNER_TEMP/git.log" ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" \
             ONE_CLOUD_DIR="$RUNNER_TEMP/cloud" perl -e 'alarm 600; exec @ARGV' "$TBIN" --test-first-launch | tee first.txt
           grep -q "^first launch ok" first.txt
+      - name: The fresh install and its checks ran in 10 minutes or less
+        if: ${{ !cancelled() }}
+        run: tools/suite-clock.sh end 600 "fresh install"
 
   # An installed One keeps the Hermes it was first installed with unless One moves it (EngineUpgrade.swift). Until
   # Dec 2026 nothing did: Omar's One ran Hermes 0.22.5 for six weeks after 0.23 shipped (One vs Hermes audit, fix 1).

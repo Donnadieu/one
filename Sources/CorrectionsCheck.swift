@@ -126,7 +126,7 @@ extension HelperStress {
         _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
 
         // 2026-12-03 ask-first
-        print("2026-12-03 ask-first (Dec 8 regression): Hermes approves everything; a helper's git reset --hard runs, no card")
+        print("2026-12-03 ask-first: Dec 8 regression, Hermes approves everything; a helper's git reset --hard runs, no card")
         await askFirstCheck(m)
         // 2026-12-08 relayed-yes
         print("2026-12-08 relayed-yes: his yes from the phone, passed on by Iris, lets the action happen")

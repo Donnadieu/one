@@ -104,6 +104,12 @@ enum BotContext {
         return had != digest
     }
 
+    /// Stand-ins until the fix (the check must fail first).
+    static func needsFresh(_ home: SessionHomes.Home?, folder: String, digest: String, tokens: Int, now: Date) -> Bool {
+        needsFresh(home, folder: folder, digest: digest)
+    }
+    static func helperCarryOver(job: String, log: [String]) -> String { "" }
+
     /// Where it left off, for the fresh chat: its newest exchanges, oldest first, under 5,000 characters in all.
     static func carryOver(_ log: [String]) -> String {
         var picked: [String] = []
@@ -127,6 +133,7 @@ enum SessionHomes {
     struct Home: Codable, Equatable {
         var dir: String
         var digest: String?
+        var started: Date? = nil
     }
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cache: [String: Home]?
@@ -189,4 +196,10 @@ extension Model {
         }
         return (fresh, BotContext.carryOver(h.log ?? []) + text)
     }
+}
+
+/// Stand-in until the fix (the check must fail first).
+enum SessionSize {
+    static func tooBig(_ tokens: Int) -> Bool { false }
+    static func tokens(_ sid: String, db: URL = Env.hermesHome.appendingPathComponent("state.db")) -> Int { 0 }
 }

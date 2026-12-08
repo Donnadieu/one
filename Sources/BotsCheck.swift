@@ -62,6 +62,7 @@ enum BotsCheck {
         BotRouteCheck.run(check)  // its files and asks go to the bot (BotRoute.swift)
         BotRoomCheck.run(check)  // the room is its only source of truth (BotRoom.swift)
         BotBriefCheck.run(check)  // its brief lives in its folder's .hermes.md, not in every message (BotContext.swift)
+        FreshChatCheck.run(check)  // a too-big or day-old chat starts fresh with a short summary (BotContext.swift)
         BotActivityCheck.run(check)  // the main assistant knows what every bot did (BotActivity.swift)
         BotYesCheck.run(check)  // and the person's yes for it, or a flag (BotYes.swift)
         SoulsCheck.run(check)  // every bot and room AI has a soul (Souls.swift)

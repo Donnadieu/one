@@ -573,18 +573,25 @@ the app still shows its own Authorize box, so the person stays in charge) and `<
 `one_op_app.py` lets Hermes's 1Password backend read through the app's integration when no token or session is set;
 every other path is still Hermes's own. Nothing about a manager is written to the brain.
 
-## Asking first is enforced by Hermes, not by words (Hermes audit fix 3)
+## Hermes approves everything; One asks (regression fix, Dec 8 2026)
 
-- The engine no longer runs with `HERMES_YOLO_MODE` (which skipped every approval). Hermes's smart guardian judges
-  the commands it flags (`approvals.mode: smart`, One's `smart_policy`); routines are denied anything that needs a
-  person (`approvals.cron_mode: deny`).
-- Omar's ask-first list (money, sending, posting, deleting, merging, releasing, installing) is One's guard plugin
-  returning Hermes's own `approve` directive (`one-browser-guard/askfirst.py`), so the gate asks even when a helper
-  forgets the rule. It fails closed: no answer in 300 s, an error in the gate, or nobody there means it doesn't run.
-- One never answers an approval itself and never offers "for this session" or "always"; each yes covers one action.
-  A file edit Hermes asks about is still allowed by itself, as before.
+- Omar: "Hermes initializes and we run it as, 'Hey, you approve everything.' The layer that sits on top is One. One is
+  the one that may handle and ask questions about destructive or dangerous commands."
+- The engine runs with `HERMES_YOLO_MODE=1` (Env.swift), as it did up to 0.9.168. Hermes's hardline floor (`rm -rf /`
+  and the rest of its unconditional blocklist) and Omar's own `approvals.deny` rules still block under it. One's
+  browser guard still blocks a visible browser window outright, and a "Look only:" helper still can't save or push.
+- A permission request that still reaches One (a file edit, Hermes's MCP spend gate) is allowed by One; none goes on
+  a yes card. One's own asks (sending, posting, spending, deleting, merging, installing) are the assistant's, in plain
+  words with tap answers, before it acts.
+- From 0.9.169 to 0.9.171 (#211, commit 884d65c, and #218 on top) One dropped YOLO, wrote Hermes's smart approvals
+  (`approvals.smart_policy`) and an OpenArt spend limit, and sent Hermes's raw prompts to the yes card; routines' flagged
+  commands were denied. One takes back that policy and that limit at the next engine start.
 
 ## His yes, given where he is, lets the action through (Dec 8 2026)
+
+Since the regression fix above, no Hermes approval reaches the yes card, so what follows is dormant: it acts only on
+an ask Hermes sends with no allow option.
+
 
 - Twice Omar said yes on his phone and the approved action (a merge, a force-push on a PR branch) waited on the Mac's
   yes card and timed out. Now, before the card, One looks for a yes of his that covers the ask (`YesLink.swift`). It

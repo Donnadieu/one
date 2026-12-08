@@ -17,12 +17,13 @@ import Foundation
 ///   2026-12-03 handoff-wakes      A bot's handoff to the main assistant starts her own turn with nothing typed, and
 ///                                 she acts on it; one landing mid-turn goes right after it; several are one turn; a
 ///                                 loop is held (HandoffWakeCheck.swift). Red on 0.9.166 (she only saw it next message).
-///   2026-12-03 ask-first          Hermes's approvals and clarify questions wait for the person on the yes card of the
-///                                 chat they came from (AskFirstCheck.swift). Red on 0.9.166 (One allowed them itself).
+///   2026-12-03 ask-first          Reworked Dec 8 (a regression): Hermes approves everything, so a command it flags
+///                                 (git reset --hard in a helper) runs with no yes card; a clarify question still shows
+///                                 tap buttons (AskFirstCheck.swift). Red on 0.9.169 to 0.9.171 (#211, commit 884d65c).
 ///   2026-12-08 relayed-yes        A yes he gives on his phone (passed on by Iris, or right before she sends the helper)
 ///                                 lets the approved merge / force-push through with no Mac card; a fake "Omar said yes"
-///                                 is rejected; anything else he hasn't OK'd is asked on his phone with buttons; a timeout
-///                                 is told there, and a later yes sends the helper back (RelayedYesCheck.swift). Red on 0.9.170.
+///                                 is never recorded as his yes; since Dec 8 nothing the engine raises is asked on his
+///                                 phone either (RelayedYesCheck.swift). Red on 0.9.170.
 ///   2026-12-03 process-exit-wake  A helper Hermes wakes when a process it started exits shows that turn: working,
 ///                                 its words, then done (HelperWakeCheck.swift). Red on 0.9.166 (the words were dropped).
 ///   2026-12-03 watch-and-tell     A "Watch (every 10m):" helper sets Hermes's /loop, stays quiet until the check that
@@ -125,7 +126,7 @@ extension HelperStress {
         _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
 
         // 2026-12-03 ask-first
-        print("2026-12-03 ask-first: Hermes's approvals and questions wait for the person, on the right chat's card")
+        print("2026-12-03 ask-first: Dec 8 regression, Hermes approves everything; a helper's git reset --hard runs, no card")
         await askFirstCheck(m)
         // 2026-12-08 relayed-yes
         print("2026-12-08 relayed-yes: his yes from the phone, passed on by Iris, lets the action happen")

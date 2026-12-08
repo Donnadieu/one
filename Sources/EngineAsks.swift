@@ -1,56 +1,43 @@
 import Foundation
 
-// MARK: - Asking first, enforced by Hermes's approvals and answered on One's yes card (Hermes audit fix 3)
+// MARK: - Engine asks: Hermes approves everything; One asks Omar itself (regression fix, Omar, Dec 8 2026)
 //
-// Hermes features used: its approval gate (approval/gate.py `request_tool_approval`, reached from a plugin's
-// `pre_tool_call` returning `{"action": "approve"}`; fail-closed when nobody answers, denied in routines by
-// `approvals.cron_mode: deny`), its smart guardian (`approvals.mode: smart` with `approvals.smart_policy`), and its
-// ACP asks: `session/request_permission` for approvals and, for a client that advertises `elicitation.form`, clarify
-// questions as `elicitation/create` forms (acp_adapter/elicitation.py).
+// "Hermes initializes and we run it as, 'Hey, you approve everything.' The layer that sits on top is One. One is the
+// one that may handle and ask questions about destructive or dangerous commands."
 //
-// Until this, One ran the engine with HERMES_YOLO_MODE (every gate skipped) and answered every permission request
-// "allow" by itself, so "ask first" was only words a helper could forget, and Hermes's clarify questions were
-// answered "Skip" without anyone seeing them (One told Hermes it took no forms). Now:
-// - the engine's guard plugin (one-browser-guard/askfirst.py) sends Omar's ask-first list through that gate;
-// - One stops YOLO and writes `approvals.mode: smart`, the policy and `cron_mode: deny` (AskFirst.sync);
-// - each ask shows on the yes card of the chat it came from (the main chat, or that helper's, whose orb turns
-//   orange), with only "Yes, do it" and "No": never "always" or "for this session";
-// - a clarify question shows its choices as tap buttons (or a box when it has none);
-// - a file edit is still allowed by itself, as before (writing notes is not on the list).
+// The engine runs with HERMES_YOLO_MODE (Env.swift), so Hermes's approval gate lets flagged commands through and
+// its hardline floor (rm -rf /, etc.) still blocks outright. A permission request that still reaches One (Hermes's
+// MCP spend limit, a file edit) is allowed here by One, never put on a yes card. One's own asks (sending, posting,
+// spending, deleting, merging, installing) are the assistant's, in plain words with tap answers (SOUL.md, Persona).
+//
+// From Dec 5 to Dec 8 (#211, commit 884d65c, and #218 on top) One dropped YOLO, wrote Hermes's smart approvals and
+// sent Hermes's raw prompts to the yes card ("Can I run this? It was flagged as: git reset --hard …"), and routines'
+// flagged commands were denied. AskFirst.sync takes back the policy it wrote then.
+//
+// Kept from #211, as it is a question and not an approval: One tells Hermes it takes forms (ACP `elicitation.form`),
+// so a clarify question shows its choices as tap buttons (or a box when it has none) on the chat it came from.
 
 enum AskFirst {
-    static let kinds = ["money", "sending", "posting", "deleting", "merging", "releasing", "installing"]
     static let yes = "Yes, do it"
     static let no = "No"
     static let skip = "Skip"
-    /// Rules for Hermes's smart guardian (its SYSTEM prompt, the trusted channel), in one line for `config set`.
-    static let policy =
-        "The user is not a programmer and answers in plain words. ESCALATE (never APPROVE) any command that spends or "
-        + "moves money, sends a message or email, posts or publishes online, deletes files or data the user keeps (their notes, "
-        + "iCloud, Dropbox, email, anything on GitHub), merges code, publishes a release or deploys, or installs or removes "
-        + "software. APPROVE flagged commands that only read, build, test or change files in a work folder, scratch or cache."
 
-    /// `config set` calls that put the engine's approvals where One needs them; none when they already are.
+    /// `config` calls that take back the approval policy One wrote into Hermes on Dec 5 (#211); none when it's gone.
+    /// `approvals.mode: smart` and `cron_mode: deny` are Hermes's own defaults, and YOLO overrides both.
     static func configFixes(_ cfg: String) -> [[String]] {
-        var out: [[String]] = []
-        for (key, want) in [("mode", "smart"), ("cron_mode", "deny"), ("smart_policy", policy)]
-        where FrontPage.value(["approvals", key], in: cfg) != want {
-            out.append(["config", "set", "approvals.\(key)", want])
-        }
-        return out
+        FrontPage.value(["approvals", "smart_policy"], in: cfg) == nil ? [] : [["config", "unset", "approvals.smart_policy"]]
     }
 
     /// Before every engine start (`ensureEngine`).
     static func sync() async {
         for f in configFixes(FrontPage.config()) {
             let (code, out) = await hermesRun(f)
-            if code != 0 { BrowserGuard.log("ask first: couldn't set \(f[2]): \(out.suffix(200))") }
+            if code != 0 { BrowserGuard.log("engine asks: couldn't \(f[1]) \(f[2]): \(out.suffix(200))") }
         }
     }
 
-    /// A Hermes approval in plain words (its title is "<description>: <command>").
+    /// A Hermes ask with no "allow" option in plain words (its title is "<description>: <command>"); rare.
     static func line(_ title: String, _ raw: [String: Any]) -> String {
-        if let priced = SpendLimits.line(raw) { return priced }  // a paid MCP call, with its price (SpendLimits.swift)
         let desc = raw["description"] as? String ?? title
         if let r = desc.range(of: "One asks first: ") {
             let what = desc[r.upperBound...].components(separatedBy: ": <").first ?? ""
@@ -67,9 +54,6 @@ enum AskFirst {
         let deny = opts.first { $0.0 == "deny" || $0.0.hasPrefix("reject") }.map { [($0.0, no)] } ?? []
         return once + deny
     }
-
-    /// A file edit Hermes wants approved: allowed by itself, as before.
-    static func isEdit(_ title: String, _ raw: [String: Any]) -> Bool { title.hasPrefix("Approve edit") || raw["edit"] != nil }
 }
 
 /// One ask from the engine, for the chat it came from.
@@ -119,11 +103,11 @@ extension Engine {
             let outcome: [String: Any] = choice.map { ["outcome": "selected", "optionId": $0] } ?? ["outcome": "cancelled"]
             self.write(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])
         }
-        if AskFirst.isEdit(title, raw), all.contains(where: { $0.0 == "allow_once" }) { return reply("allow_once") }
+        // Hermes approves everything (HERMES_YOLO_MODE): what still asks One is allowed by One, never put on a card.
+        if let ok = all.first(where: { $0.0 == "allow_once" || $0.0.hasPrefix("allow") }) { return reply(ok.0) }
         let opts = AskFirst.options(all)
         guard !opts.isEmpty, let ask = onAsk else { return reply(nil) }  // nobody to ask: Hermes fails closed
-        let kind = YesLink.kind(
-            raw["description"] as? String ?? title, command: raw["command"] as? String ?? "", priced: SpendLimits.line(raw) != nil)
+        let kind = YesLink.kind(raw["description"] as? String ?? title, command: raw["command"] as? String ?? "")
         ask(EngineAsk(session: sid, question: AskFirst.line(title, raw), options: opts, clarify: false, answer: reply, kind: kind))
     }
 }

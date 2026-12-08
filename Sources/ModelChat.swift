@@ -45,8 +45,8 @@ extension Model {
         await BrowserGuard.sync()  // no visible browser window without their yes (engine plugin + hidden browser tools)
         await StopPlugin.sync()  // learning cap (LearningCap.swift) + stop means stop (JobTree.swift)
         await EnginePlugins.sync("one-vault")  // Bitwarden unlocked from One's own box (EngineVault.swift)
-        await AskFirst.sync()  // Hermes's approvals: smart guardian, Omar's ask-first list, routines denied (EngineAsks.swift)
-        await SpendLimits.sync()  // OpenArt's prices and a limit per chat (SpendLimits.swift)
+        await AskFirst.sync()  // takes back the Dec 5 approval policy: Hermes approves everything (EngineAsks.swift)
+        await SpendLimits.sync()  // takes back the Dec 5 OpenArt spend limit (SpendLimits.swift)
         await PromptRefresh.sync()  // Hermes's prepared compaction: no long pause to shrink a long chat (EngineCompaction.swift)
         await UsageMeterPlugin.sync()  // the Claude meter reads percent, as a Hermes plugin (UsageMeterPlugin.swift)
         BundledSkills.sync()  // skills that ship with One; never overwrites one changed here

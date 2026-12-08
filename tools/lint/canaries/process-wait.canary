@@ -1,0 +1,7 @@
+pretend: Sources/Canary.swift
+branches: 1
+--
+func f(_ p: Process) { p.waitUntilExit() }
+--allow--
+func f(_ p: Process) { p.waitForExit() }
+// p.waitUntilExit() in a comment is fine

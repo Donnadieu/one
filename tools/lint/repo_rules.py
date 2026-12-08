@@ -306,6 +306,16 @@ def _on_sections(lines):
     return out
 
 
+def r_process_wait(path, lines):
+    """Apple's waitUntilExit noticed each exit about 68 ms late on the main thread (Dec 8 2026: 95 of the GitHub
+    backup check's 140 s). Process.waitForExit (Sources/ProcessExit.swift) is the one way to wait."""
+    if path.endswith("ProcessExit.swift"):
+        return
+    for i, l in enumerate(lines, 1):
+        if re.search(r"\.waitUntilExit\(\)", l) and not l.lstrip().startswith("//"):
+            yield i, "waitUntilExit()"
+
+
 def r_macos_one_run(path, lines):
     lines = list(lines)
     if not any(re.search(r'runs-on:\s*macos', line) for line in lines):
@@ -541,6 +551,12 @@ RULES = {
         "Give the step `if: ${{ !cancelled() }}`; when it needs an earlier step, add that step an `id:` and "
         "use `if: ${{ !cancelled() && steps.<id>.outcome == 'success' }}`. Upload and report steps: `always()`.",
         WORKFLOW,
+    ),
+    "process-wait": (
+        r_process_wait,
+        "Apple's waitUntilExit noticed each program's end about 68 ms late on the main thread.",
+        "Call p.waitForExit() (Sources/ProcessExit.swift): the same wait, without the delay.",
+        SWIFT,
     ),
     "macos-one-run": (
         r_macos_one_run,

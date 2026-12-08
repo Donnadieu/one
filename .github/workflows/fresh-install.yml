@@ -101,6 +101,9 @@ jobs:
       - name: "Hermes approves everything, started the way One starts it: a helper's git reset --hard runs with nobody asked, routines too, the hardline floor still blocks"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/ask-first-engine-check.sh
+      - name: "Hermes's own app and Webapp never start for One: none built, Webapp off, no start-at-login service, hermes acp opens no port"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/hermes-ui-off-engine-check.sh
       - name: "Watch it and tell me: One's /loop sets Hermes's recurring check on a conversation over ACP, and /loop stop clears it (real engine)"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/loop-engine-check.sh
@@ -149,7 +152,7 @@ jobs:
     timeout-minutes: 40
     env:
       # The pin of the last released One. Bump it with every HERMES_COMMIT change in build.sh.
-      HERMES_PREVIOUS: bf0203a794a07aac3ff764972ab9087baa4e4f4e
+      HERMES_PREVIOUS: a6d60eda2aa6d0bf59189a79647ca8e35600a141
     steps:
       - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner

@@ -40,6 +40,9 @@ ENGINE_EXTRA_ENV=()  # extra K=V for the clean environment
 # The person's real One folder. Never written: the engine PROGRAM is read from here, and everything a
 # test writes goes to "$S/sup".
 ENGINE_REAL="$HOME/Library/Application Support/One"
+# A candidate engine instead (moving the Hermes pin): ONE_ENGINE_FROM=<a One folder with engine/ and hermes/ the
+# new pin's installer filled>. Only the program comes from it; nothing is ever written there either.
+[ -n "${ONE_ENGINE_FROM:-}" ] && ENGINE_REAL="$ONE_ENGINE_FROM"
 
 # Bake settings into a test copy's Info.plist, for a check that has to start One through Launch
 # Services (inside One's folder lock a child's `open` loses its arguments, so the window would be a

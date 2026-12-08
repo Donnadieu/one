@@ -135,8 +135,8 @@ if [ "${ONE_GOOGLE:-0}" = 1 ] && [ -f "$HOME/.hermes/google_client_secret.json" 
 fi
 cp assets/One.icns "$APP/Contents/Resources/One.icns"
 # Hermes's official installer (MIT, Nous Research), run by One on first launch.
-# The Hermes version One is tested with (v0.23.6). Bump only after tools/preflight.sh --full passes on the new one.
-HERMES_COMMIT="${HERMES_COMMIT:-a6d60eda2aa6d0bf59189a79647ca8e35600a141}"
+# The Hermes version One is tested with (v1.0.0). Bump only after tools/preflight.sh --full passes on the new one.
+HERMES_COMMIT="${HERMES_COMMIT:-2e0157dd930767521e3f9ed1a7f61a7b59a0576d}"
 echo "$HERMES_COMMIT" > "$APP/Contents/Resources/hermes-commit.txt"
 HERMES_INSTALL_URL="${HERMES_INSTALL_URL:-https://raw.githubusercontent.com/NousResearch/hermes-agent/$HERMES_COMMIT/scripts/install.sh}"
 curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors "$HERMES_INSTALL_URL" -o "$APP/Contents/Resources/hermes-install.sh"

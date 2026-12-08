@@ -310,7 +310,7 @@ tool-execution privilege":
 - `BackupGit.token` never asks the Keychain while the screen is locked (`BackupGit.screenLocked`), so a locked Mac
   can't get a Keychain window from the backup.
 
-## The engine moves to the Hermes this One was tested with (Hermes 0.23.6 pin)
+## The engine moves to the Hermes this One was tested with (Hermes 1.0.0 pin)
 
 - Each One carries one Hermes commit (`build.sh` HERMES_COMMIT, `Resources/hermes-commit.txt`) and the installer from
   that same commit (`Resources/hermes-install.sh`, fetched at build time from `raw.githubusercontent.com/NousResearch/hermes-agent/<commit>`).
@@ -323,6 +323,9 @@ tool-execution privilege":
   (`EngineUpgrade.running`), so no gateway runs on half-moved files. One's own text patches are put back to Hermes's
   first (`git checkout` of `EngineUpgrade.patchedFiles` only) and re-applied after.
 - A failed move is said once in the chat and the existing engine keeps working with One's patches re-applied.
+- Hermes 1.0 turned its own Desktop app, Webapp and start-at-login service on by default. One installs with
+  `--non-interactive` and never `--include-desktop`, so none of them is built, turned on or installed: Hermes's UI
+  never starts for One (Omar, Dec 8 2026). `tools/hermes-ui-off-engine-check.sh` checks it on the real engine.
 
 ## Waiting for the programs One starts (Dec 8 2026)
 

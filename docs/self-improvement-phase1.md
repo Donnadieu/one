@@ -56,7 +56,7 @@ Pull request: Donnadieu/one#234.
 
 ## Shipped
 - [x] PR green and merged (#234, 1378fd7), released as One 0.9.170 (https://github.com/Donnadieu/one/releases/tag/v0.9.170,
-      One.dmg and One.zip); the install on this Mac is done by Iris once nothing is mid-run
+      One.dmg and One.zip), notarized; installed on this Mac with the next release when nothing is mid-run
 
 ## Next (after phase 1)
 - a helper's work report checked by `ScopeCheck` before it reaches Omar for a yes

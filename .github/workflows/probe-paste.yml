@@ -35,4 +35,4 @@ jobs:
           brew install -q git-crypt >/dev/null 2>&1
           T=$RUNNER_TEMP/g; mkdir -p $T/support $T/github
           B="$(tools/test-copy.sh ghbprobe "$T/app")/Contents/MacOS/One"
-          ONE_SUPPORT_DIR=$T/support ONE_GITHUB_FAKE=$T/github perl -e 'alarm 300; exec @ARGV' "$B" --test-github-backup 2>&1 | perl -MTime::HiRes=time -ne 'BEGIN{$t0=time} printf "%6.1f %s", time-$t0, $_'
+          ONE_SUPPORT_DIR=$T/support ONE_GITHUB_FAKE=$T/github script -q /dev/null perl -e 'alarm 300; exec @ARGV' "$B" --test-github-backup 2>&1 | perl -MTime::HiRes=time -ne 'BEGIN{$t0=time} printf "%6.1f %s", time-$t0, $_'

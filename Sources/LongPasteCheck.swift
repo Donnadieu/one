@@ -120,7 +120,7 @@ enum LongPasteCheck {
         let box = Box()
         func check(_ name: String, _ ok: Bool) {
             print(
-                "  \(ok ? "✓" : "✗") \(name)\(ok ? "" : "  [box: \(box.text.prefix(40).debugDescription), asking: \(Model.shared.pasteOffer != nil), chips: \(Model.shared.files.count), key: \(NSApp.keyWindow != nil)]")"
+                "  \(ok ? "✓" : "✗") \(name)\(ok ? "" : "  [box: \(box.text.prefix(40).debugDescription), asking: \(Model.shared.pasteOffer != nil), chips: \(Model.shared.files.count), key: \(NSApp.keyWindow != nil), front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")]")"
             )
             if !ok { fails += 1 }
         }
@@ -159,6 +159,13 @@ enum LongPasteCheck {
         let w = NSWindow(
             contentRect: NSRect(x: 120, y: 120, width: 620, height: 700), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.contentView = NSHostingView(rootView: Host(m: m, box: box))
+        for n in [NSWindow.didResignKeyNotification, NSWindow.didBecomeKeyNotification] {
+            NotificationCenter.default.addObserver(forName: n, object: w, queue: nil) { _ in
+                print(
+                    "    [\(Date().formatted(.dateTime.hour().minute().second())) \(n.rawValue) front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")]"
+                )
+            }
+        }
         w.makeKeyAndOrderFront(nil)
         w.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)

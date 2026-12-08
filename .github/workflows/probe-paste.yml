@@ -1,0 +1,56 @@
+name: probe-paste
+# Throwaway probe (never merged): why does the long-paste check lose the key window on CI?
+on:
+  push:
+    branches: [probe/paste-focus]
+permissions:
+  contents: read
+concurrency:
+  group: probe-paste
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Xcode
+        id: xcode
+        run: |
+          X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/one-build-cache
+          key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
+          restore-keys: one-build-${{ steps.xcode.outputs.key }}-
+      - name: Build
+        env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
+        run: ./build.sh | tail -2
+      - name: Probe
+        run: |
+          T=$RUNNER_TEMP/p; mkdir -p $T
+          ( while true; do echo "$(date +%T) $(lsappinfo info -only name "$(lsappinfo front)" | tr -d '\n')"; sleep 0.3; done ) > $T/front.log 2>&1 &
+          LOG=$!
+          echo "crash dialog setting: $(defaults read com.apple.CrashReporter DialogType 2>&1)"
+          ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>&1 | tail -5
+          for round in 1 2; do
+            echo "=== round $round: render-world at $(date +%T)"
+            mkdir -p $T/gw$round/hermes $T/gw$round/r
+            B="$(tools/test-copy.sh preflight-render "$T/app$round")/Contents/MacOS/One"
+            (cd $T/gw$round/r && ONE_SUPPORT_DIR=$T/gw$round perl -e 'alarm 90; exec @ARGV' "$B" --render-world p > $T/gw$round/out.txt 2>&1); echo "render exit $? at $(date +%T)"; tail -3 $T/gw$round/out.txt
+            for i in $(seq 1 60); do ls ~/Library/Logs/DiagnosticReports/One-*.ips >/dev/null 2>&1 && break; sleep 1; done
+            echo "report after ${i}s:"; ls -la ~/Library/Logs/DiagnosticReports/ | tail -4
+            /usr/bin/python3 tools/crash-frames.py "$HOME/Library/Logs/DiagnosticReports" One
+            echo "=== long paste at $(date +%T)"
+            P="$(tools/test-copy.sh lp "$T/lpapp$round")/Contents/MacOS/One"
+            mkdir -p $T/lp$round
+            ONE_SUPPORT_DIR=$T/lp$round perl -e 'alarm 200; exec @ARGV' "$P" --test-long-paste > $T/lp$round/out.txt 2>&1; echo "paste exit $? at $(date +%T)"
+            grep -E "✗|passed|failed" $T/lp$round/out.txt | head -10
+          done
+          kill $LOG
+          echo "=== front app changes"
+          awk '{ $1=$1; t=$1; $1=""; if ($0 != last) { print t, $0; last=$0 } }' $T/front.log
+          echo "=== windows on screen now"
+          /usr/bin/python3 -c 'import Quartz; [print(w.get("kCGWindowOwnerName"), w.get("kCGWindowName"), w.get("kCGWindowLayer")) for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0)]' 2>&1 | head -30

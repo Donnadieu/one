@@ -54,21 +54,24 @@ enum HelperTell {
 extension Model {
     /// The assistant wrote "[tell-helper: Title | message]" (or "all"): deliver that message into the matched
     /// helper's thread(s). Returns a plain line if nothing matched.
-    func tellHelpers(named name: String, message: String) -> String? {
+    func tellHelpers(named name: String, message: String, heard: [Said] = []) -> String? {
         let ids = HelperTell.match(name, in: helpers)
         if ids.isEmpty {
             let n = name.lowercased().trimmingCharacters(in: .whitespaces)
             if n == "all" { return nil }  // no working/waiting helper to tell: nothing to say
             return HelperTell.notFound(name)
         }
-        for id in ids { tellHelper(id, message: message) }
+        for id in ids {
+            let title = helpers.first { $0.id == id }?.title ?? name
+            tellHelper(id, message: message, note: scopeFlag(id, title: title, text: message, said: heard, kind: "tell"))  // ScopeCheck.swift
+        }
         return nil
     }
 
     /// Delivers one message into a helper's thread, exactly as if they'd typed it in its orb — the same path
     /// (FollowUps.swift) typing there uses, so it's queued while the helper works and run right away otherwise
     /// (which reopens it if it had already finished or stopped, same as opening its orb and typing would).
-    func tellHelper(_ id: UUID, message: String) {
+    func tellHelper(_ id: UUID, message: String, note: String = "") {
         guard helpers.contains(where: { $0.id == id }) else { return }
         if let c = Goals.command(message) {
             // A /goal command passed on ("/goal resume", "/goal turns 50") runs as one in that helper, the same as typed in
@@ -81,7 +84,7 @@ extension Model {
         }
         let who = userName.isEmpty ? "Omar" : userName
         let mark = "From \(who), via \(assistantName): "
-        let c = Composed(display: mark + message, engine: mark + message, images: [], typed: message)
+        let c = Composed(display: mark + message, engine: mark + message + note, images: [], typed: message)
         heardInThread(id, message, via: assistantName)  // their words, passed on: a yes said through her (BotYes.swift)
         followUp(c, helper: id, hidden: false)
     }

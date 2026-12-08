@@ -16,6 +16,7 @@ extension Model {
             syncLookOnly(id)
             out += LookOnly.helperNote(userName)
         }
+        out += scopeNote(id, title: title, task: task)  // the instruction check (ScopeCheck.swift)
         out += await ownCopies(id, title: title, task: task)
         let earlier = EarlierResults.pick(job: task, title: title, from: shelf)
         if !earlier.isEmpty {

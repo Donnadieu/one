@@ -15,7 +15,7 @@ import Foundation
 ///   encrypted (git-crypt) and the key in `~/Documents/brain-keys/<room>.git-crypt.key` for the password manager.
 /// - A public copy is never used: refused, said once, checked again every hour.
 /// - Backed up on every save once the typing stops (`quiet`), plus a nightly catch-up and retries (1, 5, 15, 30, then
-///   60 min, and right after the Mac wakes). Success says nothing. A failure is said once, in One and on the phone:
+///   60 min, right after the Mac wakes, at once when asked with `now`, and once another save has landed a failed room). Success says nothing. A failure is said once, in One and on the phone:
 ///   at once when it needs them, after an hour of trying when GitHub just can't be reached (asleep, offline).
 /// - Secrets (`denied`) and big or media files (`tooBig`) stay on this Mac, listed on the card.
 enum GitHubBackup {
@@ -193,8 +193,10 @@ enum GitHubBackup {
         for room in GitHubVerify.targets() {
             let key = key(room)
             let st = s.rooms[key]
-            if let e = st?.error, !e.isEmpty, let nt = st?.nextTry, now < nt { continue }
-            if isShared(room), st?.waiting != nil, let nt = st?.nextTry, now < nt { continue }
+            // A failure waits for its next try, unless they asked for one now or the room changed since (another save
+            // may have landed it: Dec 8 2026, the Work room stayed "Not backed up" an hour after it was).
+            if let e = st?.error, !e.isEmpty, let nt = st?.nextTry, now < nt, !asked, !movedSinceFailure(room, key) { continue }
+            if isShared(room), st?.waiting != nil, let nt = st?.nextTry, now < nt, !asked { continue }
             var due = st == nil || st?.error != nil || nightly || (isShared(room) && st?.waiting != nil)
             if !due {
                 let sig = isShared(room) ? GitHubShared.signature(room) : signature(room)
@@ -214,6 +216,9 @@ enum GitHubBackup {
             s.rooms[key] = isShared(room) ? GitHubShared.backUp(room, st ?? RoomState(), now: now) : backUp(room, st ?? RoomState(), now: now)
             if s.rooms[key]?.error == nil, s.rooms[key]?.last == now { s.rooms[key]?.confirmed = now }
             settled[key] = isShared(room) ? GitHubShared.signature(room) : signature(room)
+            // Waited for another save: looked at again once that one is done, never left for the nightly.
+            if s.rooms[key]?.error == nil, s.rooms[key]?.nextTry != nil, s.rooms[key]?.waiting == nil { settled[key] = nil }
+            failedAt[key] = s.rooms[key]?.error == nil || isShared(room) ? nil : look(room)
             save(s)
         }
         outage(&s, now: now)
@@ -235,6 +240,23 @@ enum GitHubBackup {
         guard let work, GitHubVerify.confirm(room, work: work) else { return }
         s.rooms[key]?.confirmed = now
         save(s)
+    }
+    /// How a failed room looked at its failure (or when One first saw it failed).
+    nonisolated(unsafe) static var failedAt: [String: String] = [:]
+    /// A failed room that another save has landed since (it has nothing waiting now, and a new latest save): looked at
+    /// again now rather than at its next try. Never a shared room (its working copy is One's alone).
+    static func movedSinceFailure(_ room: URL, _ key: String) -> Bool {
+        guard !isShared(room) else { return false }
+        let l = look(room)
+        guard let was = failedAt[key] else {
+            failedAt[key] = l
+            return false
+        }
+        return l != was && l.hasPrefix("@")
+    }
+    /// What a room is now, saves included: what's waiting in it ("" when nothing is), then "@" and its latest save.
+    static func look(_ room: URL) -> String {
+        signature(room) + "@" + BackupGit.run(["rev-parse", "-q", "--verify", "HEAD"], in: room).out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     /// What's waiting in a room ("" when nothing is): changed files with their size and time, and saves not on GitHub yet.
     /// The brain's own files: its rooms count only once they have a new save (each room is backed up on its own).

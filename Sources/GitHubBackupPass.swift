@@ -3,8 +3,19 @@ import Foundation
 // MARK: - One room's backup pass: set up or adopt its GitHub copy, keep secrets and big files off, save, send
 
 extension GitHubBackup {
-    /// Backs `room` up once, now, and returns its new state. Says nothing when it works.
+    /// Backs `room` up once, now, and returns its new state. Says nothing when it works. One pass of a room at a time
+    /// (`BackupGit.oneAtATime`): a room another save holds is waited for, then tried again in a minute, quietly.
     static func backUp(_ room: URL, _ start: RoomState, now: Date) -> RoomState {
+        var held = start
+        return BackupGit.oneAtATime(room) { pass(room, start, now: now) } ?? later(&held, room, "another save held it for two minutes", now)
+    }
+    /// Another program is saving the room right now: nothing is said, it's tried again in a minute.
+    static func later(_ st: inout RoomState, _ room: URL, _ why: String, _ now: Date) -> RoomState {
+        log("\(room.lastPathComponent): \(why); trying again in a minute")
+        st.nextTry = now.addingTimeInterval(60)
+        return st
+    }
+    static func pass(_ room: URL, _ start: RoomState, now: Date) -> RoomState {
         var st = start
         func hard(_ t: String) -> RoomState {
             fail(&st, t, hard: true, room: room, now: now)
@@ -86,14 +97,12 @@ extension GitHubBackup {
             return hard("its private folder isn't encrypted, so I didn't back it up.")
         }
 
-        // 3. Another program at work in it (a save hook, a routine): try again in a minute, quietly.
+        // 3. Another program at work in it (a save hook, a routine): wait for it a little, else try again in a minute, quietly.
         let lock = URL(fileURLWithPath: git(["rev-parse", "--absolute-git-dir"], room).out).appendingPathComponent("index.lock")
+        for w in BackupGit.lockWaits where fm.fileExists(atPath: lock.path) { Thread.sleep(forTimeInterval: w) }
         if fm.fileExists(atPath: lock.path) {
-            let age = ((try? fm.attributesOfItem(atPath: lock.path)[.modificationDate]) as? Date).map { now.timeIntervalSince($0) } ?? 0
-            if age < 3600 {
-                st.nextTry = now.addingTimeInterval(60)
-                return st
-            }
+            let age = ((try? fm.attributesOfItem(atPath: lock.path)[.modificationDate]) as? Date).map { Date().timeIntervalSince($0) } ?? 0
+            if age < 3600 { return later(&st, room, "another program is saving it", now) }
             return hard("another program left it locked for over an hour.")
         }
 
@@ -110,7 +119,12 @@ extension GitHubBackup {
         }
 
         // 4. Everything that changed, minus secrets and big files.
-        guard git(["add", "-A"], room).code == 0 else { return hard("its changes couldn't be gathered (\(short(git(["add", "-A"], room).text))).") }
+        let add = git(["add", "-A"], room)
+        if BackupGit.busy(add) { return later(&st, room, "another program is saving it", now) }
+        guard add.code == 0 else {
+            log("\(folder): gathering failed: \(add.text)")
+            return hard("its changes couldn't be gathered (\(short(add.text))).")
+        }
         var secrets = Set((st.skipped ?? []).filter { fm.fileExists(atPath: room.appendingPathComponent($0).path) })
         var big = Set((st.big ?? []).filter { fm.fileExists(atPath: room.appendingPathComponent($0).path) })
         let staged = git(["diff", "--cached", "--name-status", "--no-renames", "-z"], room).out.split(separator: "\0").map(String.init)
@@ -167,6 +181,7 @@ extension GitHubBackup {
                 who = ["-c", "user.name=\(Shared.me)", "-c", "user.email=\(me)@users.noreply.github.com"]
             }
             let c = git(who + ["commit", "-q", "-m", "Backup \(f.string(from: now))"], room)
+            if BackupGit.busy(c) { return later(&st, room, "another program is saving it", now) }
             guard c.code == 0 else {
                 log("\(folder): save failed: \(c.text)")
                 return hard("the backup couldn't be saved on this Mac (\(short(c.text))).")
@@ -244,10 +259,15 @@ extension GitHubBackup {
             "Operation timed out", "error connecting", "connection reset", "no such host", "dial tcp",
         ].contains { t.contains($0) }
     }
-    /// The first line of git's own words, cut short and without its jargon (for the card's brackets only).
+    /// The first line of git's own words, cut short and without its jargon or file paths (for the card's brackets only).
     static func short(_ t: String) -> String {
         var l = t.split(separator: "\n").first.map(String.init) ?? ""
-        for (a, b) in [("fatal: ", ""), ("error: ", ""), ("repository", "copy"), ("repo", "copy"), ("push", "send"), ("commit", "save")] {
+        if l.contains("index.lock") { return "another program was saving it at the same time" }
+        l = l.replacingOccurrences(of: #"'[^']*/[^']*'"#, with: "a file", options: .regularExpression)
+        l = l.replacingOccurrences(of: #"(^|\s)(~|\.{0,2})/\S*"#, with: "$1a file", options: .regularExpression)
+        for (a, b) in [
+            ("fatal: ", ""), ("error: ", ""), ("repository", "copy"), ("repo", "copy"), ("push", "send"), ("commit", "save"), ("git ", ""),
+        ] {
             l = l.replacingOccurrences(of: a, with: b, options: .caseInsensitive)
         }
         return String(l.prefix(80))

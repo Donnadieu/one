@@ -55,7 +55,9 @@ jobs:
   build:
     name: build (compiled once for the five parts)
     runs-on: macos-26-intel
-    timeout-minutes: 10
+    # From nothing (a new Xcode on the runners: no compiled files to start from) an Intel runner compiles One in 6 to
+    # 10 minutes, once; after that, only what changed (seconds). The parts keep their 3-minute clock.
+    timeout-minutes: 20
     outputs:
       key: ${{ steps.xcode.outputs.key }}
     steps:

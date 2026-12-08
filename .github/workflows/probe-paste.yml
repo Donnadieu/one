@@ -35,4 +35,24 @@ jobs:
           brew install -q git-crypt >/dev/null 2>&1
           T=$RUNNER_TEMP/g; mkdir -p $T/support $T/github
           B="$(tools/test-copy.sh ghbprobe "$T/app")/Contents/MacOS/One"
-          ONE_SUPPORT_DIR=$T/support ONE_GITHUB_FAKE=$T/github script -q /dev/null perl -e 'alarm 300; exec @ARGV' "$B" --test-github-backup 2>&1 | perl -MTime::HiRes=time -ne 'BEGIN{$t0=time} printf "%6.1f %s", time-$t0, $_'
+          export GIT_TRACE2_EVENT=$T/trace.json
+          ONE_SUPPORT_DIR=$T/support ONE_GITHUB_FAKE=$T/github "$B" --test-github-backup > $T/out.txt 2>&1 &
+          P=$!
+          sleep 3
+          sudo /usr/bin/sample $P 60 -mayDie -file $T/sample.txt >/dev/null 2>&1
+          wait $P; echo "exit $?"; tail -2 $T/out.txt
+          /usr/bin/python3 - "$T/trace.json" <<'PY'
+          import json, sys, collections
+          starts, tot, cnt = {}, collections.Counter(), collections.Counter()
+          for line in open(sys.argv[1]):
+              try: e = json.loads(line)
+              except Exception: continue
+              if e.get("event") == "start": starts[e["sid"]] = " ".join(e.get("argv", [])[1:3])
+              if e.get("event") == "exit" and e["sid"] in starts:
+                  k = starts[e["sid"]]; tot[k] += e.get("t_abs", 0); cnt[k] += 1
+          print("git processes:", sum(cnt.values()), "total s:", round(sum(tot.values()), 1))
+          for k, v in tot.most_common(25): print(f"{v:7.2f} s {cnt[k]:5d}x  {k}")
+          PY
+          echo "=== sample: heaviest"
+          sed -n '/Sort by top of stack/,$p' $T/sample.txt | head -40
+          grep -m1 -A60 "Call graph" $T/sample.txt | cut -c1-160 | head -80

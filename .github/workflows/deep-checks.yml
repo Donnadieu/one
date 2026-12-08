@@ -14,7 +14,7 @@ name: deep-checks
 # gating a diff.
 on:
   schedule:
-    - cron: '41 8 * * *'  # nightly, after the preflight nightly (4:41 am New York)
+    - cron: '41 8 * * *'  # nightly (4:41 am New York)
   workflow_dispatch:
     inputs:
       soak_minutes:

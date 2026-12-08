@@ -24,7 +24,7 @@ exception is a live check that needs One's installed engine and Omar's own subsc
 target asks for by name (`make jobs`, `make helperdone`, …) and which no runner can ever have.
 
 A suite takes about 3 minutes, never longer (Omar, Dec 2 2026): each CI part and `make check` fail past
-3 minutes. A slow check is a bug: make it fast, or move it to the nightly run and say which. Test first in
+3 minutes. A slow check is a bug: make it fast, or move it to the nightly run (deep-checks.yml) and say which. Test first in
 one run: put the check in its own commit with a `Red-first: --test-<name>` trailer (or
 `Red-first: tools/<x>-check.sh --no-build`, `Red-first: python3 tools/<x>-check.py`) and push it with the fix; CI shows it red there, green on the head.
 

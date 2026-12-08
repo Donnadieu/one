@@ -3,13 +3,15 @@ name: fresh-install
 # Installs the pinned engine into an empty One folder (`--install-test`, install only), then runs One's first-launch
 # steps on an empty test brain (`--test-first-launch`) and checks everything in the storage design's section 3c
 # appears with no questions. A stand-in `git` first on PATH records every call: the brain steps must make none.
-# Branch and tag pushes build One with a stand-in brain starter (the real one is a private repo);
+# Branch pushes and dispatches build One with a stand-in brain starter (the real one is a private repo);
 # a published release is tested as shipped: its own One.zip, which carries the real starter.
 # Every check after the install runs even when an earlier one failed (`!cancelled()`), so one red check never hides
 # the others (0.9.148 and 0.9.149: the routine check stopped the eight after it). None runs without an engine.
+# A release is tested once, as shipped (its own One.zip, published): not also on its tag's push, which built the same
+# commit a second time on two more macOS runners (Dec 8 2026; tools/lint/repo_rules.py, macos-one-run). A branch is
+# tested by hand: `gh workflow run fresh-install.yml --ref <branch>`.
 on:
   push:
-    tags: ['v*']
     branches: ['release-*']
   release:
     types: [published]
@@ -17,7 +19,7 @@ on:
 permissions:
   contents: read   # checkout, and `gh release download` on a published release
 concurrency:
-  group: fresh-install-${{ github.ref }}-${{ github.event_name }}
+  group: fresh-install-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   fresh:

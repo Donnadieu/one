@@ -263,9 +263,119 @@ enum GitHubBackupCheck {
         }
         check("kept off: any other binary file over a few MB", GitHubBackup.tooBig("x.bin", size: mb6, head: Data([0, 1, 2, 0])))
 
+        t = overlap(garden, copy("garden-room"), alerts: { alerts.count + phone.count }, start: t)
+
         _ = GitHubSyncCheck.run(fake: fake, me: me, start: t)
 
         print(fails == 0 ? "github backup ok" : "github backup: \(fails) failed")
         return fails == 0 ? 0 : 1
+    }
+
+    /// Two saves of one room at once, and a failure that is no longer true (Dec 8 2026: a memory save and the backup
+    /// of the Work room ran together, the second was refused by git, and the card kept saying "Not backed up" after the
+    /// next save had landed, even after `One --github-backup now`).
+    static func overlap(_ room: URL, _ copy: URL, alerts said: () -> Int, start: Date) -> Date {
+        var t = start
+        let fm = FileManager.default
+        func shown(_ path: String) -> String { git(copy, "show", "main:\(path)") }
+        let gitDir = URL(fileURLWithPath: git(room, "rev-parse", "--absolute-git-dir").trimmingCharacters(in: .whitespacesAndNewlines))
+        let me = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+
+        print("Two saves of one room at once: both land, nothing said")
+        let before = said()
+        // Another program's save (a memory save, a routine): it holds the room (git's own lock) for 3 seconds, then saves.
+        append("Memory line. MARKER-MEM\n", room.appendingPathComponent("memory/2026-12-08.md"))
+        _ = BackupGit.run(["add", "-A"], in: room)
+        let lock = gitDir.appendingPathComponent("index.lock")
+        fm.createFile(atPath: lock.path, contents: Data())
+        let other = DispatchGroup()
+        other.enter()
+        DispatchQueue.global().async {
+            Thread.sleep(forTimeInterval: 3)
+            try? FileManager.default.removeItem(at: lock)
+            _ = BackupGit.run(me + ["commit", "-q", "-m", "Memory"], in: room)
+            other.leave()
+        }
+        check("(the other save holds the room)", fm.fileExists(atPath: lock.path))
+        append("Backup line. MARKER-BAK\n", room.appendingPathComponent("brain/plan.md"))
+        t += 120
+        GitHubBackup.tend(now: t)
+        t += 40
+        GitHubBackup.tend(now: t)
+        other.wait()
+        check("the other save landed on GitHub", shown("memory/2026-12-08.md").contains("MARKER-MEM"))
+        check("and so did the backup's", shown("brain/plan.md").contains("MARKER-BAK"))
+        check("no warning, in One or on the phone", said() == before)
+        check("the card says it's backed up", GitHubBackup.line(room, now: t).hasPrefix("Backed up to GitHub"))
+
+        print("One's room lock: a save holding it is waited for, then the backup goes")
+        let held = DispatchGroup()
+        held.enter()
+        DispatchQueue.global().async {
+            _ = BackupGit.exec(
+                "/usr/bin/lockf", ["-k", gitDir.appendingPathComponent("one-save.lock").path, "/bin/sleep", "1"], in: room, env: [:], timeout: 30)
+            held.leave()
+        }
+        usleep(300_000)
+        append("While locked. MARKER-LOCKED\n", room.appendingPathComponent("brain/plan.md"))
+        t += 120
+        GitHubBackup.tend(now: t)
+        t += 40
+        GitHubBackup.tend(now: t)
+        held.wait()
+        check("it lands once the lock is free", shown("brain/plan.md").contains("MARKER-LOCKED"))
+        check("still no warning", said() == before)
+
+        print("A failure that's no longer true clears by itself")
+        let old = "the backup couldn't be saved on this Mac."
+        func failedEarlier() {
+            var s = GitHubBackup.read()
+            let k = GitHubBackup.key(room)
+            s.rooms[k]?.error = old
+            s.rooms[k]?.hard = true
+            s.rooms[k]?.alerted = old
+            s.rooms[k]?.fails = 1
+            s.rooms[k]?.failingSince = t
+            s.rooms[k]?.nextTry = t.addingTimeInterval(3600)
+            GitHubBackup.save(s)
+        }
+        failedEarlier()
+        t += 1
+        GitHubBackup.tend(now: t)  // the failure as One last saw the room
+        // The save that failed lands another way: another program saves the room and sends it to GitHub.
+        append("Landed elsewhere. MARKER-LANDED\n", room.appendingPathComponent("memory/2026-12-08.md"))
+        _ = BackupGit.run(["add", "-A"], in: room)
+        _ = BackupGit.run(me + ["commit", "-q", "-m", "Memory"], in: room)
+        _ = BackupGit.run(["push", "-q", "origin", "main"], in: room)
+        check("(it reached GitHub another way)", shown("memory/2026-12-08.md").contains("MARKER-LANDED"))
+        t += 20
+        GitHubBackup.tend(now: t)
+        t += 40
+        GitHubBackup.tend(now: t)
+        check("the old failure is gone once the room is backed up", GitHubBackup.state(room)?.error == nil)
+        check("the card says it's backed up", GitHubBackup.line(room, now: t).hasPrefix("Backed up to GitHub"))
+        check(
+            "and so does `One --github-backup status`",
+            GitHubBackup.statusLines().contains { $0.contains("Garden") && $0.contains("Backed up to GitHub") })
+
+        print("`One --github-backup now` looks again at once, even while a failure waits for its next try")
+        failedEarlier()
+        t += 1
+        GitHubBackup.tend(now: t)
+        check("(the failure is on the card)", GitHubBackup.line(room, now: t).hasPrefix("Not backed up"))
+        fm.createFile(atPath: GitHubBackup.requestFile.path, contents: Data())
+        t += 1
+        GitHubBackup.tend(now: t)
+        check("asked now, the old failure is cleared", GitHubBackup.state(room)?.error == nil)
+        check("the card says it's backed up", GitHubBackup.line(room, now: t).hasPrefix("Backed up to GitHub"))
+        check("still no warning", said() == before)
+
+        print("If it must warn, plain words: no git terms, no paths")
+        let busy =
+            "fatal: Unable to create '/Users/someone/Documents/My Brain/work-room/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository"
+        let w = GitHubBackup.short(busy)
+        check("no file path", !w.contains("/"))
+        check("no git words", !w.contains("index.lock") && !w.lowercased().contains("git"))
+        return t
     }
 }

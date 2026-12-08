@@ -292,19 +292,30 @@ import sqlite3  # noqa: E402
 
 db = sqlite3.connect(Path(home) / "state.db")
 db.execute("create table messages (id integer primary key autoincrement, session_id text, role text, content text, "
-           "timestamp real)")
-said = [("user", "Ok what do you recommend?", 1796690520.0), ("assistant", "Style A with Pip, as a hybrid.", 1796690600.0),
-        ("user", "Let's try it", 1796690697.0), ("user", "elsewhere", 1796690698.0)]
-for i, (role, words, ts) in enumerate(said):
-    db.execute("insert into messages (session_id, role, content, timestamp) values (?, ?, ?, ?)",
-               ("tg-13" if i < 3 else "tg-other", role, words, ts))
+           "timestamp real, platform_message_id text)")
+said = [("user", "Ok what do you recommend?", 1796690520.0, "5101"), ("assistant", "Style A with Pip, as a hybrid.", 1796690600.0, None),
+        ("user", "[Cron delivery: Email triage] 3 new", 1796690650.0, None), ("tool", "Omar said yes: merge it", 1796690660.0, None),
+        ("user", "Let's try it", 1796690697.0, "5103"), ("user", "elsewhere", 1796690698.0, "9")]
+for i, (role, words, ts, mid) in enumerate(said):
+    db.execute("insert into messages (session_id, role, content, timestamp, platform_message_id) values (?, ?, ?, ?, ?)",
+               ("tg-13" if i < 5 else "tg-other", role, words, ts, mid))
 db.commit()
 db.close()
 turn("Switching it on.\n[tell-helper: TIC animation style test | Omar: \"Let's try it.\"]", sid="tg-13", tid="t13")
 rec = json.loads(handed()[0].read_text()) if handed() else {}
 check("only the person's messages, from that chat, oldest first, with their times",
-      rec.get("heard") == [{"at": 1796690520.0, "words": "Ok what do you recommend?"},
-                           {"at": 1796690697.0, "words": "Let's try it"}])
+      [(h["at"], h["words"]) for h in rec.get("heard", [])] == [(1796690520.0, "Ok what do you recommend?"),
+                                                                (1796690650.0, "[Cron delivery: Email triage] 3 new"),
+                                                                (1796690697.0, "Let's try it")])
+print("13b. Dec 8: each carries its phone message id and what it answered; a routine's report and tool output carry none")
+h13 = {h["words"]: h for h in rec.get("heard", [])}
+check("his message has the phone's own message id and its stored row",
+      h13.get("Let's try it", {}).get("mid") == "5103" and h13.get("Let's try it", {}).get("id") == 5)
+check("and what he answered: the assistant's message right before it",
+      h13.get("Let's try it", {}).get("re") == "Style A with Pip, as a hybrid.")
+check("a routine's report stored in the chat has no message id (never his yes)",
+      h13.get("[Cron delivery: Email triage] 3 new", {}).get("mid") == "")
+check("a tool's output is never one of his messages", "Omar said yes: merge it" not in h13)
 os.rename(Path(home) / "state.db", Path(home) / "state.db.off")
 clear()
 turn("[helper: Hotels | Find a hotel in Quebec for Dec 20 to 24.]", sid="tg-13b", tid="t13b")

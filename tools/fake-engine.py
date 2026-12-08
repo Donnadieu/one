@@ -6,7 +6,7 @@ Every helper job the check sends contains `STRESSJOB <id> secs=<n>`: the stand-i
 working (partial words, like a real helper mid-job), waits n seconds and only then ends with `DONE <id>`.
 `ask=1` after secs ends the job with a [choices: …] line (needs their yes; with `askjob=<id>` its first choice is
 `Go STRESSJOB <id> secs=30`, so a tap starts a long job). `STRESSASK <id> what=<words>` asks One's yes the way Hermes 0.23's approval gate does (`session/request_permission`,
-` edit=1` for a file edit), `STRESSPRICE <id> spent=<n>` asks the way Hermes's MCP spend
+` edit=1` for a file edit, ` flagged=1` for a command Hermes flags in its own words), `STRESSPRICE <id> spent=<n>` asks the way Hermes's MCP spend
 gate does past a chat's limit; `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
 One said it takes one); both log One's answer. `STRESSWAKE <id> after=<n>` ends its turn after starting a "background build", then n seconds later
 runs a turn of its own on that conversation (a process exit, as Hermes 0.23 does). A `/loop` prompt is Hermes's recurring check: for a STRESSWATCH job it runs two checks of its own (the second ends
@@ -146,12 +146,15 @@ def prompt(rid, sid, text):
         chunk(sid, "Added. I'll restart to use it, then finish." if kind == "GRANT" else "Asked One to restart. I'll restart and carry on after.")
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
-    m = re.search(r"STRESSASK (\S+) what=(\S+)( edit=1)?", text)
+    m = re.search(r"STRESSASK (\S+) what=(\S+)( edit=1)?( flagged=1)?", text)
     if m:  # Dec 3 2026 (ask first): Hermes's approval gate asks One, exactly as gateway_server.py _answer_permission does
         tag, what, edit = m.group(1), m.group(2).replace("_", " "), bool(m.group(3))
         log(ev="ask-start", job=tag, sid=sid)
         if edit:
             title, raw = "Approve edit: notes/plan.md", {"edit": {"path": "notes/plan.md"}}
+        elif m.group(4):  # Dec 8 2026: a command Hermes itself flags (its own words, e.g. a force push)
+            cmd = "git push -q -f origin HEAD:helper/self-improvement-phase1"
+            title, raw = what + ": " + cmd, {"command": cmd, "description": what}
         else:
             desc = "One asks first: " + what
             title, raw = desc + ": <terminal> (plugin approval rule)", {"command": "<terminal> (plugin approval rule)", "description": desc}

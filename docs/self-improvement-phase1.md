@@ -55,7 +55,8 @@ Pull request: Donnadieu/one#234.
       and the Codex CLI can't read its own settings from inside One's folder lock.
 
 ## Shipped
-- [ ] PR green, merged, released, installed when nothing was mid-run (waits for Omar's yes: Technology Room gate)
+- [x] PR green and merged (#234, 1378fd7), released as One 0.9.170 (https://github.com/Donnadieu/one/releases/tag/v0.9.170,
+      One.dmg and One.zip), notarized; installed on this Mac with the next release when nothing is mid-run
 
 ## Next (after phase 1)
 - a helper's work report checked by `ScopeCheck` before it reaches Omar for a yes

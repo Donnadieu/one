@@ -324,6 +324,13 @@ tool-execution privilege":
   first (`git checkout` of `EngineUpgrade.patchedFiles` only) and re-applied after.
 - A failed move is said once in the chat and the existing engine keeps working with One's patches re-applied.
 
+## Waiting for the programs One starts (Dec 8 2026)
+
+Every place One waits for a program it started (git and git-crypt for backups, codesign and the swap in an update,
+the hidden browser, Keychain and Google sign-in helpers) now waits with `Process.waitForExit()` instead of Apple's
+`waitUntilExit`, which noticed each end ~68 ms late on the main thread. Only the wait changed: the same programs run,
+with the same arguments, environment and folder lock; nothing new is granted. `one-lint: process-wait`.
+
 ## Resolved findings (fixed as of 0.9.81 — kept here as the record of what closed)
 
 These three were tracked as open, unfixed findings as of the 0.9.79 security

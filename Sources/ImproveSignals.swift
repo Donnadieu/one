@@ -17,6 +17,7 @@ enum Corrections {
     static let notTheirs = [
         "(One app note", "You're one of", "You were interrupted by a restart", "[Cron delivery", "[IMPORTANT:", "[ASYNC DELEGATION",
         "[CONTEXT COMPACTION", "[STILL IN PROGRESS", "[SYSTEM:", "Gateway shutting down",
+        "You are being tested on one skill",  // a skill eval's question (skills/productivity/skill-evals)
     ]
 
     /// What the person actually typed, or nil when the row isn't theirs.

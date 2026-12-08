@@ -305,8 +305,9 @@ enum HelperCheck {
             Helpers.strip("Sure.\n" + shutdown) == "Sure." && RestartNotice.hide("Gateway shutting down: this turn") == "")
         var bad = Helper(title: "Bad", task: "", sid: nil, state: "working", line: "")
         check(
-            "a failure is stopped with the reason, never done",
-            !HelperTrail.notFinished(&bad, .failed("x")) && bad.state == "stopped" && bad.reply.contains("couldn't finish"))
+            "a failure is stopped with plain words and Try again / Switch AI, never done (TryAgain.swift)",
+            !HelperTrail.notFinished(&bad, .failed("x")) && bad.state == "stopped" && bad.reply.hasPrefix("This stopped:")
+                && TryAgain.offered(Choices.split(bad.reply).choices))
 
         // Doubled replies and repeated helper lines start each job once (make helpers-check runs it end to end).
         let block = "Sending all three now.\n[helper: A | job a]\n[helper: B | job b]"

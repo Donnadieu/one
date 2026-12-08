@@ -32,14 +32,26 @@ jobs:
         run: echo "ONE_CLOCK_T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner
+        id: xcode
         if: github.event_name != 'release'
         run: |
           X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
+          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+      # The compiled files check's runs keep (preflight.yml): only what changed since compiles, about a minute instead
+      # of five from scratch (Dec 8 2026). Read only: this workflow never saves them.
+      - name: One's compiled files from check's runs
+        if: github.event_name != 'release'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/one-build-cache
+          key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
+          restore-keys: one-build-${{ steps.xcode.outputs.key }}-
       - name: Build (stand-in brain starter)
         if: github.event_name != 'release'
         env:
           ONE_FAST_BUILD: '1'
+          ONE_BUILD_CACHE: ${{ runner.temp }}/one-build-cache
         run: |
           BS="$RUNNER_TEMP/brain-starter"
           cp -R tests/fixtures/brain-starter-min "$BS"
@@ -110,14 +122,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner
+        id: xcode
         if: github.event_name != 'release'
         run: |
           X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
+          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+      # The compiled files check's runs keep (preflight.yml): only what changed since compiles, about a minute instead
+      # of five from scratch (Dec 8 2026). Read only: this workflow never saves them.
+      - name: One's compiled files from check's runs
+        if: github.event_name != 'release'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/one-build-cache
+          key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
+          restore-keys: one-build-${{ steps.xcode.outputs.key }}-
       - name: Build (stand-in brain starter)
         if: github.event_name != 'release'
         env:
           ONE_FAST_BUILD: '1'
+          ONE_BUILD_CACHE: ${{ runner.temp }}/one-build-cache
         run: |
           BS="$RUNNER_TEMP/brain-starter"
           cp -R tests/fixtures/brain-starter-min "$BS"

@@ -17,6 +17,11 @@ name: check
 #    every pull request with no paths-ignore: this workflow skips docs-only changes, and until PER-33
 #    that skipped the identity, lint and docs checks with it.
 #  - A newer push to the same pull request cancels its older run, so stale runs never hold a runner.
+#  - On GitHub's Intel Macs (macos-26-intel, the same macOS 26), with One built for Intel (ONE_ARCH). Dec 8 2026: the
+#    Apple-silicon pool (macos-26) was short all day; parts sat queued for 20 minutes and GitHub then dropped them
+#    ("not acquired by Runner … capacity constraints"), so main's check failed with every test that ran green, three
+#    times. The Intel pool took a job within two minutes and ran part 2 in 133 s. Releases are still built for Apple
+#    silicon, and fresh-install and smooth still run there (they test the app as shipped and its speed).
 #  - Every check has its own time limit and each part stops at 10 minutes (part 3 at 15, for the test-first proof): a
 #    stuck check can not block the line for hours.
 on:
@@ -34,6 +39,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  ONE_ARCH: x86_64  # One built for the Intel runners below (build.sh, tools/objc.sh)
 concurrency:
   # A pull request's newer push cancels its older run. Every other run is its own commit's (main's merges each get a
   # result: with one group for main, GitHub cancelled a waiting run whenever a third merge came, and that commit was
@@ -47,7 +54,7 @@ jobs:
   # suite again. This job has no clock: compiling isn't the suite.
   build:
     name: build (compiled once for the five parts)
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 10
     outputs:
       key: ${{ steps.xcode.outputs.key }}
@@ -58,7 +65,7 @@ jobs:
         run: |
           X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
-          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+          echo "key=$ImageOS-$(uname -m)-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
       - name: Apple's framework modules from the last run
         uses: actions/cache@v6
         with:
@@ -90,7 +97,7 @@ jobs:
   check:
     name: check (part ${{ matrix.part }})
     needs: build
-    runs-on: macos-26
+    runs-on: macos-26-intel
     # Part 3 also carries the test-first proof (older commits built and their checks run), which is off the suite's
     # 3-minute clock; with a red check and its suite run twice it needed more than 10 minutes (Dec 8 2026, PR #236).
     timeout-minutes: ${{ matrix.part == 3 && 15 || 10 }}
@@ -110,7 +117,7 @@ jobs:
           X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
           swiftc --version
-          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+          echo "key=$ImageOS-$(uname -m)-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
       - name: Apple's framework modules from the last run
         uses: actions/cache@v6
         with:

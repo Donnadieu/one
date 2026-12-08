@@ -146,14 +146,14 @@ def prompt(rid, sid, text):
         chunk(sid, "Added. I'll restart to use it, then finish." if kind == "GRANT" else "Asked One to restart. I'll restart and carry on after.")
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
-    m = re.search(r"STRESSASK (\S+) what=(\S+)( edit=1)?( flagged=1)?", text)
+    m = re.search(r"STRESSASK (\S+) what=(\S+)( edit=1)?( flagged=1)?(?: cmd=(\S+))?", text)
     if m:  # Dec 3 2026 (ask first): Hermes's approval gate asks One, exactly as gateway_server.py _answer_permission does
         tag, what, edit = m.group(1), m.group(2).replace("_", " "), bool(m.group(3))
         log(ev="ask-start", job=tag, sid=sid)
         if edit:
             title, raw = "Approve edit: notes/plan.md", {"edit": {"path": "notes/plan.md"}}
         elif m.group(4):  # Dec 8 2026: a command Hermes itself flags (its own words, e.g. a force push)
-            cmd = "git push -q -f origin HEAD:helper/self-improvement-phase1"
+            cmd = (m.group(5) or "git_push_-q_-f_origin_HEAD:helper/self-improvement-phase1").replace("_", " ")
             title, raw = what + ": " + cmd, {"command": cmd, "description": what}
         else:
             desc = "One asks first: " + what

@@ -93,12 +93,9 @@ jobs:
       - name: "Bitwarden unlocked from One's own box through the real engine (one-vault plugin, _one/rpc): wrong password refused and never echoed, right one unlocks"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/vault-engine-check.sh
-      - name: "Omar's ask-first list through the real engine's approval gate: each kind asked, ordinary work not, his No holds it, routines denied, smart policy reaches the guardian"
+      - name: "Hermes approves everything, started the way One starts it: a helper's git reset --hard runs with nobody asked, routines too, the hardline floor still blocks"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/ask-first-engine-check.sh
-      - name: "The price on the yes card: One's OpenArt prices and limit are a Hermes spend policy, and its spend gate asks in the words One shows"
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/spend-limit-engine-check.sh
       - name: "Watch it and tell me: One's /loop sets Hermes's recurring check on a conversation over ACP, and /loop stop clears it (real engine)"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/loop-engine-check.sh

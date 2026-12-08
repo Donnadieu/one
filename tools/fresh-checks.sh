@@ -44,6 +44,17 @@ name askfirst "Hermes approves everything, started the way One starts it: a help
 name cap "The real engine loads the learning cap and holds the review's 6th edit"
 # Four lanes of about the same length (Dec 8 2026 times on a runner, one after another: other AIs 212 s, hand-offs
 # 158 s, goals 145 s, refresh 87 s, catalog 86 s, loop 76 s, vault 56 s, routines 30 s, the rest under 25 s each).
+# The engine's first start, alone and before the checks, as One's own first launch is: Hermes finishes its install
+# then (its owed update steps: dependencies, default plugins). Fifteen checks starting it at once raced that finish
+# (Dec 8 2026, the first side-by-side run: a half-installed ruamel.yaml, an empty model list, a config write that
+# waited out its 180 s).
+H="$ONE_SUPPORT_DIR/engine/.hermes/bin/hermes"
+if ! HERMES_HOME="$ONE_SUPPORT_DIR/hermes" perl -e 'alarm 420; exec @ARGV' "$H" --version > "$L/first-start.log" 2>&1; then
+  echo "✗ the engine's first start failed ($(($(date +%s) - T0)) s):"
+  tail -30 "$L/first-start.log" | sed 's/^/    /'
+  exit 1
+fi
+echo "the engine's first start: $(($(date +%s) - T0)) s ($(grep -m1 -o 'Update complete[^[]*' "$L/first-start.log" || echo 'nothing owed'))"
 (
   # shellcheck disable=SC2016  # expanded by the inner bash, from the exported ONE_SUPPORT_DIR and TBIN
   check otherais 400 - bash -c 'cd "$ONE_SUPPORT_DIR" && "$TBIN" --test-other-ais-engine | tee other-ais.txt; grep -q "^other ais engine ok" other-ais.txt'

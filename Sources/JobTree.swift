@@ -264,6 +264,7 @@ extension Model {
     /// Every 2 s from the main loop: a standing goal's line (ModelGoals.swift), and every 6 s each helper's record.
     func tendEveryTwo() {
         tendGoals()
+        tendRetries()  // a "Try at 3:10 PM" whose time has come goes, once (TryAgain.swift)
         JobTree.ticks += 1
         if JobTree.ticks % 3 == 0 { tendJobTrees() }
         if JobTree.ticks % 15 == 0 {

@@ -167,7 +167,7 @@ struct HelperCard: View {
                 // Its orb says "tap to see what it did"; in here they already see it.
                 Text(h.line.components(separatedBy: " · ").first ?? h.line).font(.callout).foregroundStyle(.secondary)
             }
-            if !parts.choices.isEmpty && h.state != "working" && h.state != "stopped" {
+            if !parts.choices.isEmpty && h.state != "working" && (h.state != "stopped" || TryAgain.offered(parts.choices)) {
                 ChoiceRow(choices: parts.choices, disabled: m.paused || !m.isReady) { c in
                     Task { await m.choose(c) }
                 } onOther: {

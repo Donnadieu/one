@@ -276,7 +276,7 @@ extension Model {
             if had && h.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 h.reply = "I tried to hand this to another helper instead of doing it. Ask me again and I'll do it myself."
             }
-            if stop.hasPrefix("error") && h.reply.isEmpty { h.reply = "I couldn't finish this (\(stop.dropFirst(7)))." }
+            if stop.hasPrefix("error") && h.reply.isEmpty { h.reply = TryAgain.card(String(stop.dropFirst(7))) }
             // One stopped it at a robot check and its ask is still open: it ends on that ask, orange, never done.
             if let b = self.blockedAsk(for: id) { h.reply = BlockedAsk.enforce(h.reply, line: b.line) }
             h.pending = nil  // answered: never sent again with a later pick-up
@@ -487,7 +487,7 @@ extension Model {
         // routeMain (RoutingHelpers.swift): one short line about the room or their yes, or nothing.
         let deltas = roomNotes(c.engine) + helperNews() + activityNews() + (hidden ? "" : Learning.kindNote + routeMain(c.engine))
         let sid = Engine.shared.mainSession
-        let message = c.engine + recap + NoteCache.pack(sid, rules: rules) + deltas
+        let message = c.engine + recap + NoteCache.pack(sid, rules: rules) + deltas + TryAgain.takeNote()  // a failed turn's why, once
         learnStart(hidden: hidden)
         let gateway = GatewayGuard.recordedPID()
         turnLive = true
@@ -529,10 +529,9 @@ extension Model {
         for miss in actOn(tags, typed: c.typed, heard: ownerWordsHere()) { full += (full.isEmpty ? "" : "\n\n") + miss }
         full = learnFinish(full, stop: stop, idx: idx) + goalEnd(nil)  // [job-kind:]/[learned:] hidden, the job recorded; a goal out of turns
         detectFolderAsk(full)  // "I don't have access to <path>. Want me to add it?" -> a card, ACP only
-        if full.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            full = stop.hasPrefix("error") ? "I couldn't do that (\(stop.dropFirst(7))). Try again?" : "Done."
-        }
-        if voiceFirst && !stop.hasPrefix("error") && !paused {
+        let fail = failedMain(full, stop: stop, c: c, hidden: hidden)  // plain words and [Try again | Try at … | Switch AI]
+        full = fail ?? (full.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Done." : full)
+        if voiceFirst && fail == nil && !stop.hasPrefix("error") && !paused {
             // Voice first: the words appear just after she starts talking (or after 6s if the voice stalls).
             revealCount += 1
             let tk = revealCount
@@ -550,7 +549,7 @@ extension Model {
             working = nil
             syncName()
             saveBubbles()
-            if !voiceFirst, !stop.hasPrefix("error"), !paused { Speaker.shared.read(full) }
+            if !voiceFirst, fail == nil, !stop.hasPrefix("error"), !paused { Speaker.shared.read(full) }
         }
     }
 

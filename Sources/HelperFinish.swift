@@ -35,6 +35,7 @@ enum HelperEnd: Equatable {
         if said.contains("Gateway shutting down") || said.contains("this turn was interrupted") || RestartNotice.cut(said) {
             return .cutOff
         }
+        if let n = TryAgain.notice(said) { return .failed(n.detail) }  // the engine's own failure notice as its reply (TryAgain.swift)
         switch s {
         case "cancelled", "max_tokens", "max_turn_requests": return .cutOff
         case "refusal": return .failed("the AI refused to go on")
@@ -143,8 +144,7 @@ extension HelperTrail {
             h.resumeQueued = false
             h.pending = nil
             h.line = failedLine
-            let note = "I couldn't finish this (\(why))."
-            h.reply = h.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? note : h.reply + "\n\n" + note
+            h.reply = TryAgain.reply(TryAgain.helper(reply: h.reply, why: why), helper: true)  // plain words and the taps, no code
             add("Stopped: \(why)", to: &h)
             return false
         }
@@ -163,6 +163,7 @@ extension Model {
             return false
         }
         var queued = false
+        if case .failed(let why) = end { keepHelperFailure(id, text: h.pending, TryAgain.helper(reply: h.reply, why: why)) }  // for Try again
         update(id) { queued = HelperTrail.notFinished(&$0, end) }
         GatewayGuard.log("helper \"\(h.title)\" didn't finish (\(stop.prefix(120))): \(queued ? "picking it back up" : "stopped")")
         saveTrail(id)

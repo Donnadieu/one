@@ -203,6 +203,7 @@ enum HelperCheck {
         c.stoppedByYou = nil
         check("paused or picking back up: still working", c.viewState == .working)
         PromptRefreshCheck.run(check)  // a changed SOUL.md reaches chats already going; prepared compaction on
+        PromptSizeCheck.run(check)  // the preflight on what One adds to a prompt (bloat, Dec 8 2026)
         // The long notes go once per conversation; other turns get one short line (NoteCache.swift).
         NoteCache.reset()
         let rules = "\n\n(One app note, not from the user: RULES)"

@@ -34,4 +34,7 @@ enum SessionNotes {
     }
     /// Every main-assistant prompt: the same notes, plus the browser rule.
     static var main: String { helper + BrowserGuard.note + Goals.note + ImproveAsk.mainNote }
+
+    /// Stand-in until the fix (the check must fail first).
+    static func lean(_ rules: String, soul: String = "") -> String { rules }
 }

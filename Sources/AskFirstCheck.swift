@@ -34,7 +34,8 @@ extension HelperStress {
         check("Yes lets it go, once (\(outcome("A1") ?? "none"))", outcome("A1") == "allow_once")
         _ = await wait(15) { !m.thinking }
 
-        Task { @MainActor in await m.send("Merge it. STRESSASK A2 what=merge_a_pull_request") }  // the person taps while the turn runs
+        // Not "Merge it": since Dec 8 his own "Merge it" here is his yes and lets the merge through (YesLink.swift).
+        Task { @MainActor in await m.send("Check the PR. STRESSASK A2 what=merge_a_pull_request") }  // the person taps while the turn runs
         _ = await wait(20) { !m.asks.isEmpty }
         if let a2 = m.asks.first, let n = a2.options.last { m.answer(a2, n.0) }
         _ = await wait(10) { outcome("A2") != nil }

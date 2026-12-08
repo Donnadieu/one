@@ -49,6 +49,8 @@ extension HelperStress {
         try? fm.removeItem(at: YesByPhone.dir)
         try? fm.removeItem(at: YesByPhone.answers)
         let phone = PhoneBox()
+        // Only the asks for his yes: a helper sent from the phone also gets its result there when it ends (PhoneTags).
+        func asks() -> [(String, String, [String])] { phone.all.filter { $0.1.contains("needs your yes") } }
         Messenger.standIn = { origin, text, choices in phone.add((origin, text, choices)) }
         YesByPhone.away = { true }  // he's on his phone
         let tg = Messenger.botChat
@@ -72,7 +74,7 @@ extension HelperStress {
         _ = m.actOn(Helpers.read(relay + "\n\nIt's carrying on."), typed: "", phone: chat, heard: keepGoing)
         _ = await wait(20) { outcome("RY1") != nil }
         check("the merge goes through (\(outcome("RY1") ?? "no answer"))", outcome("RY1") == "allow_once")
-        check("with no card on the Mac and nothing asked on the phone", card(selfImp) == nil && phone.all.isEmpty)
+        check("with no card on the Mac and nothing asked on the phone", card(selfImp) == nil && asks().isEmpty)
         let y1 = Activity.heardAll().last { $0.helper == selfImp.uuidString && $0.mid != nil }
         check(
             "his yes is tied to his own message: his words, its time and its phone message id (\(y1?.mid ?? "none"), '\(y1?.words ?? "")')",
@@ -91,7 +93,7 @@ extension HelperStress {
         _ = await wait(20) { outcome("RY2") != nil }
         let dec7 = m.helpers.first { $0.title == "Self-improvement phase 1 (Dec 7)" }
         check("the force-push goes through (\(outcome("RY2") ?? "no answer"))", outcome("RY2") == "allow_once")
-        check("with no card on the Mac and nothing asked on the phone", card(dec7?.id) == nil && phone.all.isEmpty)
+        check("with no card on the Mac and nothing asked on the phone", card(dec7?.id) == nil && asks().isEmpty)
         let y2 = dec7.flatMap { h in Activity.heardAll().last { $0.helper == h.id.uuidString } }
         check("tied to his \"Yes\" (\(y2?.mid ?? "none"))", y2?.words == "Yes" && y2?.mid == "\(tg):5130")
         check(
@@ -120,13 +122,13 @@ extension HelperStress {
         _ = await wait(10) { outcome("RY3") != nil }
 
         print("4. what he hasn't said yes to still waits, and is asked where he is: his phone chat, with buttons")
-        let before = phone.all.count
+        let before = asks().count
         m.followUp(
             Composed(display: "STRESSASK RY4 what=post_online_(xurl)", engine: "STRESSASK RY4 what=post_online_(xurl)", images: [], typed: ""),
             helper: selfImp, hidden: false)
         _ = await wait(20) { card(selfImp) != nil }
-        _ = await wait(10) { phone.all.count > before }
-        let ask4 = phone.all.last
+        _ = await wait(10) { asks().count > before }
+        let ask4 = asks().last
         check("his merge yes doesn't cover a post: it waits (\(outcome("RY4") ?? "waiting"))", card(selfImp) != nil && outcome("RY4") == nil)
         check(
             "the ask goes to the phone chat he used, with Yes, do it / No (\(ask4?.0 ?? "nothing sent"))",
@@ -145,16 +147,15 @@ extension HelperStress {
 
         print("5. a timeout is never silent: the phone is told, and his later yes sends the helper back")
         Model.askShownFor = 3
-        let before5 = phone.all.count
         m.followUp(
             Composed(
                 display: "STRESSASK RY5 what=delete_on_GitHub_(gh_repo_delete)", engine: "STRESSASK RY5 what=delete_on_GitHub_(gh_repo_delete)",
                 images: [], typed: ""),
             helper: selfImp, hidden: false)
         _ = await wait(20) { outcome("RY5") != nil }
-        _ = await wait(5) { phone.all.count >= before5 + 2 }
+        _ = await wait(5) { phone.all.contains { $0.1.contains("didn't do it") } }
         check("the gate gave up (\(outcome("RY5") ?? "no answer"))", outcome("RY5") != nil && outcome("RY5") != "allow_once")
-        let told = phone.all.last
+        let told = phone.all.last { $0.1.contains("didn't do it") }
         check(
             "and the phone was told, with the buttons still there (\(told?.1.prefix(40) ?? "nothing"))",
             told?.1.contains("didn't do it") == true && told?.2.first == AskFirst.yes)
@@ -188,7 +189,7 @@ extension HelperStress {
         check(
             "\"Not now\", \"wait\", \"Don't merge it\" and a question are not",
             !["Not now", "wait", "Don't merge it", "Are the helpers done?"].contains(where: YesLink.affirms))
-        check("\"don't post\" never names posting", !YesLink.named("posting", in: "Draft the replies, don't post them"))
+        check("\"don't post\" never names posting", !YesLink.named("posting", in: "Draft it, but don't post it"))
         check(
             "posting needs his own words or what he answered, never only the job",
             YesLink.covers(words: "Yes", re: "Want me to start?", about: "Post the three replies").isEmpty

@@ -4,7 +4,7 @@ import Foundation
 // A soul says who a bot or a room's AI is: what it owns, the result it answers to (a goal with a date), where it comes
 // from, and what it decides alone, asks first and never does. A bot's is `<room>/bots/<bot>/SOUL.md`, next to its
 // `bot.md` and `memory.md`; a room AI's is `<room>/agents/<ai>/SOUL.md`. One reads it into the bot's
-// rules (Bots.rules), into its routines' runs (the `one-souls` engine plugin, from the map `routineMap` writes) and
+// brief (`.hermes.md` in its folder, BotContext.swift, kept in the system prompt), into its routines' runs (the `one-souls` engine plugin, from the map `routineMap` writes) and
 // into a room AI's prompt when a conversation works in that room (`roomNote`). It is always followed by `gate`: the
 // room's policy.yaml and the ask-before-sending, spending, posting or deleting rule win over anything a soul says.
 // Making a bot or a room ends with a `[bot-soul: …]` / `[room-soul: …]` line and One writes the file (SoulsModel.swift).

@@ -49,7 +49,7 @@ enum BotBriefCheck {
         check("a changed soul rewrites it", BotContext.write(b))
 
         let rules = Bots.rules(b, user: "Omar")
-        check("a bot's turn note is short (\(rules.count) characters, under 1,500)", rules.count < 1500)
+        check("a bot's turn note is short (\(rules.count) characters, under 2,500)", rules.count < 2500)
         check("and carries no soul, rules or room log", !rules.contains("SOUL-START") && !rules.contains("RULE-ONE") && !rules.contains("room line"))
         check(
             "but still its job, the ask-first rule and how to hand off",

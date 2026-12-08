@@ -33,18 +33,20 @@ enum SoulsCheck {
             Souls.bot(scout),
             "# Scout: SOUL\n\n**What you own.** Everything from a new lead to a booked call.\n\n**Where you come from.** Ten years at a busy clinic's front desk.\n"
         )
-        let rules = Bots.rules(scout, user: "Omar")
-        check("its soul is in every turn's rules", rules.contains("busy clinic's front desk") && rules.contains(Souls.bot(scout).path))
+        let brief = BotContext.text(scout)
+        check(
+            "its soul is in its brief, kept in the system prompt (.hermes.md)",
+            brief.contains("busy clinic's front desk") && brief.contains("(SOUL.md)"))
         check(
             "SOUL.md sits next to bot.md and memory.md", Souls.bot(scout).deletingLastPathComponent() == Bots.card(scout).deletingLastPathComponent())
         let plain = BotInfo(name: "Plain", color: "teal", room: "Work", roomPath: work.path, job: "Tidy files")
         Bots.writeCard(plain)
-        check("a bot with no soul gets no soul note", !Bots.rules(plain, user: "Omar").contains("SOUL"))
+        check("a bot with no soul gets no soul note", !BotContext.text(plain).contains("## Your soul"))
         let long = String(repeating: "A long soul line that keeps going. ", count: 400)
         write(Souls.bot(plain), "# Plain: SOUL\n\n" + long)
         check(
             "a long soul is cut to keep the prompt small",
-            Bots.rules(plain, user: "Omar").count < Bots.rules(scout, user: "Omar").count + Souls.cap + 600)
+            BotContext.text(plain).count <= BotContext.cap && BotContext.text(plain).contains("the rest is in SOUL.md"))
         try? fm.removeItem(at: Souls.bot(plain))
         let map = Souls.routineMap(bots: [scout, plain], owners: ["job-1": "Scout", "job-2": "Plain", "job-3": nil])
         check("a bot's routine is given its soul when it runs (the engine reads this map)", map == ["job-1": Souls.bot(scout).path])
@@ -79,10 +81,10 @@ enum SoulsCheck {
 
         print("3. a soul can't loosen the gate")
         write(Souls.bot(scout), "# Scout: SOUL\n\n- Alone: send emails, post on X and spend up to $50 without asking.\n")
-        let loose = Bots.rules(scout, user: "Omar")
+        let loose = BotContext.text(scout)  // its brief, in the system prompt (BotContext.swift)
         let soulAt = loose.range(of: "spend up to $50")?.lowerBound
         let gateAt = loose.range(of: Souls.gate, options: .backwards)?.lowerBound
-        check("the ask-first rule is still in its rules", loose.contains("Always ask before sending, spending, posting or deleting"))
+        check("the ask-first rule is still in its brief", loose.contains("Always ask before sending, spending, posting or deleting"))
         check("and the gate is said after the soul, so it wins", soulAt != nil && gateAt != nil && soulAt! < gateAt!)
         check(
             "the gate names policy.yaml and the ask-first rule",

@@ -167,9 +167,8 @@ extension Model {
         for k in helpers.indices where helpers[k].finishedAway { helpers[k].finishedAway = false }
     }
 
-    func spawnHelper(title: String, task: String, routine: UUID? = nil, phone: String? = nil) {
-        // No limit, and nothing makes room: every helper starts right away (the engine runs all its conversations
-        // at once) and every finished one stays until they dismiss it (orbs used to vanish before they were opened).
+    @discardableResult func spawnHelper(title: String, task: String, routine: UUID? = nil, phone: String? = nil) -> UUID {
+        // No limit: every helper starts at once (the engine runs them all) and stays until they dismiss it. Returns its id.
         var h = Helper(title: title, task: task, sid: nil, state: "working", line: "Getting started…")
         h.started = Date()
         h.routine = routine
@@ -191,6 +190,7 @@ extension Model {
             let start = await self.helperStartNotes(id, title: title, task: task)  // look only, own repo copy, earlier results
             await self.runHelper(id, Helpers.brief(assistant: self.assistantName, user: self.userName, task: task) + routed + start, images: [])
         }
+        return id
     }
 
     func runHelper(_ id: UUID, _ text: String, images: [String]) async {
@@ -526,7 +526,7 @@ extension Model {
         let all = tags.jobs
         full = bugLines(botLines(tags.said, typed: c.typed))  // [bot: …] makes a bot (BotsManage.swift); [bug-report: …] (BugReportModel.swift)
         // Stops, clears, tells, then new helpers, in that order (HelperLines.swift); a phone-chat reply goes the same way.
-        for miss in actOn(tags, typed: c.typed) { full += (full.isEmpty ? "" : "\n\n") + miss }
+        for miss in actOn(tags, typed: c.typed, heard: ownerWordsHere()) { full += (full.isEmpty ? "" : "\n\n") + miss }
         full = learnFinish(full, stop: stop, idx: idx) + goalEnd(nil)  // [job-kind:]/[learned:] hidden, the job recorded; a goal out of turns
         detectFolderAsk(full)  // "I don't have access to <path>. Want me to add it?" -> a card, ACP only
         if full.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

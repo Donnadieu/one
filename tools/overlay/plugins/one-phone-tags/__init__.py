@@ -203,7 +203,7 @@ def _hand_over(text: str, platform: str, session_id: str, turn_id: str, rid: str
     inbox.mkdir(parents=True, exist_ok=True)
     rec = {
         "id": rid, "platform": platform, "chat": _session("HERMES_SESSION_CHAT_ID"), "session": session_id,
-        "turn": str(turn_id or ""), "at": time.time(), "reply": text,
+        "turn": str(turn_id or ""), "at": time.time(), "reply": text, "heard": heard(session_id),
     }
     tmp = inbox / f".{rid}.tmp"
     tmp.write_text(json.dumps(rec))
@@ -305,6 +305,34 @@ def _recent_messages(session_id: str, limit: int) -> list[dict]:
         if (r.get("tool_calls") or "").strip() in ("", "[]", "null"):
             r["tool_calls"] = None
     return out
+
+
+HEARD = 8  # the person's last messages handed to One with a reply
+
+
+def heard(session_id: str) -> list[dict]:
+    """The person's own last messages in this chat, oldest first, with when they were sent: [{"at": …, "words": …}].
+    Dec 7 2026: One flagged posts Omar had OK'd in this chat ("No yes from Omar found", BotYes.swift) because it only
+    knew his words in a helper's own chat; and its instruction check (ScopeCheck.swift) compares a job with his words.
+    Read only from the engine's state.db; empty when it can't be read (One then knows nothing more than before)."""
+    if not session_id:
+        return []
+    import sqlite3
+
+    try:
+        db = sqlite3.connect(f"file:{_home() / 'state.db'}?mode=ro", uri=True, timeout=5)
+        try:
+            rows = db.execute(
+                "select content, timestamp from messages where session_id = ? and role = 'user' order by id desc limit ?",
+                (session_id, HEARD),
+            ).fetchall()
+        finally:
+            db.close()
+    except Exception as e:
+        _log(f"couldn't read what the person said in {session_id}: {e}")
+        return []
+    out = [{"at": float(ts or 0), "words": _text_of(c)[-4000:]} for c, ts in reversed(rows)]
+    return [h for h in out if h["words"].strip()]
 
 
 def _history(session_id: str) -> list[dict]:

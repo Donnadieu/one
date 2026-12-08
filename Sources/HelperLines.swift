@@ -85,8 +85,9 @@ extension Helpers {
 extension Model {
     /// Acts on the tags of one finished reply, in the order that keeps them apart, and returns a plain line for each
     /// that matched nothing ("I couldn't find a helper called …"). The same for One's own chat and a phone-chat
-    /// reply (PhoneTags.swift: `phone` = where it came from, so the result goes back there).
-    func actOn(_ tags: Helpers.Tags, typed: String, phone: String? = nil) -> [String] {
+    /// reply (PhoneTags.swift: `phone` = where it came from, so the result goes back there). `heard` = the person's own
+    /// recent words in that chat (OwnerWords.swift): a helper sent right after their yes carries it (BotYes.swift).
+    func actOn(_ tags: Helpers.Tags, typed: String, phone: String? = nil, heard: [Said] = []) -> [String] {
         var misses: [String] = []
         // "[stop-helper: …]": stopped first, so a helper sent in the same reply is never caught by "all".
         for s in tags.stops { if let miss = stopHelpers(named: s) { misses.append(miss) } }
@@ -98,7 +99,7 @@ extension Model {
         for s in tags.closes { if let miss = closeHelpers(named: s) { misses.append(miss) } }
         // "[tell-helper: Title | message]": passes a message into that helper's thread, just as typing in its orb
         // would. After the stops/closes, so a helper stopped or cleared in the same reply is never told anything.
-        for (name, msg) in tags.tells { if let miss = tellHelpers(named: name, message: msg) { misses.append(miss) } }
+        for (name, msg) in tags.tells { if let miss = tellHelpers(named: name, message: msg, heard: heard) { misses.append(miss) } }
         // A helper line with a stopped helper's title picks that orb back up: never a second, dead orb.
         let (fresh, back) = HelperControl.revive(tags.jobs, among: helpers)
         for (id, job) in back { if let miss = resumeHelper(id, extra: job) { misses.append(miss) } }
@@ -107,7 +108,11 @@ extension Model {
         if !jobs.isEmpty {
             // Started after the stops, so a helper sent in the same reply is never caught by "all".
             let routine = Helpers.isRoutine(typed) ? UUID() : nil  // a good morning or status report: one combined report later
-            for j in jobs { spawnHelper(title: j.0, task: j.1, routine: routine, phone: phone) }
+            for j in jobs {
+                let id = spawnHelper(title: j.0, task: j.1, routine: routine, phone: phone)
+                heardBeforeSending(id, heard)  // their yes (BotYes.swift)
+                ScopeCheck.pending[id] = heard  // their exact ask, for the instruction check (ScopeCheck.swift)
+            }
         }
         return misses
     }

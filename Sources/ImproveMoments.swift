@@ -129,7 +129,7 @@ enum ImproveCLI {
         guard let k = args.firstIndex(of: "--improve") else { return nil }
         let a = Array(args[(k + 1)...])
         let usage =
-            "usage: One --improve collect [--date YYYY-MM-DD | --since YYYY-MM-DD] | score [--week] | moments [--date D] [--max 20] | settings [show | set <key> <value>] | night … | recipes tidy | lesson add …"
+            "usage: One --improve collect [--date YYYY-MM-DD | --since YYYY-MM-DD] | score [--week] | moments [--date D] [--max 20] | settings [show | set <key> <value>] | night … | recipes tidy | lesson add … | corrections [catch | group] | scoreboard [--week W]"
         switch a.first ?? "" {
         case "collect":
             let today = Date()
@@ -169,6 +169,10 @@ enum ImproveCLI {
             return RecipeTidy.cli(Array(a.dropFirst()))  // the size limit and split (RecipeTidy.swift)
         case "lesson":
             return RecipeLessons.cli(Array(a.dropFirst()))  // a lesson into LESSONS.md, repeats merged (RecipeLessons.swift)
+        case "corrections":
+            return CorrectionCatcher.cli(Array(a.dropFirst()))  // caught, saved in the brain, grouped (CorrectionCatcher.swift)
+        case "scoreboard":
+            return Scoreboard.cli(Array(a.dropFirst()))  // the weekly scoreboard (Scoreboard.swift)
         default:
             print(usage)
             return 2
@@ -205,6 +209,14 @@ enum ImproveCLI {
         case "snapshot_first", "auto_undo_on_drop":
             guard v == "true" || v == "false" else { return bad("\(key) is true or false") }
             if key == "snapshot_first" { s.snapshotFirst = v == "true" } else { s.autoUndoOnDrop = v == "true" }
+        case "corrections_dir":  // relative to the brain; "" = the default (CorrectionCatcher.swift)
+            guard !v.hasPrefix("/"), !v.contains("..") else {
+                return bad("corrections_dir is a folder inside the brain, like technology-room/vault/corrections")
+            }
+            s.correctionsDir = v.isEmpty ? nil : v
+        case "keep_out":  // comma-separated words; "" = none
+            let w = v.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            s.keepOut = w.isEmpty ? nil : w
         default:
             return bad("unknown setting: \(key)")
         }

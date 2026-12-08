@@ -17,6 +17,7 @@ enum Corrections {
     static let notTheirs = [
         "(One app note", "You're one of", "You were interrupted by a restart", "[Cron delivery", "[IMPORTANT:", "[ASYNC DELEGATION",
         "[CONTEXT COMPACTION", "[STILL IN PROGRESS", "[SYSTEM:", "Gateway shutting down",
+        "You are being tested on one skill",  // a skill eval's question (skills/productivity/skill-evals)
     ]
 
     /// What the person actually typed, or nil when the row isn't theirs.
@@ -30,7 +31,8 @@ enum Corrections {
             guard let r = t.range(of: "]\n") else { return nil }
             t = String(t[r.upperBound...]).replacingOccurrences(of: "[/OUT-OF-BAND USER MESSAGE]", with: "")
         }
-        if t.hasPrefix("[Replying to:"), let r = t.range(of: "\"]\n") { t = String(t[r.upperBound...]) }
+        // "[Replying to: \"…\"]" and "[Replying to an earlier scheduled cron delivery (…): \"…\"]": the quote isn't theirs.
+        if t.hasPrefix("[Replying to"), let r = t.range(of: "\"]\n") { t = String(t[r.upperBound...]) }
         if notTheirs.contains(where: { t.hasPrefix($0) }) { return nil }
         if t.range(of: #"^From [^,\n]{1,40}, via [^:\n]{1,40}:"#, options: .regularExpression) != nil { return nil }
         if let r = t.range(of: "(One app note") { t = String(t[..<r.lowerBound]) }
@@ -48,6 +50,14 @@ enum Corrections {
         #"\b(that|this|it)'?s wrong\b"#, #"\b(that|this|it) is wrong\b"#, #"\bthat'?s not (it|right|what)\b"#, #"\bnot what i\b"#,
         #"\bstill not\b"#, #"\bstill (doesn'?t|isn'?t|can'?t|won'?t|don'?t)\b"#, #"\bagain\?"#, #"\bwhy did you\b"#, #"\bwrong\b"#,
         #"\bincorrect\b"#, #"\bthat was not\b"#, #"\bnot working\b"#, #"\bdoesn'?t work\b"#,
+        // Dec 7 2026: "again without my consent", "you overstepped your instructions", "we're going to have to take it
+        // down", "not up to the standards": none of these were counted (CorrectionCatcher.swift).
+        #"\byou\b[^.?!\n]{0,60}\bagain\b"#, #"\bagain\b[^.?!\n]{0,30}\b(?:you|without)\b"#, #"\boverstep(?:ped|ping|s)?\b"#,
+        #"\bwithout my (?:consent|permission|yes|ok|okay|approval|say)\b"#, #"\bi (?:never|didn'?t) (?:ask|say|tell|approve|agree)"#,
+        #"\btak(?:e|ing) (?:it|this|that|them|the [\w-]+) down\b"#, #"\btake down (?:the|that|this)\b"#, #"\bnot up to (?:the |my )?standards?\b"#,
+        #"\b(?:messed|screwed|fucked) (?:it |this |that )?up\b"#, #"\bnothing else (?:needed|was supposed|had) to change\b"#,
+        #"\bdefeats? (?:my|the) (?:entire |whole )?(?:suggestion|purpose|point)\b"#,
+        #"\bi'?m (?:getting )?(?:a (?:little|bit) |really |so )?frustrated\b"#,
     ]
     static let rules = [
         #"^(always|never|from now on|don'?t ever|stop doing)\b"#, #"\bfrom now on\b"#,

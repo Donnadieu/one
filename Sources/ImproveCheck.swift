@@ -311,6 +311,8 @@ enum ImproveCheck {
             "health: a routine whose message is still on the way isn't failing",
             !ImproveFiles.health(now: Date().timeIntervalSince1970).contains { $0.sub == "routine_failing" && $0.title == "Daily posts" })
 
+        correctionsCheck(check)  // the correction catcher and the scoreboard (CorrectionCatcherCheck.swift)
+
         print(fails == 0 ? "improve ok" : "improve failed: \(fails)")
         return fails == 0 ? 0 : 1
     }

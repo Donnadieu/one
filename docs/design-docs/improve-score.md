@@ -19,7 +19,10 @@ measures. Nothing here edits a skill, a note, a routine or a setting.
     One --improve score [--week]          # 1-3 plain lines: this week (or last week) against the week before
     One --improve moments [--date D] [--max 20]   # default: yesterday; markdown, 2 replies before and after each event
     One --improve settings [show | set <key> <value>]   # improve/settings.json: mode suggest|edit, max_edits_per_night,
-                                                         # max_edits_per_skill, snapshot_first, auto_undo_on_drop
+                                                         # max_edits_per_skill, snapshot_first, auto_undo_on_drop,
+                                                         # corrections_dir (in the brain), keep_out (words, comma-separated)
+    One --improve corrections [catch | group] [--days 7] # self-improvement phase 1: his corrections saved in the brain, by root cause
+    One --improve scoreboard [--week 2026-W49] [--no-collect]   # the weekly scoreboard, against the week before
 
 ## Signals (design 3a)
 | Kind | Sub-kinds | Rule |

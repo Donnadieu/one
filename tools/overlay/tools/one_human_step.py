@@ -92,10 +92,16 @@ STEP_JS = r"""(() => {
   }
   const boxes = inputs.filter((e) => e.maxLength === 1);
   if (boxes.length >= 4 && boxes.length <= 8 && asksCode) best = Math.max(best, 90);
-  const frames = Array.from(document.querySelectorAll("iframe")).map((f) => f.src || "").join(" ").toLowerCase();
+  // A captcha frame is a robot check only while it shows: a challenge or an "I'm not a robot" box on screen. Not the
+  // passive badge every Greenhouse page loads (reCAPTCHA Enterprise, size=invisible, 256x60), nor a hidden challenge
+  // frame or a zero-size hCaptcha/Turnstile frame: Dec 8 2026 the badge made Greenhouse's 8-box code step a "check".
+  const shown = (f) => { const r = f.getBoundingClientRect(); return vis(f) && r.width >= 30 && r.height >= 30 && r.bottom > 0 && r.right > 0; };
+  const captcha = Array.from(document.querySelectorAll("iframe")).some((f) => shown(f) && !f.closest(".grecaptcha-badge")
+    && /recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|arkoselabs|funcaptcha|captcha/i.test(f.src || "")
+    && !/[?&#]size=invisible|checkbox-invisible/i.test(f.src || ""));
   const url = location.href.toLowerCase();
   let kind = "none", why = "";
-  if (/recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|arkoselabs|funcaptcha|captcha/.test(frames)
+  if (captcha
       || /\/captcha|validatecaptcha|\/cdn-cgi\/challenge/.test(url)
       || /verify you are (a )?human|\bi am human\b|i'?m not a robot|are you a robot|press (and|&) hold|just a moment\.\.\.|checking (if the site connection is secure|your browser)|enter the characters you see|type the characters|solve (this|the) puzzle/.test(text)) {
     kind = "check"; why = "human check";
@@ -763,8 +769,9 @@ def hand_off(kind: str = "", task_id: Optional[str] = None, why: str = "", wait:
     tab = pick_step_tab(host, p, prefer_url=current, only=only, skip=skip)
     # One decides the kind from the page, not from the helper's guess: a page with a code box is a code step (the card's
     # box), whatever was asked. Nov 11 2026: the DocuSign helper called its SMS code page "approve", so Omar got a
-    # "tap to approve on your phone" ask and a window instead of the code box. A robot check stays a robot check.
-    if kind != "check" and not (tab and tab.get("kind") == "check"):
+    # "tap to approve on your phone" ask and a window instead of the code box. A robot check on screen stays one; a
+    # helper's kind=check on a code page doesn't (Dec 8 2026: on Greenhouse's code step it reopened the form, empty).
+    if not (tab and tab.get("kind") == "check"):
         seen = pick_step_tab(host, p, kinds=("code",), prefer_url=current, only=only, skip=skip)
         if seen is not None and seen.get("ws") and (not current or seen.get("url") == current or tab is None
                                                     or tab.get("target_id") == seen.get("target_id")):
@@ -849,6 +856,9 @@ def hand_off(kind: str = "", task_id: Optional[str] = None, why: str = "", wait:
                    f"{tab['target_id']}); don't ask the person anything else about this step." if moved else
                    f"The page still asks for {ASKING[k]}. Call browser_vault action=hand_off once more; if it still "
                    "hasn't moved on, tell the person plainly and stop.")
+    if ans.get("relaunched") and k in ("check", "passkey", "security_key"):  # One's window opens their address afresh
+        out["next"] += (" The window opened this address afresh, so anything typed into the page before (a form) may be "
+                        "empty now: look, and fill it in again before going on.")
     return out
 
 

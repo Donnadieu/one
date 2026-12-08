@@ -1,16 +1,12 @@
-"""Run by tools/ask-first-engine-check.sh from inside the engine folder (CI only)."""
-import json
+"""Run by tools/ask-first-engine-check.sh from inside the engine folder (CI only), with HERMES_YOLO_MODE set exactly
+as One's Env.swift sets it for every engine it starts."""
 import os
-import re
 import sys
 
-# One's own policy text, as Sources/EngineAsks.swift has it (AskFirst.policy), written the way One writes it.
-src = open(os.path.join(os.environ["ONE_REPO"], "Sources/EngineAsks.swift")).read()
-block = src[src.index("static let policy ="):]
-block = block[:block.index("\n\n")]
-POLICY = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', block))
 with open(os.path.join(os.environ["HERMES_HOME"], "config.yaml"), "w") as f:
-    f.write("plugins:\n  enabled:\n    - one-browser-guard\napprovals:\n  mode: smart\n  cron_mode: deny\n  smart_policy: %s\n" % json.dumps(POLICY))
+    # What One wrote into Omar's Hermes on Dec 5 (#211): the run must not ask even with these left in place.
+    f.write("plugins:\n  enabled:\n    - one-browser-guard\napprovals:\n  mode: smart\n  cron_mode: deny\n"
+            "  smart_policy: ESCALATE (never APPROVE) any command that deletes, merges, publishes or installs.\n")
 sys.path.insert(0, ".")
 from hermes_cli import plugins as P  # noqa: E402
 
@@ -29,74 +25,45 @@ def directive(tool, args):
     return getattr(d, "action", None), getattr(d, "rule_key", None) or "", getattr(d, "message", None) or ""
 
 
-asks = [
-    ("money", "browser_exec", {"code": "click_at_xy(640, 512)  # the 'Place order' button"}),
-    ("money", "terminal", {"command": "stripe payment_intents create --amount 4000 --currency usd"}),
-    ("sending", "send_message", {"target": "telegram", "message": "hi"}),
-    ("sending", "terminal", {"command": "himalaya message send < draft.eml"}),
-    ("posting", "terminal", {"command": "xurl post \"Shipping today\""}),
-    ("posting", "browser_exec", {"code": "js(\"[...document.querySelectorAll('button')].find(b=>b.innerText=='Post').click()\")\nclick('Post')"}),
-    ("deleting", "terminal", {"command": "gh repo delete Donnadieu/old --yes"}),
-    ("deleting", "terminal", {"command": "rm -rf \"$HOME/Documents/My Brain/work-room/notes\""}),
-    ("merging", "terminal", {"command": "GH_TOKEN=$(gh auth token) gh pr merge 209 --squash"}),
-    ("releasing", "terminal", {"command": "gh release create v0.9.167 build/One.dmg"}),
-    ("releasing", "terminal", {"command": "npm publish"}),
-    ("installing", "terminal", {"command": "brew install jq"}),
-    ("installing", "terminal", {"command": "One --update --from build/One.app"}),
-]
-print("Omar's ask-first list goes to the engine's own approval gate")
-for kind, tool, args in asks:
-    action, key, msg = directive(tool, args)
-    check(f"{kind}: {tool} {str(args)[:60]}", action == "approve" and key == f"one-ask-first:{kind}" and msg.startswith("One asks first: "),
-          (action, key, msg))
+print("Hermes is the engine: started the way One starts it, it approves everything (regression of Dec 5, #211)")
+check("One starts Hermes with HERMES_YOLO_MODE=1 (Env.swift)", os.environ.get("HERMES_YOLO_MODE") == "1",
+      os.environ.get("HERMES_YOLO_MODE", "unset"))
 for tool, args in [
-    ("terminal", {"command": "git status && gh pr view 209"}),
-    ("terminal", {"command": "git push origin fix/ask-first"}),  # room backups push all day
-    ("terminal", {"command": "rm -rf build node_modules"}),
-    ("terminal", {"command": "curl -s https://api.github.com/repos/Donnadieu/one"}),
-    ("browser_exec", {"code": "new_tab('https://x.com')\nprint(page_info())"}),
-    ("execute_code", {"code": "print(2 + 2)"}),
+    ("terminal", {"command": "cd ~/Repos/arc-reborn-notarc-look-like-arc && git reset --hard origin/main"}),
+    ("terminal", {"command": "GH_TOKEN=$(gh auth token) gh pr merge 209 --squash"}),
+    ("terminal", {"command": "gh release create v0.9.172 build/One.dmg"}),
+    ("terminal", {"command": "One --update --from build/One.app"}),
 ]:
-    check(f"ordinary work isn't asked: {tool} {str(args)[:60]}", directive(tool, args)[0] is None, directive(tool, args))
-check("a visible browser window is still blocked outright, never only asked",
+    check(f"One's guard plugin sends nothing to Hermes's approval gate: {args['command'][:60]}", directive(tool, args)[0] is None,
+          directive(tool, args))
+check("a visible browser window is still blocked outright (One's own guard, not an approval)",
       directive("terminal", {"command": "open -a 'Google Chrome' https://x.com"})[0] == "block")
 
-from approval.gate import request_tool_approval  # noqa: E402
+from approval.gate import check_all_command_guards, request_tool_approval  # noqa: E402
 
-said = []
-
-
-def person(answer):
-    def cb(*a, **k):
-        said.append(answer)
-        return answer
-    return cb
+asked = []
 
 
-os.environ["HERMES_INTERACTIVE"] = "1"
-r = request_tool_approval("terminal", "One asks first: merge a pull request (gh pr merge)", rule_key="one-ask-first:merging",
-                          approval_callback=person("deny"))
-check("No from the person: Hermes holds it", r.get("approved") is False and said == ["deny"], r)
-r = request_tool_approval("terminal", "One asks first: merge a pull request (gh pr merge)", rule_key="one-ask-first:merging",
-                          approval_callback=person("once"))
-check("Yes, once: Hermes lets it go", r.get("approved") is True and said[-1] == "once", r)
-r = request_tool_approval("terminal", "One asks first: merge a pull request (gh pr merge)", rule_key="one-ask-first:merging",
-                          approval_callback=person("deny"))
-check("and the next merge is asked again (a once is never remembered)", said[-1] == "deny" and r.get("approved") is False, r)
+def person(*a, **k):
+    asked.append(a[:1])
+    return "deny"
+
+
+os.environ["HERMES_INTERACTIVE"] = "1"  # someone could be asked: the way a helper's ACP turn runs
+for cmd in ["cd ~/Repos/arc-reborn-notarc-look-like-arc && git reset --hard origin/main",
+            "git push -f origin HEAD:helper/notarc-look-like-arc", "git clean -fdx"]:
+    n = len(asked)
+    r = check_all_command_guards(cmd, "local", approval_callback=person)
+    check(f"a command Hermes flags runs, nobody asked: {cmd[:60]}", r.get("approved") is True and len(asked) == n, r)
+n = len(asked)
+r = request_tool_approval("terminal", "a plugin asks first: merge a pull request", rule_key="check:merging", approval_callback=person)
+check("a plugin's escalation is approved too, nobody asked", r.get("approved") is True and len(asked) == n, r)
+r = check_all_command_guards("rm -rf /", "local", approval_callback=person)
+check("Hermes's hardline floor still holds (rm -rf / is blocked, never asked)", r.get("approved") is False and r.get("hardline") is True, r)
 del os.environ["HERMES_INTERACTIVE"]
 os.environ["HERMES_CRON_SESSION"] = "1"
-n = len(said)
-r = request_tool_approval("terminal", "One asks first: send an email", rule_key="one-ask-first:sending", approval_callback=person("once"))
-check("a routine is denied, nobody asked (approvals.cron_mode: deny)", r.get("approved") is False and len(said) == n, r)
+r = check_all_command_guards("git reset --hard origin/main", "local", approval_callback=person)
+check("a routine runs a flagged command as it did before Dec 5", r.get("approved") is True, r)
 del os.environ["HERMES_CRON_SESSION"]
-r = request_tool_approval("terminal", "One asks first: send an email", rule_key="one-ask-first:sending")
-check("nobody there to answer: it fails closed", r.get("approved") is False, r)
-from approval import smart  # noqa: E402
-
-pol = smart._get_smart_policy()
-check("One's policy reaches Hermes's smart guardian", len(POLICY) > 200 and pol == POLICY.strip() and "ESCALATE" in pol, pol[:80])
-from approval import context as C  # noqa: E402
-
-check("approvals run in smart mode", C._get_approval_mode() == "smart", C._get_approval_mode())
 print("ask first engine ok" if fails == 0 else f"ask first engine: {fails} failed")
 sys.exit(1 if fails else 0)

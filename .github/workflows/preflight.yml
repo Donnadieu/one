@@ -17,7 +17,8 @@ name: check
 #    every pull request with no paths-ignore: this workflow skips docs-only changes, and until PER-33
 #    that skipped the identity, lint and docs checks with it.
 #  - A newer push to the same pull request or branch cancels the older run, so stale runs never hold a runner.
-#  - Every check has its own time limit and each part stops at 10 minutes: a stuck check can't block the line for hours.
+#  - Every check has its own time limit and each part stops at 10 minutes (part 3 at 15, for the test-first proof): a
+#    stuck check can not block the line for hours.
 on:
   # No path filter on a push: a merge into main and a release tag both get the full check. A tag is
   # the last moment to catch a regression before fresh-install.yml publishes, and path filtering a
@@ -90,7 +91,9 @@ jobs:
     name: check (part ${{ matrix.part }})
     needs: build
     runs-on: macos-26
-    timeout-minutes: 10
+    # Part 3 also carries the test-first proof (older commits built and their checks run), which is off the suite's
+    # 3-minute clock; with a red check and its suite run twice it needed more than 10 minutes (Dec 8 2026, PR #236).
+    timeout-minutes: ${{ matrix.part == 3 && 15 || 10 }}
     strategy:
       fail-fast: false
       matrix:

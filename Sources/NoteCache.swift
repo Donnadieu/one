@@ -35,6 +35,9 @@ enum NoteCache {
         if let sid { sent[sid] = nil }
     }
 
+    /// Stand-in until the fix (the check must fail first).
+    static func changed(_ sid: String?, _ key: String, _ text: String) -> String { text }
+
     /// Tests only.
     static func reset() { sent = [:] }
 }

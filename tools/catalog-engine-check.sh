@@ -1,8 +1,10 @@
 #!/bin/bash
 . "$(dirname "$0")/ci-only.sh"  # tests run in CI only, never on the person's Mac
-# "Something else…" looks in Hermes first, on the REAL pinned engine (ConnectionsHermes.swift): the two catalog
-# commands One's ask names work there (`hermes mcp catalog`, `hermes plugins search`), the vetted catalog folder One
-# reads is where One reads it, and the MCP servers One shows in Connections are the ones Hermes lists. A scratch home.
+# "Something else…" looks in Hermes first, on the REAL pinned engine (ConnectionsHermes.swift): every `hermes …`
+# command One's ask names exists there, Hermes's vetted connectors (`hermes connectors list`) include Notion, its
+# plugin catalog answers (`hermes plugins search`), and the MCP servers One shows in Connections are the ones Hermes
+# lists. Hermes 1.0 deleted `hermes mcp catalog` and optional-mcps/ (Dec 2026): the commands are read from One's own
+# ask, so a command an engine move takes away fails here. A scratch home.
 #   ONE_SUPPORT_DIR=<folder with engine/> tools/catalog-engine-check.sh     prints "catalog engine ok" when it passes
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -29,10 +31,20 @@ fails=0
 ok() { echo "  ✓ $1"; }
 no() { echo "  ✗ $1"; fails=$((fails + 1)); }
 run() { HERMES_HOME="$W/home" perl -e 'alarm 120; exec @ARGV' "$H" "$@" 2>&1; }
-n=$(find "$SUP/engine/optional-mcps" -name manifest.yaml 2>/dev/null | wc -l | tr -d ' ')
-if [ "$n" -ge 30 ]; then ok "Hermes's vetted MCP catalog is in the engine folder One reads ($n services)"; else no "no vetted MCP catalog in $SUP/engine/optional-mcps ($n)"; fi
-out=$(run mcp catalog)
-if echo "$out" | grep -qi "notion"; then ok "\`hermes mcp catalog\` lists it (Notion among them)"; else no "\`hermes mcp catalog\` didn't list Notion: $(echo "$out" | tail -3)"; fi
+# The `hermes <word> <word>` commands in One's ask (its Swift source), e.g. `hermes connectors list`.
+cmds=$(grep -oE '`hermes [a-z-]+( [a-z-]+)?' Sources/ConnectionsHermes.swift | tr -d '`' | sort -u)
+[ -n "$cmds" ] || no "no hermes command found in One's ask (Sources/ConnectionsHermes.swift)"
+while read -r c; do
+  [ -n "$c" ] || continue
+  # shellcheck disable=SC2086  # the command's words, split on purpose
+  if out=$(run ${c#hermes } --help) && ! echo "$out" | grep -q "is not a"; then
+    ok "\`$c\` exists on the pinned engine"
+  else
+    no "\`$c\` (named in One's ask) isn't on the pinned engine: $(echo "$out" | tail -2)"
+  fi
+done <<<"$cmds"
+out=$(run connectors list)
+if echo "$out" | grep -qi "^notion"; then ok "\`hermes connectors list\` lists $(echo "$out" | grep -c .) connectors, Notion among them"; else no "\`hermes connectors list\` didn't list Notion: $(echo "$out" | tail -3)"; fi
 out=$(run plugins search calendar --json)
 if echo "$out" | grep -q "{"; then ok "\`hermes plugins search\` answers"; else no "\`hermes plugins search\` failed: $(echo "$out" | tail -3)"; fi
 out=$(run mcp list)

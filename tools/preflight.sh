@@ -249,7 +249,7 @@ mkdir -p "$T/budget"; check "a budget per job: its share of the week (with its s
 grep "✗" "$T/budget/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/phone"; check "hand-offs from the phone: one page only (taps, typing, Done; nothing else), sealed with a key only the link has, one phone, ends when done or on another site, audited without what was typed" bash -c "ONE_SUPPORT_DIR=$T/phone $TBIN --test-phone-handoff | tee $T/phone/out.txt | grep -q '^phone handoff ok'"
 grep "✗" "$T/phone/out.txt" 2>/dev/null | sed 's/^/    /'
-check "the usage meter bundled" test -f "$APP/Contents/Resources/usage_meter.py"
+check "the usage meter and the phone setup bundled" test -f "$APP/Contents/Resources/usage_meter.py" -a -f "$APP/Contents/Resources/phone_setup.py"
 check "with its percent fix as a Hermes plugin" test -f "$APP/Contents/Resources/one-usage-meter/__init__.py" -a -f "$APP/Contents/Resources/one-usage-meter/meter.py" -a -f "$APP/Contents/Resources/one-usage-meter/plugin.yaml"
 mkdir -p "$T/usageovl/engine/agent"
 : > "$T/usageovl/engine/agent/__init__.py"
@@ -340,12 +340,12 @@ grep "✗" "$T/ss/out.txt" 2>/dev/null | sed 's/^/    /'
 check "the keeper really opens One again after a failed start, waits longer each time, puts the previous version back after 3 failures, never after a quit" bash -c "tools/keeper-check.sh $TBIN $T/keeper | tee $T/keeper.txt | grep -q '^keeper ok'"
 grep "✗" "$T/keeper.txt" 2>/dev/null | sed 's/^/    /'
 check "phone messages sent while One was off: the last 2 hours answered, older ones listed in one note and never acted on" /usr/bin/python3 tools/missed-messages-check.py
+check "phone setup by code (Connections › Phone, Hermes's own routes): the code, then saved for whoever scanned it with their chat as home; a phone chat already set up is never replaced or asked about; no token or id printed; Hermes's helper restart never run" /usr/bin/python3 tools/phone-setup-check.py
 check "helper lines in a phone-chat reply (engine): handed to One once, saved as written (never a receipt), never shown (a receipt on the way out), the same cut as One's chat, never One's own chat or helpers; every phone turn carries the helper news; a reply that promises a job with no line gets one silent correction turn, and a note only if that fails (the Nov 17 and Nov 28 replies)" /usr/bin/python3 tools/phone-tags-check.py
 check "choices in a Telegram reply (engine plugin): One's own cut, tap buttons under the reply, a tap is typing that answer once, old buttons stop, nobody else can tap, other chats untouched" /usr/bin/python3 tools/phone-choices-check.py
-# The real engine and the missed-messages plugin: runs in .github/workflows/fresh-install.yml (tools/missed-messages-engine-check.sh).
 check "a turn the engine's restart cut (engine plugin): One's line, never 'will not be run again'; a phone message kept on disk and sent again exactly once when Telegram is back (cut again: once more, then one plain line); stale or moved-on ones left alone; plain shutdown words on the phone" /usr/bin/python3 tools/restart-replay-plugin-check.py
 check "the restart-replay plugin bundled" test -f "$APP/Contents/Resources/one-restart-replay/__init__.py"
-# The real engine and the restart-replay plugin: runs in .github/workflows/fresh-install.yml (tools/restart-replay-engine-check.sh).
+# The real engine and these plugins: .github/workflows/fresh-install.yml (tools/missed-messages-engine-check.sh, tools/restart-replay-engine-check.sh).
 
 part 3 "Tell me when I learn (decisions on a made-up skill log)"
 mkdir -p "$T/lrn"

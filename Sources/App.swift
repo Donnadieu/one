@@ -365,6 +365,7 @@ struct Entry {
                                 option: "Gmail"))
                     ),
                     ("cw-news", AnyView(ConnectionsWorld(m: Model.shared, fixedT: 40, picked: "News"))),
+                    ("cw-phone", PhoneSetup.render()),
                     ("cw-backup", BackupCard.render()),
                     (
                         "reader-noscroll",

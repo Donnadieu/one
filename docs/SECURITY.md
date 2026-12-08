@@ -53,7 +53,14 @@ boundaries today, not an aspirational version of them.
 - **Telegram bot token**: stored in the person's KeePass vault (never in
   chat), read into a shell variable and written into `hermes/.env`
   (chmod 600 at write time per the skill runbook) — never echoed, never
-  logged.
+  logged. Set up from Connections › Phone instead (`Sources/PhoneSetup.swift`,
+  0.9.175+): Hermes's own setup routes (`hermes_cli/web_routers/messaging.py`,
+  run by `tools/phone_setup.py` with the engine's python, outside the lock like
+  `usage_meter.py`) fetch it from Hermes's setup service and save it with
+  Hermes's `save_env_value` (which keeps the file's 0600 mode; `Messenger.configured`
+  re-hardens it on read). Only that person's id is allowed. The script prints
+  one status word per step, never the token or the id, and never replaces a
+  token already in `hermes/.env`.
 - **General rule for any new secret**: never log it (`one-lint: no-secrets`
   also blocks literal secret-shaped strings from ever landing in **any**
   tracked text file — until PER-33 it read `Sources/*.swift` only, which left

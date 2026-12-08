@@ -168,8 +168,7 @@ extension Model {
     }
 
     @discardableResult func spawnHelper(title: String, task: String, routine: UUID? = nil, phone: String? = nil) -> UUID {
-        // No limit, and nothing makes room: every helper starts right away (the engine runs all its conversations
-        // at once) and every finished one stays until they dismiss it (orbs used to vanish before they were opened).
+        // No limit: every helper starts at once (the engine runs them all) and stays until they dismiss it. Returns its id.
         var h = Helper(title: title, task: task, sid: nil, state: "working", line: "Getting started…")
         h.started = Date()
         h.routine = routine

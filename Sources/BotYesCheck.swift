@@ -157,7 +157,7 @@ enum BotYesCheck {
             lines(m.activityNews()).contains { $0.contains("@SimonHoiberg") && $0.contains("Omar said in \(her)'s chat") && $0.contains("'Yes'") })
         // The phone chat: the plugin hands over his words with the reply, quoted reply and all (PhoneTags.swift).
         let handed =
-            #"{"id": "r1", "platform": "telegram", "reply": "[helper: Post both | x]", "heard": [{"at": \#(t0.timeIntervalSince1970 - 30), "words": "[Replying to: \"VCFG reply drafts (evening): 3 ready.\"]\n\nPost both"}]}"#
+            #"{"id": "r1", "platform": "phone", "reply": "[helper: Post both | x]", "heard": [{"at": \#(t0.timeIntervalSince1970 - 30), "words": "[Replying to: \"VCFG reply drafts (evening): 3 ready.\"]\n\nPost both"}]}"#
         let r = try? JSONDecoder().decode(PhoneReply.self, from: Data(handed.utf8))
         m.heardBeforeSending(phoneSent.id, OwnerWords.fromPhone(r?.heard), now: t0)
         m.update(phoneSent.id) { $0.reply = "[did: posted reply to @GoogleVRP as @OverviewEffect6 | X]" }

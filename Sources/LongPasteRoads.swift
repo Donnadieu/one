@@ -35,6 +35,7 @@ extension LongPasteCheck {
             m.files = []
             box.text = s
             pump(0.3)
+            front(w)  // each road starts with One in front, as a person's paste does (Edit › Paste is One's own menu)
             w.makeFirstResponder(tv)
             pump(0.2)
         }

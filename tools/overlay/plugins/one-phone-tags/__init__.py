@@ -86,7 +86,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 # The tags, cut exactly like Sources/TagLines.swift (ACTED/HIDDEN kept in step with TagLines.acted/hidden).
-from .tags import ACTED, HIDDEN, RECEIPT, _title, hits, plain_line, receipts, shown  # noqa: F401
+from .tags import ACTED, HIDDEN, RECEIPT, _title, heard_rows, hits, plain_line, receipts, shown  # noqa: F401
 
 PHONE = {"telegram", "whatsapp", "signal", "imessage", "sms"}
 NEWS_FOR = 7 * 24 * 3600  # a status note older than this is One gone quiet: not passed on
@@ -311,10 +311,9 @@ HEARD = 8  # the person's last messages handed to One with a reply
 
 
 def heard(session_id: str) -> list[dict]:
-    """The person's own last messages in this chat, oldest first, with when they were sent: [{"at": …, "words": …}].
-    Dec 7 2026: One flagged posts Omar had OK'd in this chat ("No yes from Omar found", BotYes.swift) because it only
-    knew his words in a helper's own chat; and its instruction check (ScopeCheck.swift) compares a job with his words.
-    Read only from the engine's state.db; empty when it can't be read (One then knows nothing more than before)."""
+    """The person's own last messages in this chat, oldest first (``tags.heard_rows``). Dec 7 2026: One flagged posts
+    Omar had OK'd here ("No yes from Omar found", BotYes.swift) and its instruction check (ScopeCheck.swift) compares a
+    job with his words. Read only from the engine's state.db; empty when it can't be read."""
     if not session_id:
         return []
     import sqlite3
@@ -322,17 +321,15 @@ def heard(session_id: str) -> list[dict]:
     try:
         db = sqlite3.connect(f"file:{_home() / 'state.db'}?mode=ro", uri=True, timeout=5)
         try:
-            rows = db.execute(
-                "select content, timestamp from messages where session_id = ? and role = 'user' order by id desc limit ?",
-                (session_id, HEARD),
-            ).fetchall()
+            mid = "platform_message_id" if any(r[1] == "platform_message_id" for r in db.execute("pragma table_info(messages)")) else "''"
+            rows = db.execute(f"select id, role, content, timestamp, {mid} from messages where session_id = ? and role in "
+                              "('user', 'assistant') order by id desc limit ?", (session_id, HEARD * 6)).fetchall()
         finally:
             db.close()
     except Exception as e:
         _log(f"couldn't read what the person said in {session_id}: {e}")
         return []
-    out = [{"at": float(ts or 0), "words": _text_of(c)[-4000:]} for c, ts in reversed(rows)]
-    return [h for h in out if h["words"].strip()]
+    return heard_rows(rows, HEARD, _text_of)
 
 
 def _history(session_id: str) -> list[dict]:

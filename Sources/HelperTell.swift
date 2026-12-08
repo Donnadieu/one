@@ -63,7 +63,8 @@ extension Model {
         }
         for id in ids {
             let title = helpers.first { $0.id == id }?.title ?? name
-            tellHelper(id, message: message, note: scopeFlag(id, title: title, text: message, said: heard, kind: "tell"))  // ScopeCheck.swift
+            // ScopeCheck.swift; `said` ties a passed-on yes to their own message (YesLink.swift)
+            tellHelper(id, message: message, note: scopeFlag(id, title: title, text: message, said: heard, kind: "tell"), said: heard)
         }
         return nil
     }
@@ -71,7 +72,7 @@ extension Model {
     /// Delivers one message into a helper's thread, exactly as if they'd typed it in its orb — the same path
     /// (FollowUps.swift) typing there uses, so it's queued while the helper works and run right away otherwise
     /// (which reopens it if it had already finished or stopped, same as opening its orb and typing would).
-    func tellHelper(_ id: UUID, message: String, note: String = "") {
+    func tellHelper(_ id: UUID, message: String, note: String = "", said: [Said] = []) {
         guard helpers.contains(where: { $0.id == id }) else { return }
         if let c = Goals.command(message) {
             // A /goal command passed on ("/goal resume", "/goal turns 50") runs as one in that helper, the same as typed in
@@ -85,7 +86,7 @@ extension Model {
         let who = userName.isEmpty ? "Omar" : userName
         let mark = "From \(who), via \(assistantName): "
         let c = Composed(display: mark + message, engine: mark + message + note, images: [], typed: message)
-        heardInThread(id, message, via: assistantName)  // their words, passed on: a yes said through her (BotYes.swift)
+        heardRelayed(id, message, said: said)  // their words, passed on: their yes only when tied to their own message (YesLink.swift)
         followUp(c, helper: id, hidden: false)
     }
 }

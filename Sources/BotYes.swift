@@ -24,6 +24,13 @@ extension Activity {
         var no: Bool  // "not now", "no", "don't", "wait"…: never a yes
         var via: String?  // passed on by the assistant: her name
         var chat: String?  // said in the assistant's own chat before she sent this helper: "Iris's chat"
+        // His own message this record is tied to (YesLink.swift): One's chat ("one-chat:<time>") or the phone chat
+        // ("<chat app>:<message id>"). nil = not tied to anything he sent (a passed-on yes that quotes nothing he said):
+        // never his yes for an action.
+        var mid: String? = nil
+        var about: String? = nil  // the job or the passed-on message his yes came with
+        var re: String? = nil  // the message he answered
+        var covers: [String]? = nil  // what this yes lets through (YesLink.covers), worked out when it was said
     }
     static var heardDir: URL { BrowserGuard.dir.appendingPathComponent("heard", isDirectory: true) }
     static var heardFile: URL { heardDir.appendingPathComponent("heard.jsonl") }
@@ -123,8 +130,37 @@ extension Model {
         let w = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !w.isEmpty else { return }
         let priv = h.bot.map(Bots.isPrivate) ?? false
-        Activity.heard(.init(helper: id.uuidString, at: at, words: priv ? nil : String(w.prefix(300)), no: Activity.isNo(w), via: via))
+        // Typed in its own chat on this Mac: his own message (YesLink.swift). Passed on by the assistant: see heardRelayed.
+        let mine = via == nil
+        Activity.heard(
+            .init(
+                helper: id.uuidString, at: at, words: priv ? nil : String(w.prefix(300)), no: Activity.isNo(w), via: via,
+                mid: mine ? "one-chat:\(Int(at.timeIntervalSince1970))" : nil, about: mine ? h.task : nil,
+                covers: mine ? YesLink.covers(words: w, re: lastReply(h), about: h.task) : nil))
     }
+
+    /// The assistant passed their words on ([tell-helper: …]). It counts as their yes only when it is tied to a message
+    /// they really sent in her chat (`said`: One's bubbles or the phone chat's hand-over): the one it quotes, or their
+    /// own last message when that's a yes (YesLink.link). Untied, it's kept as before for her notes, never as a yes.
+    func heardRelayed(_ id: UUID, _ message: String, said: [Said], at now: Date = Date()) {
+        guard let h = helpers.first(where: { $0.id == id }) else { return }
+        let msg = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !msg.isEmpty else { return }
+        let priv = h.bot.map(Bots.isPrivate) ?? false
+        guard let s = YesLink.link(msg, said: OwnerWords.recent(said, now: now), now: now) else {
+            Activity.heard(
+                .init(helper: id.uuidString, at: now, words: priv ? nil : String(msg.prefix(300)), no: Activity.isNo(msg), via: assistantName))
+            return
+        }
+        Activity.heard(
+            .init(
+                helper: id.uuidString, at: s.at, words: priv ? nil : String(s.words.prefix(300)), no: Activity.isNo(s.words), via: assistantName,
+                mid: s.id, about: priv ? nil : String(msg.prefix(600)), re: priv ? nil : s.re.map { String($0.suffix(600)) },
+                covers: YesLink.covers(words: s.words, re: s.re, about: msg)))
+    }
+
+    /// The helper's own last words before they wrote (what they answered in its chat).
+    func lastReply(_ h: Helper) -> String? { h.reply.isEmpty ? nil : String(h.reply.suffix(600)) }
 
     /// Dec 7 2026: posts Omar OK'd in Iris's chat ("Post both", then she sent the helper) were flagged "No yes from Omar
     /// found", because only words in a helper's own chat were kept. Now their last words in the chat that sent it, just
@@ -138,7 +174,8 @@ extension Model {
         Activity.heard(
             .init(
                 helper: id.uuidString, at: last.at, words: priv ? nil : String(last.words.prefix(300)), no: Activity.isNo(last.words), via: nil,
-                chat: "\(assistantName)'s chat"))
+                chat: "\(assistantName)'s chat", mid: last.id, about: priv ? nil : String(h.task.prefix(1200)),
+                re: priv ? nil : last.re.map { String($0.suffix(600)) }, covers: YesLink.covers(words: last.words, re: last.re, about: h.task)))
     }
 
     /// They wrote in a helper's own chat: a look-only one may now do what they ask (LookOnly.swift), and their words are

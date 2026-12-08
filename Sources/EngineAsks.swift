@@ -79,6 +79,9 @@ struct EngineAsk: @unchecked Sendable {
     let options: [(String, String)]  // (what goes back, what the button says)
     let clarify: Bool
     let answer: @Sendable (String?) -> Void
+    /// What it's about (YesLink.kind): money, sending, posting, deleting, merging, releasing, installing, overwriting
+    /// or flagged. A yes he already gave for it lets it through with no card (YesLink.swift).
+    var kind = ""
 }
 
 extension Engine {
@@ -119,7 +122,9 @@ extension Engine {
         if AskFirst.isEdit(title, raw), all.contains(where: { $0.0 == "allow_once" }) { return reply("allow_once") }
         let opts = AskFirst.options(all)
         guard !opts.isEmpty, let ask = onAsk else { return reply(nil) }  // nobody to ask: Hermes fails closed
-        ask(EngineAsk(session: sid, question: AskFirst.line(title, raw), options: opts, clarify: false, answer: reply))
+        let kind = YesLink.kind(
+            raw["description"] as? String ?? title, command: raw["command"] as? String ?? "", priced: SpendLimits.line(raw) != nil)
+        ask(EngineAsk(session: sid, question: AskFirst.line(title, raw), options: opts, clarify: false, answer: reply, kind: kind))
     }
 }
 
@@ -137,8 +142,9 @@ final class OnceFlag: @unchecked Sendable {
 
 @MainActor
 extension Model {
-    /// Hermes's approvals time out after `approvals.timeout` (300 s) and fail closed; the card goes with them.
-    static let askShownFor: TimeInterval = 310
+    /// Hermes's approvals time out after `approvals.timeout` (300 s) and fail closed; the card goes with them (and the
+    /// phone is told, YesLink.swift). Tests shorten it.
+    nonisolated(unsafe) static var askShownFor: TimeInterval = 310
 
     /// Once per engine start: every ask, from any chat, comes here.
     func wireAsks() {
@@ -148,12 +154,18 @@ extension Model {
     }
 
     func showAsk(_ e: EngineAsk) {
-        let helper = e.session == Engine.shared.mainSession ? nil : helpers.first { $0.sid == e.session }?.id
-        let a = Ask(question: e.question, options: e.options, answer: e.answer, helper: helper, clarify: e.clarify)
+        let h = e.session == Engine.shared.mainSession ? nil : helpers.first { $0.sid == e.session }
+        // A yes he already gave (here, or on the phone and passed on) covers it: no card (YesLink.swift).
+        if askCoveredByYes(e, helper: h) { return }
+        let a = Ask(question: e.question, options: e.options, answer: e.answer, helper: h?.id, clarify: e.clarify)
         asks.append(a)
+        if !e.clarify { askByPhone(a, kind: e.kind) }  // and where he is: the phone chat, never only the Mac
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(Model.askShownFor))
-            if asks.contains(where: { $0.id == a.id }) { answer(a, nil) }
+            if asks.contains(where: { $0.id == a.id }) {
+                answer(a, nil)
+                if !e.clarify { yesAskTimedOut(a) }  // never silently: the phone is told, and a later yes still counts
+            }
         }
     }
 

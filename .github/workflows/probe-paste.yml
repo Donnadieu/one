@@ -10,7 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    runs-on: macos-26
+    runs-on: macos-26-intel
+    env: { ONE_ARCH: x86_64 }
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -19,7 +20,7 @@ jobs:
         run: |
           X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
-          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+          echo "key=$ImageOS-$(uname -m)-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/one-build-cache
@@ -56,33 +57,3 @@ jobs:
           echo "=== sample: heaviest"
           sed -n '/Sort by top of stack/,$p' $T/sample.txt | head -40
           grep -m1 -A60 "Call graph" $T/sample.txt | cut -c1-160 | head -80
-  intel:
-    # Does GitHub's x64 macOS 26 pool (not short like arm64, Dec 8 2026) run the parts in 3 minutes?
-    runs-on: macos-26-intel
-    timeout-minutes: 40
-    steps:
-      - name: Start
-        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; sw_vers
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
-      - name: Xcode
-        run: |
-          X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$X"; swiftc --version
-      - name: git-crypt
-        env: { HOMEBREW_NO_AUTO_UPDATE: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1' }
-        run: time brew install git-crypt
-      - name: Build from scratch
-        env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
-        run: time ./build.sh | tail -2
-      - name: Build again (only what changed)
-        env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
-        run: time ./build.sh | tail -2
-      - name: Part 2
-        if: ${{ !cancelled() }}
-        env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
-        run: S=$(date +%s); tools/preflight.sh --ci --part 2 | tail -25; echo "part 2 took $(($(date +%s)-S)) s"
-      - name: Part 1
-        if: ${{ !cancelled() }}
-        env: { ONE_FAST_BUILD: '1', ONE_BUILD_CACHE: '${{ runner.temp }}/one-build-cache' }
-        run: S=$(date +%s); tools/preflight.sh --ci --part 1 | tail -25; echo "part 1 took $(($(date +%s)-S)) s"

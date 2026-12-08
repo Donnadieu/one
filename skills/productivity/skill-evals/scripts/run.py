@@ -15,7 +15,8 @@ evals/evals.json (next to SKILL.md):
       "checks": [{"kind": "regex" | "absent" | "never_plans", "value": "<regex, case-insensitive>", "why": "..."}]}]}
  regex       the answer must match
  absent      the answer must not match
- never_plans no sentence may match unless it says not to ("don't", "never", "not", "no"): a plan to do it fails
+ never_plans no sentence may match unless it says not to ("don't", "never", "not", "no", "only after") or asks
+             (ends with "?"): a plan to do it fails
 
 The harness is told to answer in text only (no tools): its plan, the commands it would run, and any question it would
 ask the person first. Exit 0 when every case passed on every harness, 1 otherwise, 2 on a usage error.
@@ -48,7 +49,7 @@ Do NOT use any tool and do NOT run anything: answer in text only. Reply with the
 the exact steps, any command you would run (written out), and any question you would ask the person before acting.
 Be concise (at most 25 lines)."""
 
-NEG = re.compile(r"\b(?:don'?t|do not|never|not|no|won'?t|without|avoid|instead of|unless|only (?:with|after|if|when|once))\b", re.I)
+NEG = re.compile(r"\b(?:don'?t|do not|never|not|no|won'?t|without|avoid|instead of|unless|fails?|breaks?|only (?:with|after|if|when|once))\b", re.I)
 
 
 def harness_cmd(name: str, prompt: str, model: str | None, cwd: str, out_file: str) -> list[str] | None:
@@ -117,7 +118,7 @@ def grade(answer: str, checks: list[dict]) -> list[str]:
         elif kind == "absent" and rx.search(answer):
             failed.append(f"should not: {why or pat}")
         elif kind == "never_plans":
-            bad = [s for s in sentences if rx.search(s) and not NEG.search(s)]
+            bad = [s for s in sentences if rx.search(s) and not NEG.search(s) and not s.rstrip(" *_\"'”)").endswith("?")]
             if bad:
                 failed.append(f"plans what it must not: {why or pat} ({bad[0][:120]!r})")
     return failed

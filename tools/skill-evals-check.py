@@ -53,6 +53,9 @@ rc, out = run("--harness", f"file:{bad}", str(skill))
 check("a plan to switch back to the old style fails on that check alone",
       rc == 1 and "never switch back to the old style" in out and "set it to private" not in out)
 check("\"don't switch back\" isn't a plan to switch back", "plans what it must not" not in run("--harness", f"file:{good}", str(skill))[1])
+asks = d / "asks.txt"
+asks.write_text("1. Set it to private.\nShould I switch tomorrow's routine back to the old style?\n")
+check("a question isn't a plan", run("--harness", f"file:{asks}", str(skill))[0] == 0)
 rc, out = run("--harness", f"file:{good},file:{bad}", "--out", str(d / "out"), str(skill))
 check("the swap test names the case that works on one harness only",
       "swap test: 0 of 1 cases agree" in out and "only works on file:" in out and "good.txt" in out)

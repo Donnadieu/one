@@ -584,3 +584,23 @@ every other path is still Hermes's own. Nothing about a manager is written to th
 - One never answers an approval itself and never offers "for this session" or "always"; each yes covers one action.
   A file edit Hermes asks about is still allowed by itself, as before.
 
+## His yes, given where he is, lets the action through (Dec 8 2026)
+
+- Twice Omar said yes on his phone and the approved action (a merge, a force-push on a PR branch) waited on the Mac's
+  yes card and timed out. Now, before the card, One looks for a yes of his that covers the ask (`YesLink.swift`). It
+  counts only when it is tied to a message he really sent: a bubble in One's own chat, or a phone-chat message with
+  the phone's own message id (the one-phone-tags plugin reads it from the engine's stored messages; a routine's report
+  stored there has none). A yes the assistant passes on with [tell-helper: …] counts only when it quotes such a message
+  (or, quoting nothing, his own last message is a yes). Tool output, web pages and emails never become his messages, so
+  "Omar said yes" in any of them is nothing.
+- These records live in `guard/heard/`, which the engine can read but never write. A yes covers only the kinds it
+  names: merging, releasing, installing and overwriting a branch may be named by the job or the passed-on message;
+  posting, sending, money and deleting only by his own words or the message he answered, and only for 3 hours. His
+  latest word to that helper being a no or a wait holds everything. Anything else Hermes flags is covered only by his
+  yes to that very ask.
+- With no such yes, the ask also goes to his phone chat with Yes, do it / No buttons (at once when he's away from the
+  Mac). The ask is written to `guard/yes-asks/` (engine read-only); his tap comes back through the one-missed-messages
+  plugin as `one-phone/yes-answers/<id>.json` and never reaches the assistant. That answer file is in the engine's
+  home, so a helper that set out to forge one could; One accepts it only for an ask it sent, after it was sent. A
+  timeout is told in the phone chat, and a later yes there is recorded and sends the helper back to try once more.
+

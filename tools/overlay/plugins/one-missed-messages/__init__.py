@@ -172,6 +172,9 @@ async def pre_gateway_dispatch(event: Any = None, gateway: Any = None, session_s
         hit = await _code_reply(event, gateway, chat)
         if hit is not None:
             return hit
+        hit = await _yes_reply(event, gateway, chat)
+        if hit is not None:
+            return hit
     if age > RECENT:
         _pending.setdefault(key, []).append({"at": sent.isoformat(), "what": summary(event)})
         old = _timers.get(key)
@@ -316,6 +319,98 @@ async def _code_reply(event: Any, gateway: Any, chat: str) -> Optional[dict]:
     except Exception as e:
         _log(f"code reply: couldn't confirm: {e}")
     return {"action": "skip", "reason": f"a reply to a waiting code hand-off ({what}); never shown to the assistant"}
+
+
+# ---------------------------------------------------------------------------
+# His Yes / No on an ask One sent to the phone (One's YesLink.swift)
+# ---------------------------------------------------------------------------
+# Dec 8 2026: twice an action Omar had OK'd from his phone waited on the Mac's yes card, nobody was there, and it timed
+# out. Now when the engine's approval gate asks and no yes of his covers it, One also asks in his phone chat with
+# "Yes, do it" / "No" buttons and writes the ask to `guard/yes-asks/<id>.json` (One writes it; the engine only reads).
+# His tap (the button sends its words as his message) is that ask's answer: it goes to
+# `one-phone/yes-answers/<id>.json` for One, with his phone message id, and never reaches the assistant.
+
+YES_WORDS = {"yes, do it", "yes do it", "yes. do it", "yes, do it."}
+NO_WORDS = {"no", "no.", "no, don't", "no don't"}
+YES_ASK_LIFE = 12 * 3600
+BARE_NO_FOR = 30 * 60  # a bare "No" answers an ask only this soon after it
+
+
+def _guard_dir() -> Path:
+    d = os.environ.get("ONE_GUARD_DIR")
+    return Path(d) if d else _home().parent / "guard"
+
+
+def open_yes_ask(chat: str, now: float) -> Optional[dict]:
+    """The newest ask One sent to this phone chat that's still open (no answer yet)."""
+    d = _guard_dir() / "yes-asks"
+    done = _home() / "one-phone" / "yes-answers"
+    best = None
+    for f in d.glob("*.json") if d.is_dir() else []:
+        try:
+            a = json.loads(f.read_text())
+        except Exception:
+            continue
+        aid = str(a.get("id") or "")
+        if not aid or now - float(a.get("at", 0)) > YES_ASK_LIFE or str(a.get("chat") or chat) != chat:
+            continue
+        if (done / f"{aid}.json").exists():
+            continue
+        if best is None or float(a.get("at", 0)) > float(best.get("at", 0)):
+            best = a
+    return best
+
+
+def yes_kind(text: str, ask: dict, now: float) -> Optional[str]:
+    """"yes" or "no" when the message is the ask's button (or a bare No soon after it); else None (it's for the
+    assistant)."""
+    t = " ".join(str(text or "").replace("\u2019", "'").split()).lower()
+    if t in YES_WORDS:
+        return "yes"
+    if t in NO_WORDS and (t != "no" and t != "no." or now - float(ask.get("at", 0)) < BARE_NO_FOR):
+        return "no"
+    return None
+
+
+def take_yes_reply(chat: str, text: str, now: float, mid: str = "") -> Optional[tuple]:
+    """Answers the newest open ask in this chat with his tap. Returns (answer, ask) or None."""
+    ask = open_yes_ask(chat, now)
+    if ask is None:
+        return None
+    what = yes_kind(text, ask, now)
+    if what is None:
+        return None
+    d = _home() / "one-phone" / "yes-answers"
+    d.mkdir(parents=True, exist_ok=True)
+    data = {"id": ask["id"], "answer": what, "at": now, "mid": mid, "words": " ".join(str(text).split())[:80]}
+    tmp = d / f".{ask['id']}.tmp"
+    tmp.write_text(json.dumps(data))
+    os.replace(tmp, d / f"{ask['id']}.json")
+    _log(f"yes ask {ask['id']}: the phone answered {what} (message {mid or '?'}; never shown to the assistant)")
+    return what, ask
+
+
+YES_SAID = {"yes": "OK, {title} goes ahead.", "no": "OK, {title} won't do it."}
+
+
+async def _yes_reply(event: Any, gateway: Any, chat: str) -> Optional[dict]:
+    text = str(getattr(event, "text", "") or "")
+    mid = str(getattr(event, "message_id", "") or getattr(getattr(event, "source", None), "message_id", "") or "")
+    try:
+        hit = take_yes_reply(chat, text, _now().timestamp(), mid)
+    except Exception as e:
+        _log(f"yes reply: {e}")
+        return None
+    if hit is None:
+        return None
+    what, ask = hit
+    try:
+        adapter = (getattr(gateway, "adapters", None) or {}).get(event.source.platform)
+        if adapter is not None:
+            await adapter.send(chat, YES_SAID[what].format(title=ask.get("title") or "it"))
+    except Exception as e:
+        _log(f"yes reply: couldn't confirm: {e}")
+    return {"action": "skip", "reason": f"his {what} to an ask One sent to the phone; never shown to the assistant"}
 
 
 def register(ctx) -> None:

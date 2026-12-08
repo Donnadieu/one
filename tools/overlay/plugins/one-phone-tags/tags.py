@@ -178,3 +178,18 @@ def receipts(text: str) -> list[str]:
         if line and line not in out:
             out.append(line)
     return out
+
+
+def heard_rows(rows: list, n: int, text_of) -> list[dict]:
+    """The person's messages from the chat's stored rows (id, role, content, time, phone message id; newest first),
+    oldest first: [{"at", "words", "id", "mid", "re"}]. Dec 8 2026 (One's YesLink.swift): ``mid`` is the phone's own
+    message id (a routine's report stored in the chat has none, so it is never taken for his yes) and ``re`` is the
+    assistant's message right before his (what he answered), so a yes he gives in this chat can let the action through."""
+    out, before = [], ""
+    for rid, role, c, ts, mid in reversed(rows):
+        text = text_of(c)
+        if role == "user" and text.strip():
+            out.append({"at": float(ts or 0), "words": text[-4000:], "id": int(rid), "mid": str(mid or ""), "re": before[-600:]})
+        elif role == "assistant" and text.strip():
+            before = text
+    return out[-n:]

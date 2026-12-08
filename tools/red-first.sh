@@ -49,6 +49,11 @@ for c in $(git rev-list --reverse "$BASE..$HEAD_SHA"); do
   done
 done > "$W/list.tsv"
 [ -s "$W/list.tsv" ] || { echo "No Red-first: trailer in this pull request's commits (nothing to prove here)."; exit 0; }
+# The head's compiled files (ONE_BUILD_CACHE) are kept aside while the red commits build, and put back before the head
+# builds again, so the head only links instead of compiling the pull request's change a second time (Dec 8 2026,
+# PR #236: about 90 s of a part that ran out of time).
+HEAD_CACHE=""
+if [ -n "${ONE_BUILD_CACHE:-}" ] && [ -d "$ONE_BUILD_CACHE" ]; then HEAD_CACHE="$W/head-cache"; cp -R "$ONE_BUILD_CACHE" "$HEAD_CACHE"; fi
 found=$(wc -l < "$W/list.tsv" | tr -d ' ')
 n=0
 while IFS=$'\t' read -r c what; do
@@ -69,6 +74,7 @@ while IFS=$'\t' read -r c what; do
   fi
 done < "$W/list.tsv"
 # Back to the head, built again (incremental), and each check that was red must pass there.
+[ -n "$HEAD_CACHE" ] && { rm -rf "$ONE_BUILD_CACHE"; mv "$HEAD_CACHE" "$ONE_BUILD_CACHE"; }
 if ! { git checkout -q --detach -f "$HEAD_SHA" && build; }; then echo "  ✗ the head doesn't build again"; exit 1; fi
 n=0
 while IFS= read -r what; do

@@ -117,6 +117,7 @@ enum PhoneTags {
 extension Model {
     /// Every 2 s (tendEveryTwo): act on phone-chat replies the engine handed over, and keep the phone's news fresh.
     func tendPhoneTags() {
+        tendYesAnswers()  // his Yes / No taps on an ask sent to the phone (YesLink.swift)
         guard isReady, !paused else { return }  // helpers are back and the chat is open; Stop holds these too
         for (url, r) in PhoneTags.pending() {
             try? FileManager.default.removeItem(at: url)
@@ -130,7 +131,8 @@ extension Model {
             }
             let tags = Helpers.read(r.reply)
             let from = PhoneTags.origin(r)
-            let misses = actOn(tags, typed: "", phone: from, heard: OwnerWords.fromPhone(r.heard))
+            YesByPhone.lastOrigin = from  // where he is: an ask that needs his yes goes here (YesLink.swift)
+            let misses = actOn(tags, typed: "", phone: from, heard: OwnerWords.fromPhone(r.heard, platform: r.platform))
             PhoneTags.log(
                 "\(r.id) from \(r.platform): \(tags.jobs.count) helper(s), \(tags.tells.count) tell(s), \(tags.stops.count) stop(s), \(tags.closes.count) clear(s)"
             )

@@ -162,6 +162,34 @@ async def main():
     check("\"code is 77-31-90\" and \"G-123456\" read right (Google's G- is shown beside its box, never typed)", m.clean_code("code is 77-31-90") == "773190" and m.clean_code("G-123456") == "123456"
           and m.clean_code("call me at 5pm please") == "")
 
+    print("6. Dec 8: his Yes / No on an ask One sent to the phone answers it, never reaching the assistant")
+    gd = Path(home) / "guard-check"
+    os.environ["ONE_GUARD_DIR"] = str(gd)
+    (gd / "yes-asks").mkdir(parents=True, exist_ok=True)
+    answers = Path(home) / "one-phone" / "yes-answers"
+    tg.sent.clear()
+    check("with no ask open, \"Yes, do it\" is just a message for the assistant", await call(msg("Yes, do it", dt.timedelta(seconds=3))) is None)
+    ask = {"id": "Y1", "title": "One self-improvement phase 1", "question": "Can I merge a pull request (gh pr merge)?", "kind": "merging",
+           "origin": "telegram:8628960251", "chat": "8628960251", "at": NOW.timestamp() - 30}
+    (gd / "yes-asks" / "Y1.json").write_text(_json.dumps(ask))
+    e = msg("Yes, do it", dt.timedelta(seconds=2))
+    e.message_id = "5150"
+    check("another chat's tap is not taken", await call(msg("Yes, do it", dt.timedelta(seconds=2), chat="999")) is None)
+    check("his own words to the assistant still go to her", await call(msg("What's left on the release?", dt.timedelta(seconds=2))) is None)
+    got = await call(e)
+    a1 = _json.loads((answers / "Y1.json").read_text()) if (answers / "Y1.json").exists() else {}
+    check("his tap is that ask's yes, for One, never shown to the assistant",
+          (got or {}).get("action") == "skip" and a1.get("answer") == "yes" and a1.get("id") == "Y1")
+    check("with his phone message id", a1.get("mid") == "5150")
+    check("he's told it goes ahead", tg.sent and tg.sent[-1][1] == "OK, One self-improvement phase 1 goes ahead.")
+    check("once answered, the next \"Yes, do it\" is just a message", await call(msg("Yes, do it", dt.timedelta(seconds=1))) is None)
+    (gd / "yes-asks" / "Y2.json").write_text(_json.dumps(dict(ask, id="Y2", at=NOW.timestamp() - 40 * 60)))
+    check("a bare \"No\" long after the ask is a message for the assistant", await call(msg("No", dt.timedelta(seconds=1))) is None)
+    (gd / "yes-asks" / "Y3.json").write_text(_json.dumps(dict(ask, id="Y3", at=NOW.timestamp() - 60)))
+    got = await call(msg("No", dt.timedelta(seconds=1)))
+    a3 = _json.loads((answers / "Y3.json").read_text()) if (answers / "Y3.json").exists() else {}
+    check("a \"No\" right after it holds it", (got or {}).get("action") == "skip" and a3.get("answer") == "no")
+
 
 asyncio.run(main())
 print("missed messages ok" if fails == 0 else f"missed messages FAILED ({fails})")

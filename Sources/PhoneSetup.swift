@@ -75,7 +75,7 @@ import SwiftUI
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
         p.environment = Env.vars()
-        p.currentDirectoryURL = Env.engineDir
+        if FileManager.default.fileExists(atPath: Env.engineDir.path) { p.currentDirectoryURL = Env.engineDir }  // a missing folder fails the launch
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice

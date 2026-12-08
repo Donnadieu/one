@@ -30,7 +30,11 @@ jobs:
         run: ./build.sh | tail -2
       - name: Probe
         run: |
+          set +e
           T=$RUNNER_TEMP/p; mkdir -p $T
+          mkdir -p $T/lldb/hermes $T/lldb/r
+          L="$(tools/test-copy.sh preflight-render "$T/lldbapp")/Contents/MacOS/One"
+          (cd $T/lldb/r && ONE_SUPPORT_DIR=$T/lldb perl -e 'alarm 120; exec @ARGV' lldb --batch -o run -o "bt 40" -o "thread backtrace all" -- "$L" --render-world p 2>&1 | grep -v "^\s*$" | head -150)
           ( while true; do echo "$(date +%T) $(lsappinfo info -only name "$(lsappinfo front)" | tr -d '\n')"; sleep 0.3; done ) > $T/front.log 2>&1 &
           LOG=$!
           echo "crash dialog setting: $(defaults read com.apple.CrashReporter DialogType 2>&1)"
@@ -39,7 +43,7 @@ jobs:
             echo "=== round $round: render-world at $(date +%T)"
             mkdir -p $T/gw$round/hermes $T/gw$round/r
             B="$(tools/test-copy.sh preflight-render "$T/app$round")/Contents/MacOS/One"
-            (cd $T/gw$round/r && ONE_SUPPORT_DIR=$T/gw$round perl -e 'alarm 90; exec @ARGV' "$B" --render-world p > $T/gw$round/out.txt 2>&1); echo "render exit $? at $(date +%T)"; tail -3 $T/gw$round/out.txt
+            (cd $T/gw$round/r && ONE_SUPPORT_DIR=$T/gw$round perl -e 'alarm 90; exec @ARGV' "$B" --render-world p > $T/gw$round/out.txt 2>&1); echo "render exit $? at $(date +%T)"; head -20 $T/gw$round/out.txt
             for i in $(seq 1 60); do ls ~/Library/Logs/DiagnosticReports/One-*.ips >/dev/null 2>&1 && break; sleep 1; done
             echo "report after ${i}s:"; ls -la ~/Library/Logs/DiagnosticReports/ | tail -4
             /usr/bin/python3 tools/crash-frames.py "$HOME/Library/Logs/DiagnosticReports" One

@@ -85,6 +85,6 @@ extension Model {
             ? ""
             : "\n\n(One app note, not from the user: status of your helpers right now. Trust this over anything said earlier.\n"
                 + lines.joined(separator: "\n") + ")"
-        return news + botNews()
+        return news + NoteCache.changed(Engine.shared.mainSession, "bots", botNews())  // the bots' lines only when they change
     }
 }

@@ -310,7 +310,7 @@ extension Model {
         Helpers.log("helper \"\(h.title)\" kept as the bot \"\(b.name)\" in \(b.room)")
     }
 
-    /// What the main assistant is told about the bots every turn (part of `helperNews`).
+    /// What the main assistant is told about the bots, on a turn where it changed (NoteCache.changed).
     func botNews() -> String {
         guard helpers.contains(where: { $0.bot != nil }) else { return "" }
         let lines = bots.compactMap { h -> String? in
@@ -321,9 +321,8 @@ extension Model {
             let state =
                 h.state == "working"
                 ? "working (\(h.line))" : h.state == "needsYes" ? "waiting for \(userName)'s yes" : h.waiting ? "has something new" : "resting"
-            let uses = b.uses.isEmpty ? "nothing named" : b.uses.joined(separator: ", ")
-            return
-                "- \(b.name) (\(Bots.roomWords(b)), \(b.color), job: \(b.job); uses: \(uses); checks in: \(b.checkIn)): \(state). What it did is in its room's lines tagged \(BotRoom.tag(b)); how it works is in \(Bots.memory(b).path)."
+            // Short: its whole job is in its own brief (BotContext.swift); 9,500 characters every turn before Dec 8 2026.
+            return "- \(b.name) (\(Bots.roomWords(b))): \(state). Job: \(Helpers.summary(b.job, 110)) Its lines are tagged \(BotRoom.tag(b))."
         }
         let away = archivedBots.compactMap(\.bot?.name)
         let archived = away.isEmpty ? "" : "\nArchived (off the left, kept; [restore-bot: …] brings one back): " + away.joined(separator: ", ")

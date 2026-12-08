@@ -104,11 +104,29 @@ enum BotContext {
         return had != digest
     }
 
-    /// Stand-ins until the fix (the check must fail first).
+    /// Also fresh once a chat passes 150,000 tokens, or started on an earlier day (a bot's chat; item e, Dec 8 2026).
+    /// A chat with no start kept (opened before this) counts from now.
     static func needsFresh(_ home: SessionHomes.Home?, folder: String, digest: String, tokens: Int, now: Date) -> Bool {
-        needsFresh(home, folder: folder, digest: digest)
+        if needsFresh(home, folder: folder, digest: digest) || SessionSize.tooBig(tokens) { return true }
+        guard let started = home?.started else { return false }
+        return !Calendar.current.isDate(started, inSameDayAs: now)
     }
-    static func helperCarryOver(job: String, log: [String]) -> String { "" }
+
+    /// A helper's fresh chat: its job (cut to fit) and its newest exchanges, under 5,000 characters in all.
+    static func helperCarryOver(job: String, log: [String]) -> String {
+        let head =
+            "(One app note, not from the user: this chat started fresh because the old one passed \(SessionSize.words) tokens, so it stays quick. Nothing is lost: your files, the repo and the room's notes are as you left them. Your job, as you were given it:\n\n"
+            + cut(job, 1800, rest: "your job's first message") + "\n\nWhere you left off, your last exchanges, oldest first:\n\n"
+        var picked: [String] = []
+        var used = head.count + 10
+        for e in log.reversed() {
+            let one = e.count > 1200 ? String(e.prefix(1200)) + " …" : e
+            guard used + one.count + 2 <= summaryCap else { break }
+            picked.insert(one, at: 0)
+            used += one.count + 2
+        }
+        return head + (picked.isEmpty ? "(nothing yet)" : picked.joined(separator: "\n\n")) + "\n)\n\n"
+    }
 
     /// Where it left off, for the fresh chat: its newest exchanges, oldest first, under 5,000 characters in all.
     static func carryOver(_ log: [String]) -> String {
@@ -170,36 +188,70 @@ enum SessionHomes {
     }
 }
 
-// MARK: - Before each bot turn
+// MARK: - Before each bot or helper turn
 
 @MainActor
 extension Model {
     /// A bot's conversation for this turn: its brief written to its folder, and a fresh chat there (with where it left
-    /// off) when its chat was opened elsewhere or its brief changed. Any other helper: as it was.
+    /// off) when its chat was opened elsewhere, its brief changed, it passed 150,000 tokens or it's from an earlier day.
+    /// Any other helper (a president too): a fresh chat once it passes 150,000 tokens, except a standing goal, whose
+    /// goal lives with its chat (the engine's compaction keeps that one light).
     func botChat(_ id: UUID, _ sid: String, _ text: String) async -> (String, String) {
-        guard let h = helpers.first(where: { $0.id == id }), let b = h.bot, b.president != true else { return (sid, text) }
+        guard let h = helpers.first(where: { $0.id == id }) else { return (sid, text) }
+        let tokens = SessionSize.tokens(sid)
+        guard let b = h.bot, b.president != true else {
+            guard SessionSize.tooBig(tokens), Goals.read(sid) == nil else { return (sid, text) }
+            let dir = SessionHomes.dir(sid)
+            guard let fresh = await Engine.shared.openSession(dir: dir) else { return (sid, text) }
+            Helpers.log("\(h.title): a fresh chat (\(tokens) tokens in the old one); was \(sid)")
+            update(id) {
+                $0.sid = fresh
+                HelperTrail.add("Started a fresh chat: the old one passed \(SessionSize.words) tokens", to: &$0)
+            }
+            return (fresh, BotContext.helperCarryOver(job: h.task, log: h.log ?? []) + text)
+        }
         BotContext.write(b)
         let folder = Bots.folder(b).path
         let digest = BotContext.digest(b)
         let home = SessionHomes.home(sid)
-        guard BotContext.needsFresh(home, folder: folder, digest: digest) else {
-            if home?.digest == nil { SessionHomes.set(sid, .init(dir: folder, digest: digest)) }
+        let now = Date()
+        guard BotContext.needsFresh(home, folder: folder, digest: digest, tokens: tokens, now: now) else {
+            if home?.digest == nil || home?.started == nil {
+                SessionHomes.set(sid, .init(dir: folder, digest: digest, started: home?.started ?? now))
+            }
             return (sid, text)
         }
         guard let fresh = await Engine.shared.openSession(dir: folder) else { return (sid, text) }
-        SessionHomes.set(fresh, .init(dir: folder, digest: digest))
-        let why = home?.dir == folder ? "its brief changed" : "it now keeps its brief in its own folder"
-        Helpers.log("\(b.name): a fresh chat in \(folder) (\(why)); was \(sid)")
+        SessionHomes.set(fresh, .init(dir: folder, digest: digest, started: now))
+        let why =
+            home?.dir != folder
+            ? "it now keeps its brief in its own folder"
+            : home?.digest != nil && home?.digest != digest
+                ? "its brief changed" : SessionSize.tooBig(tokens) ? "the old one passed \(SessionSize.words) tokens" : "a new day"
+        Helpers.log("\(b.name): a fresh chat in \(folder) (\(why), \(tokens) tokens); was \(sid)")
         update(id) {
             $0.sid = fresh
-            HelperTrail.add("Started a fresh chat so its new brief applies", to: &$0)
+            HelperTrail.add("Started a fresh chat (\(why))", to: &$0)
         }
         return (fresh, BotContext.carryOver(h.log ?? []) + text)
     }
 }
 
-/// Stand-in until the fix (the check must fail first).
+// MARK: - How big a chat is now (the engine's own record, read only)
+
 enum SessionSize {
-    static func tooBig(_ tokens: Int) -> Bool { false }
-    static func tokens(_ sid: String, db: URL = Env.hermesHome.appendingPathComponent("state.db")) -> Int { 0 }
+    static let limit = 150_000
+    static let words = "150,000"
+    static func tooBig(_ tokens: Int) -> Bool { tokens > limit }
+    /// About how many tokens are still in the chat: what the engine would send (its `api_content` where it keeps one),
+    /// not what compaction folded away. Four characters a token; the system prompt isn't counted.
+    static func tokens(_ sid: String, db: URL = Env.hermesHome.appendingPathComponent("state.db")) -> Int {
+        guard !sid.isEmpty, let d = ReadOnlyDB(db.path) else { return 0 }
+        var n = 0.0
+        d.each(
+            "SELECT COALESCE(SUM(LENGTH(COALESCE(api_content, content))), 0) FROM messages WHERE session_id = ? AND active = 1 AND COALESCE(compacted, 0) = 0",
+            [sid]
+        ) { n = ReadOnlyDB.num($0, 0) }
+        return Int(n / 4)
+    }
 }

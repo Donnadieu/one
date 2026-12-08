@@ -30,7 +30,8 @@ enum Corrections {
             guard let r = t.range(of: "]\n") else { return nil }
             t = String(t[r.upperBound...]).replacingOccurrences(of: "[/OUT-OF-BAND USER MESSAGE]", with: "")
         }
-        if t.hasPrefix("[Replying to:"), let r = t.range(of: "\"]\n") { t = String(t[r.upperBound...]) }
+        // "[Replying to: \"…\"]" and "[Replying to an earlier scheduled cron delivery (…): \"…\"]": the quote isn't theirs.
+        if t.hasPrefix("[Replying to"), let r = t.range(of: "\"]\n") { t = String(t[r.upperBound...]) }
         if notTheirs.contains(where: { t.hasPrefix($0) }) { return nil }
         if t.range(of: #"^From [^,\n]{1,40}, via [^:\n]{1,40}:"#, options: .regularExpression) != nil { return nil }
         if let r = t.range(of: "(One app note") { t = String(t[..<r.lowerBound]) }

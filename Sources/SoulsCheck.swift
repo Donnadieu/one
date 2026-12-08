@@ -224,6 +224,14 @@ enum SoulsCheck {
         let at = g.disp.indices.contains(1) ? g.disp[1].p : CGPoint(x: -1e4, y: -1e4)
         check("a right-click on a room on the Rooms map finds that room", g.roomUnder(at) == 1)
         check("and nothing in empty space far off", g.roomUnder(CGPoint(x: 5, y: 400)) == nil)
+        // A brain with no rooms yet (a new person, a CI runner): the map opens with nothing picked. Asked for a room's main
+        // note, it indexed the first room that wasn't there, and `--render-world` crashed on every runner since Dec 2;
+        // the crash report's dialog then took the focus from the long-paste check (Dec 8 2026).
+        let none = RoomGraph()
+        none.load(RoomMap.load(folders: []))
+        none.start(room: "Personal", mainNote: true)
+        none.start(room: nil, note: "Garden plan")
+        check("a brain with no rooms opens the Rooms map with nothing picked, never a crash", none.selected == nil && none.focus == nil)
         try? fm.removeItem(at: base)
         try? fm.removeItem(at: Souls.stateFile)
     }

@@ -82,6 +82,13 @@ enum ImproveNightRun {
         let date = Improve.dayKey(now)
         for d in ImproveNight.dates() where d != date { _ = ImproveNight.end(date: d, now: now) }
         Improve.collect(from: Improve.defaultSince(), to: now)
+        // Self-improvement phase 1 (docs/self-improvement.md): his corrections saved in the brain and grouped by root
+        // cause (CorrectionCatcher.swift), and the week's scoreboard (Scoreboard.swift), whose worst number is tonight's work.
+        CorrectionCatcher.catchNew(since: now.addingTimeInterval(-7 * 86400))
+        let causes = CorrectionCatcher.group(now: now)
+        let week = Scoreboard.weekKey(now)
+        Scoreboard.save(Scoreboard.measure(week))
+        let board = Scoreboard.lines(week)
         let judged = verdicts(now: now)
         let s = Improve.settings()
         // Recipes over the size limit are split, and old Lessons sections moved to LESSONS.md, before the night's copy
@@ -119,6 +126,9 @@ enum ImproveNightRun {
         out += ImproveSeen.staleSection()
         out += ImproveAsk.section()
         if !judged.isEmpty { out += "\n## 7-day checks on earlier changes\n" + judged.map { "- \($0)" }.joined(separator: "\n") + "\n" }
+        out += "\n## The scoreboard (work on its worst number tonight: one change aimed at it, tested, kept or undone, logged)\n"
+        out += board.joined(separator: "\n") + "\n"
+        out += "\n#" + causes.replacingOccurrences(of: "\n## ", with: "\n### ")
         out += "\n" + ImproveMoments.render(date: yesterday, max: 20)
         return out
     }

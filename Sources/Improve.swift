@@ -96,9 +96,15 @@ struct ImproveSettings: Codable, Equatable {
     var maxEditsPerSkill = 1
     var snapshotFirst = true
     var autoUndoOnDrop = true
+    /// Where the correction catcher writes in the brain (relative to it); nil = the default (CorrectionCatcher.swift).
+    var correctionsDir: String?
+    /// Words that keep a correction's text out of that brain folder (a room that must never hold them): counted only.
+    var keepOut: [String]?
 
     enum CodingKeys: String, CodingKey {
         case mode
+        case correctionsDir = "corrections_dir"
+        case keepOut = "keep_out"
         case maxEditsPerNight = "max_edits_per_night"
         case maxEditsPerSkill = "max_edits_per_skill"
         case snapshotFirst = "snapshot_first"
@@ -112,6 +118,8 @@ struct ImproveSettings: Codable, Equatable {
         maxEditsPerSkill = (try? c.decode(Int.self, forKey: .maxEditsPerSkill)) ?? 1
         snapshotFirst = (try? c.decode(Bool.self, forKey: .snapshotFirst)) ?? true
         autoUndoOnDrop = (try? c.decode(Bool.self, forKey: .autoUndoOnDrop)) ?? true
+        correctionsDir = try? c.decodeIfPresent(String.self, forKey: .correctionsDir)
+        keepOut = try? c.decodeIfPresent([String].self, forKey: .keepOut)
     }
 }
 

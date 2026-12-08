@@ -27,9 +27,38 @@ enum BackupGit {
         var text: String { (err + "\n" + out).trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    /// git with `args` in `dir`.
+    /// git with `args` in `dir`. Refused because another program is saving the same room right now (git's own lock), it
+    /// waits and tries again a few times instead of failing (Dec 8 2026: a memory save and the backup collided).
     static func run(_ args: [String], in dir: URL, env: [String: String] = [:], timeout: TimeInterval = 120) -> Result {
-        exec(gitTool, args, in: dir, env: env, timeout: timeout)
+        var r = exec(gitTool, args, in: dir, env: env, timeout: timeout)
+        for w in lockWaits where busy(r) {
+            Thread.sleep(forTimeInterval: w)
+            r = exec(gitTool, args, in: dir, env: env, timeout: timeout)
+        }
+        return r
+    }
+    /// The waits between tries while another save holds a room (about 15 s in all).
+    static let lockWaits: [TimeInterval] = [0.5, 1, 2, 4, 8]
+    /// git refused because another program holds the room (its `index.lock`).
+    static func busy(_ r: Result) -> Bool { r.code != 0 && r.text.contains("index.lock") }
+
+    /// One save of a room at a time: each of One's passes, and any other program that takes the same lock
+    /// (`/usr/bin/lockf -k <its git folder>/one-save.lock <command>`, as the rooms' save routines do). Nil when it
+    /// stayed taken for `wait` seconds. A room without its own history yet runs at once (nothing else saves it).
+    static func oneAtATime<T>(_ dir: URL, wait: TimeInterval = 120, _ body: () -> T) -> T? {
+        guard FileManager.default.fileExists(atPath: dir.appendingPathComponent(".git").path) else { return body() }
+        let gitDir = run(["rev-parse", "--absolute-git-dir"], in: dir).out.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !gitDir.isEmpty else { return body() }
+        let fd = open(gitDir + "/one-save.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        guard fd >= 0 else { return body() }
+        defer { close(fd) }
+        let end = Date().addingTimeInterval(wait)
+        while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            if Date() >= end { return nil }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        defer { flock(fd, LOCK_UN) }
+        return body()
     }
     /// git-crypt with `args` in `dir` (a failure when it isn't on this Mac).
     static func crypt(_ args: [String], in dir: URL) -> Result {

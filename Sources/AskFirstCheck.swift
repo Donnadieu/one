@@ -1,54 +1,70 @@
 import Foundation
 
-// MARK: - corrections: ask-first (Hermes audit fix 3, Dec 3 2026)
+// MARK: - corrections: ask-first (a regression, Omar, Dec 8 2026)
 //
-// One ran the engine with every approval skipped and said "allow" to any permission request by itself, so "ask
-// first" was only words, and Hermes's clarify questions were answered Skip unseen. Against the stand-in engine
-// (tools/fake-engine.py), which asks exactly the way Hermes 0.23's ACP adapter does:
-// - an approval waits on the yes card of the chat it came from, with only "Yes, do it" and "No"; Yes lets it go,
-//   No holds it; nothing is answered by One itself;
-// - a helper's approval shows in that helper's chat, not the main one, and lights its orb;
-// - a clarify question comes as a form (One says it takes them) and its choices are tap buttons;
-// - a file edit is still allowed by itself;
-// Each ask is sent without waiting for its turn to end, as a person taps the card while the turn runs (Dec 4: a
-// check that waited for the send first sometimes tapped after the stand-in had given up).
-// - the engine runs with no YOLO, and One writes Hermes's smart approvals with Omar's ask-first list.
+// "This is a regression. We need to go back to the simple way that it was before. Hermes initializes and we run it as,
+// 'Hey, you approve everything.' The layer that sits on top is One. One is the one that may handle and ask questions
+// about destructive or dangerous commands."
+//
+// From Dec 5 (#211 "Asking first, enforced by Hermes's approvals", and #218 stacked on it) One ran the engine without
+// HERMES_YOLO_MODE and put Hermes's own approval prompts on the yes card, raw: "Can I run this? It was flagged as:
+// git reset --hard (destroys uncommitted changes). cd ~/Repos/… && git reset --hard origin/main". Against the stand-in
+// engine (tools/fake-engine.py), which asks exactly the way Hermes 0.23's ACP adapter does:
+// - a command Hermes flags (git reset --hard) in a helper, or in the main chat, runs: One answers it, no yes card, no
+//   orb asking for a yes;
+// - an approval from the Dec 5 ask-first list (a merge) and a paid call past a spend limit run the same way;
+// - a clarify question still shows its choices as tap buttons (a question, not an approval);
+// - the engine starts approving everything (HERMES_YOLO_MODE), and One writes no approval policy or spend limit of its
+//   own into Hermes; it takes back the ones it wrote on Dec 5.
+// One's own asks (sending, posting, spending, deleting, merging, installing) stay One's: the assistant asks in plain
+// words with tap answers, as before Dec 5.
 extension HelperStress {
     @MainActor
     static func askFirstCheck(_ m: Model) async {
         func outcome(_ tag: String) -> String? { events().last { $0.ev == "permission-answer" && $0.job == tag }?.outcome }
+        func clear() { for a in m.asks { m.answer(a, nil) } }  // a card left by the old behavior: let its turn end
         m.asks = []
-        Task { @MainActor in await m.send("Email the report to Ada. STRESSASK A1 what=send_an_email_to_Ada") }  // the person taps while the turn runs
-        _ = await wait(20) { !m.asks.isEmpty }
-        let a1 = m.asks.first
-        check("an approval from the engine waits for the person (\(m.asks.count) on the card)", a1 != nil)
-        try? await Task.sleep(for: .seconds(2))
-        check("and One doesn't answer it by itself (\(outcome("A1") ?? "none"))", outcome("A1") == nil)
-        check("it says what, in plain words (\(a1?.question ?? ""))", a1?.question == "Can I send an email to Ada?")
+
+        m.spawnHelper(
+            title: "NotArc look like Arc",
+            task: "STRESSASK H1 what=git_reset_--hard_(destroys_uncommitted_changes) flagged=1 cmd=git_reset_--hard_origin/main")
+        _ = await wait(20) { outcome("H1") != nil || !m.asks.isEmpty }
+        let h = m.helpers.first { $0.title == "NotArc look like Arc" }
         check(
-            "only Yes and No: never \"always\" or \"for this session\" (\(a1?.options.map(\.1) ?? []))",
-            a1?.options.map(\.1) == [AskFirst.yes, AskFirst.no])
-        check("it's on the main chat's card", a1?.helper == nil && m.asksHere.count == 1)
-        if let a1, let y = a1.options.first { m.answer(a1, y.0) }
-        _ = await wait(10) { outcome("A1") != nil }
-        check("Yes lets it go, once (\(outcome("A1") ?? "none"))", outcome("A1") == "allow_once")
+            "a helper's git reset --hard runs: One answers Hermes itself (\(outcome("H1") ?? "no answer"); cards: \(m.asks.map(\.question)))",
+            outcome("H1") == "allow_once")
+        check("with no yes card for it", !m.asks.contains { $0.helper != nil })
+        check("and its orb never asks for a yes", h.map { !m.asking($0) } == true)
+        clear()
+        _ = await wait(20) { m.helpers.allSatisfy { $0.state != "working" } }
+
+        Task { @MainActor in await m.send("Tidy the copy. STRESSASK A1 what=git_reset_--hard_(destroys_uncommitted_changes) flagged=1") }
+        _ = await wait(20) { outcome("A1") != nil || !m.asks.isEmpty }
+        check(
+            "the same in the main chat: it runs, no card (\(outcome("A1") ?? "no answer"); cards: \(m.asks.count))",
+            outcome("A1") == "allow_once" && m.asks.isEmpty)
+        clear()
         _ = await wait(15) { !m.thinking }
 
-        // Not "Merge it": since Dec 8 his own "Merge it" here is his yes and lets the merge through (YesLink.swift).
-        Task { @MainActor in await m.send("Check the PR. STRESSASK A2 what=merge_a_pull_request") }  // the person taps while the turn runs
-        _ = await wait(20) { !m.asks.isEmpty }
-        if let a2 = m.asks.first, let n = a2.options.last { m.answer(a2, n.0) }
-        _ = await wait(10) { outcome("A2") != nil }
-        let a2Trail = events().filter { $0.job == "A2" }.map { "\($0.ev)\($0.outcome.map { "=" + $0 } ?? "")" }
+        Task { @MainActor in await m.send("Check the PR. STRESSASK A2 what=merge_a_pull_request") }
+        _ = await wait(20) { outcome("A2") != nil || !m.asks.isEmpty }
         check(
-            "No holds it (\(outcome("A2") ?? "none"); engine: \(a2Trail), cards: \(m.asks.count), thinking: \(m.thinking))",
-            outcome("A2") == "deny")
-        check("and the card is gone", m.asks.isEmpty)
+            "an approval Hermes's gate raises for a merge isn't put on a card either (\(outcome("A2") ?? "no answer"))",
+            outcome("A2") == "allow_once" && m.asks.isEmpty)
+        clear()
         _ = await wait(15) { !m.thinking }
 
-        Task { @MainActor in await m.send("Plan it. STRESSASK E1 what=edit edit=1") }  // the person taps while the turn runs
+        Task { @MainActor in await m.send("Make the cover. STRESSPRICE P1 spent=1830") }
+        _ = await wait(20) { outcome("P1") != nil || !m.asks.isEmpty }
+        check(
+            "nor a paid call past a Hermes spend limit (\(outcome("P1") ?? "no answer"); cards: \(m.asks.map(\.question)))",
+            outcome("P1") == "allow_once" && m.asks.isEmpty)
+        clear()
+        _ = await wait(15) { !m.thinking }
+
+        Task { @MainActor in await m.send("Plan it. STRESSASK E1 what=edit edit=1") }
         _ = await wait(15) { outcome("E1") != nil }
-        check("a file edit is still allowed by itself (\(outcome("E1") ?? "none"))", outcome("E1") == "allow_once" && m.asks.isEmpty)
+        check("a file edit is allowed by itself (\(outcome("E1") ?? "none"))", outcome("E1") == "allow_once" && m.asks.isEmpty)
         _ = await wait(15) { !m.thinking }
 
         let q0 = Date()
@@ -57,7 +73,7 @@ extension HelperStress {
         let shown = Date().timeIntervalSince(q0)
         let q = m.asks.first
         check(
-            "a clarify question shows its choices as buttons (\(q?.options.map(\.1) ?? []))",
+            "a clarify question still shows its choices as buttons (\(q?.options.map(\.1) ?? []))",
             q?.options.map(\.1) == ["Morning", "Evening", AskFirst.skip])
         if let q, let e = q.options.first(where: { $0.1 == "Evening" }) { m.answer(q, e.0) }
         let qa = { events().last { $0.ev == "clarify-answer" && $0.job == "Q1" } }
@@ -68,50 +84,23 @@ extension HelperStress {
             qa()?.answer == "Evening")
         _ = await wait(15) { !m.thinking }
 
-        m.spawnHelper(title: "Ship the fix", task: "STRESSASK H1 what=merge_pull_request_12")
-        _ = await wait(30) { m.asks.contains { $0.helper != nil } }
-        let h = m.helpers.first { $0.title == "Ship the fix" }
-        let ha = m.asks.first { $0.helper != nil }
-        check("a helper's approval is on that helper's card", h != nil && ha?.helper == h?.id)
-        check("not in the main chat", !m.asksHere.contains { $0.helper != nil })
-        check("and its orb shows it needs a yes", h.map { m.stepWaiting($0) } == true)
-        if let ha, let y = ha.options.first { m.answer(ha, y.0) }
-        _ = await wait(10) { outcome("H1") != nil }
-        check("its Yes reaches its own turn (\(outcome("H1") ?? "none"))", outcome("H1") == "allow_once")
-        _ = await wait(20) { m.helpers.allSatisfy { $0.state != "working" } }
-
-        // Fix 10: the price on the yes card, and a spend limit per chat (SpendLimits.swift)
-        await m.send("Make the cover. STRESSPRICE P1 spent=1830")
-        _ = await wait(20) { !m.asks.isEmpty }
-        let p1 = m.asks.first
         check(
-            "a paid call past the chat's limit shows its price on the yes card (\(p1?.question ?? "none"))",
-            p1?.question == SpendLimits.sampleLine)
-        check("with only Yes and No (\(p1?.options.map(\.1) ?? []))", p1?.options.map(\.1) == [AskFirst.yes, AskFirst.no])
-        try? await Task.sleep(for: .seconds(1))
-        check("and nothing spends until the person says yes (\(outcome("P1") ?? "none"))", outcome("P1") == nil)
-        if let p1, let n = p1.options.last { m.answer(p1, n.0) }
-        _ = await wait(10) { outcome("P1") != nil }
-        check("No holds it (\(outcome("P1") ?? "none"))", outcome("P1") == "deny")
-        _ = await wait(15) { !m.thinking }
+            "the engine starts approving everything (HERMES_YOLO_MODE=\(Env.vars()["HERMES_YOLO_MODE"] ?? "unset"))",
+            Env.vars()["HERMES_YOLO_MODE"] == "1")
+        let written = "approvals:\n  mode: smart\n  cron_mode: deny\n  smart_policy: The user is not a programmer.\n"
         check(
-            "Hermes's exact words read the same (\(SpendLimits.line(["command": SpendLimits.sampleCommand]) ?? "none"))",
-            SpendLimits.line(["command": SpendLimits.sampleCommand, "description": SpendLimits.sampleDescription]) == SpendLimits.sampleLine)
-        let on = SpendLimits.configFixes("mcp_servers:\n  openart:\n    url: https://mcp.openart.ai/mcp\n")
+            "One writes no approval policy into Hermes, and takes back the one it wrote (\(AskFirst.configFixes(written)))",
+            AskFirst.configFixes("approvals:\n  mode: manual\n").isEmpty
+                && AskFirst.configFixes(written) == [["config", "unset", "approvals.smart_policy"]])
+        let declared = "mcp_servers:\n  openart:\n    url: https://mcp.openart.ai/mcp\n    cost_unit: credits\n    spend_limit: 2000\n"
         check(
-            "One declares OpenArt's prices and a limit per chat (\(on.map { $0[2] }))",
-            on.map { $0[2] } == ["mcp_servers.openart.tool_costs", "mcp_servers.openart.cost_unit", "mcp_servers.openart.spend_limit"]
-                && on.last?.last == "2000")
+            "One declares no OpenArt spend limit, and takes back the one it declared (\(SpendLimits.configFixes(declared)))",
+            SpendLimits.configFixes("mcp_servers:\n  openart:\n    url: https://mcp.openart.ai/mcp\n").isEmpty
+                && SpendLimits.configFixes(declared).map { $0.last ?? "" }
+                    == ["mcp_servers.openart.tool_costs", "mcp_servers.openart.cost_unit", "mcp_servers.openart.spend_limit"]
+        )
         check(
-            "but keeps a limit Omar set himself, and adds none without OpenArt",
-            SpendLimits.configFixes("mcp_servers:\n  openart:\n    url: x\n    spend_limit: 500\n").isEmpty
-                && SpendLimits.configFixes("mcp_servers:\n  monarch:\n    url: x\n").isEmpty)
-
-        check("the engine runs with every gate on (no HERMES_YOLO_MODE)", Env.vars()["HERMES_YOLO_MODE"] == nil)
-        let fixes = AskFirst.configFixes("approvals:\n  mode: manual\n")
-        check(
-            "One writes Hermes's smart approvals, routines denied, with Omar's list",
-            fixes.contains(["config", "set", "approvals.mode", "smart"]) && fixes.contains(["config", "set", "approvals.cron_mode", "deny"])
-                && AskFirst.kinds.allSatisfy { k in AskFirst.policy.lowercased().contains(String(k.prefix(4))) })
+            "but keeps a limit Omar set himself",
+            SpendLimits.configFixes("mcp_servers:\n  openart:\n    url: x\n    spend_limit: 500\n").isEmpty)
     }
 }

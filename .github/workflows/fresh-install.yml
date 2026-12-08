@@ -26,8 +26,9 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 40
     steps:
-      # A fresh install is slow by nature (the engine downloads and installs: about 3 minutes), but its checks aren't:
-      # the job has 10 minutes from its first step (tools/suite-clock.sh, the last step). It took 19 (Dec 8 2026).
+      # A fresh install is slow by nature: Hermes's own installer (Python and Node dependencies, Chromium) took 344 s
+      # on a runner (Dec 8 2026). Everything else isn't: the job has 15 minutes from its first step
+      # (tools/suite-clock.sh, the last step). It took 19 to 21 with its checks one after another.
       - name: Start the clock
         run: echo "ONE_CLOCK_T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
@@ -105,9 +106,9 @@ jobs:
           PATH="$RUNNER_TEMP/fakebin:$PATH" ONE_GIT_LOG="$RUNNER_TEMP/git.log" ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" \
             ONE_CLOUD_DIR="$RUNNER_TEMP/cloud" perl -e 'alarm 600; exec @ARGV' "$TBIN" --test-first-launch | tee first.txt
           grep -q "^first launch ok" first.txt
-      - name: The fresh install and its checks ran in 10 minutes or less
+      - name: The fresh install and its checks ran in 15 minutes or less
         if: ${{ !cancelled() }}
-        run: tools/suite-clock.sh end 600 "fresh install"
+        run: tools/suite-clock.sh end 900 "fresh install"
 
   # An installed One keeps the Hermes it was first installed with unless One moves it (EngineUpgrade.swift). Until
   # Dec 2026 nothing did: Omar's One ran Hermes 0.22.5 for six weeks after 0.23 shipped (One vs Hermes audit, fix 1).

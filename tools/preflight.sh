@@ -322,7 +322,7 @@ check "each AI's Smartest/Balanced/Fastest are its newest models, none retired; 
 grep -q "^model lineup ok" "$T/ml/out.txt" 2>/dev/null || grep "✗" "$T/ml/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 3 "Blocked on a step only you can do: ask, never substitute"
-mkdir -p "$T/bl"
+mkdir -p "$T/bl"; check "a code box beats a passive captcha badge (Greenhouse's 8 boxes, Dec 8); a captcha on screen is still a robot check (real headless Chrome)" /usr/bin/python3 tools/handoff-probe-check.py
 check "rule in SOUL and every helper turn (first, follow-up, picked back up); One spots a robot check, asks Can I show you the window?, turns that helper orange, shows nothing by itself" bash -c "ONE_SUPPORT_DIR=$T/bl $TBIN --test-blocked | tee $T/bl/out.txt | grep -q '^blocked ok'"
 grep "✗" "$T/bl/out.txt" 2>/dev/null | sed 's/^/    /'
 

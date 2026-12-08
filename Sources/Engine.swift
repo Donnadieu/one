@@ -168,7 +168,7 @@ final class Engine: @unchecked Sendable {
         p.arguments = ["-p", "(version 1)(allow default)", "/usr/bin/true"]
         p.standardError = FileHandle(forWritingAtPath: "/dev/null")
         guard (try? p.run()) != nil else { return false }
-        p.waitUntilExit()
+        p.waitForExit()
         return p.terminationStatus == 71
     }
 

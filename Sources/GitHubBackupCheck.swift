@@ -62,6 +62,12 @@ enum GitHubBackupCheck {
         func shown(_ name: String, _ path: String) -> String { git(copy(name), "show", "main:\(path)") }
         var t = Date()
 
+        print("A program's end is noticed at once (Dec 8 2026: about 68 ms late each, 95 of this check's 140 s)")
+        let t0 = Date()
+        let runs = (0..<40).map { _ in BackupGit.run(["--version"], in: fake).code }
+        let took = Date().timeIntervalSince(t0)
+        check("40 runs of git in under 1.5 s (\(Int(took * 1000)) ms)", runs.allSatisfy { $0 == 0 } && took < 1.5)
+
         print("A copy reached over SSH needs no gh sign-in (it still goes while the Mac is locked)")
         check("an SSH address is seen as SSH", GitHubBackup.overSSH("git@github.com:tester/garden-room.git"))
         check("an HTTPS address isn't", !GitHubBackup.overSSH("https://github.com/tester/garden-room.git"))

@@ -328,7 +328,7 @@ enum Offsite {
         p.standardOutput = FileHandle.nullDevice
         do { try p.run() } catch { return (127, error.localizedDescription) }
         let data = e.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        p.waitForExit()
         let err = String(decoding: data, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
         return (p.terminationStatus, err)
     }

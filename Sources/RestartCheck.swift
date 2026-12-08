@@ -231,7 +231,7 @@ enum RestartCheck {
             p.standardError = FileHandle.nullDevice
             guard (try? p.run()) != nil else { return (-1, "") }
             let d = out.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
+            p.waitForExit()
             return (p.terminationStatus, String(decoding: d, as: UTF8.self))
         }
         let read = run("/bin/cat", granted + "/WORKFLOW.md")

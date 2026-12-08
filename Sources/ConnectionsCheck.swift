@@ -171,7 +171,11 @@ enum ConnectionsSwitchCheck {
                 }
                 pump(0.1)
             }
-            pump(0.8)
+            // The answer comes with the next drawing (`onChange`), which a busy runner can hold past a second. A fixed
+            // 0.8 s wait then sent the click again, and that second click closed what the first had just opened
+            // (Dec 8 2026, part 4 beside the 100-helper check: "Files opens with Email open" failed, its header 0 px).
+            let by = Date().addingTimeInterval(6)
+            while seen == before && Date() < by { pump(0.1) }
             if seen != before { print("   …answered (\(way))") }
         }
     }

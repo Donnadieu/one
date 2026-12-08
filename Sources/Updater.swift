@@ -345,7 +345,7 @@ final class Updater: ObservableObject {
                 p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
                 p.arguments = args
                 try? p.run()
-                p.waitUntilExit()
+                p.waitForExit()
                 c.resume(returning: p.terminationStatus == 0)
             }
         }

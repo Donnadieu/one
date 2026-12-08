@@ -124,7 +124,7 @@ enum BrowserKeeperReport {
         pr.standardError = FileHandle.nullDevice
         guard (try? pr.run()) != nil else { return "not readable here" }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        pr.waitUntilExit()
+        pr.waitForExit()
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
         var sleeps = 0

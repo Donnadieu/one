@@ -78,7 +78,7 @@ final class Speaker: @unchecked Sendable {
                     cont.resume(returning: false)
                     return
                 }
-                p.waitUntilExit()
+                p.waitForExit()
                 cont.resume(returning: p.terminationStatus == 0)
             }
         }

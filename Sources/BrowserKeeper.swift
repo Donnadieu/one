@@ -100,7 +100,7 @@ enum BrowserKeeper {
         pr.standardError = FileHandle.nullDevice
         do {
             try pr.run()
-            pr.waitUntilExit()
+            pr.waitForExit()
             return pr.terminationStatus == 0 ? nil : "open exited \(pr.terminationStatus)"
         } catch { return error.localizedDescription }
     }
@@ -271,7 +271,7 @@ enum BrowserKeeper {
         pr.standardOutput = pipe
         pr.standardError = FileHandle.nullDevice
         guard (try? pr.run()) != nil else { return nil }
-        pr.waitUntilExit()
+        pr.waitForExit()
         let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         return out.split(whereSeparator: \.isNewline).first.flatMap { pid_t($0) }
     }

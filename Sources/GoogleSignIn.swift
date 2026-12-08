@@ -58,7 +58,7 @@ enum GoogleSignIn {
         p.standardOutput = out ?? FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { return -1 }
-        p.waitUntilExit()
+        p.waitForExit()
         return p.terminationStatus
     }
     /// The account that signed in, and the subject of its newest message (nil when the inbox is empty).

@@ -247,6 +247,7 @@ class _Watch:
         self.last = time.monotonic()
         self.holding = 0
         self.cancelled = False
+        self.pausing = None  # set once Stop's /goal pause has been answered by the engine
         self.inflight = 0  # One's prompts open on this conversation
         self.writer = None  # the turn that wrote last
         self.verdicts = []
@@ -333,7 +334,7 @@ def install(cls):
         w = watch(self, sid)
         fresh = not w.holding
         if fresh:
-            w.cancelled = False
+            w.cancelled, w.pausing = False, None
             w.writer = None
             w.ended_at_prompt = set(w.ended)  # turns already shown; the hold waits for the ones judged after this
         w.inflight += 1
@@ -354,6 +355,7 @@ def install(cls):
             answered.discard(asyncio.current_task())
             return resp
         if getattr(resp, "stop_reason", None) != "end_turn" or w.cancelled:
+            await paused(sid, w)
             return resp
         state = await asyncio.to_thread(goal_state, self._home, sid)
         if not is_active(state):
@@ -363,6 +365,7 @@ def install(cls):
         w.holding += 1
         try:
             stop = await hold(self, sid, w)
+            await paused(sid, w)
         finally:
             w.holding -= 1
         return PromptResponse(stop_reason=stop, usage=getattr(resp, "usage", None))
@@ -417,13 +420,25 @@ def install(cls):
         except Exception:
             logger.warning("one goals: couldn't pause the goal of %s", sid, exc_info=True)
 
+    async def paused(sid, w):
+        """Stop's answer waits until the engine has paused the goal (at most 10 s): the hold sees Stop at once, and
+        answering then let One read the goal as still active (fresh-install, Dec 8 2026)."""
+        if w.pausing is not None and not w.pausing.is_set():
+            try:
+                await asyncio.wait_for(w.pausing.wait(), 10)
+            except asyncio.TimeoutError:
+                logger.warning("one goals: %s goal not paused 10 s after Stop", sid)
+
     async def cancel(self, session_id, **kwargs):
         sid = self._aliases.get(session_id, session_id)
         w = watch(self, sid)
         active = is_active(await asyncio.to_thread(goal_state, self._home, sid))
         if active:
-            w.cancelled = True
-            await pause_goal(self, sid)  # first, so no next turn is chained after the one stopped below
+            w.cancelled, w.pausing = True, asyncio.Event()
+            try:
+                await pause_goal(self, sid)  # first, so no next turn is chained after the one stopped below
+            finally:
+                w.pausing.set()
         try:
             await orig_cancel(self, session_id, **kwargs)
         finally:

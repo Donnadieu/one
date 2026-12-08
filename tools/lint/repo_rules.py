@@ -282,6 +282,49 @@ def r_red_step_hides_rest(path, lines):
             seen_check = True
 
 
+# The account gets 5 macOS runners. On Dec 8 2026 one release asked for 17 macOS jobs (check on main's push, the
+# same commit again on its tag, fresh-install on the tag's push AND on the published release, smooth) and a nightly
+# run fired 12 hours late on that same commit: pushes waited up to 2 hours behind runs that checked nothing new.
+# One commit, one run of each macOS workflow: these are the shapes that run one twice.
+def _on_sections(lines):
+    """The workflow's `on:` block as {trigger: (first line number, its text without comments)}."""
+    out, cur, inside = {}, None, False
+    for i, line in enumerate(lines, 1):
+        if re.match(r'^on:\s*$', line):
+            inside = True
+            continue
+        if not inside:
+            continue
+        if line and not line[0].isspace() and not line.startswith("#"):
+            break
+        m = re.match(r'^  ([\w-]+):', line)
+        if m:
+            cur = m.group(1)
+            out[cur] = [i, ""]
+        if cur:
+            out[cur][1] += line.split("#", 1)[0] + "\n"
+    return out
+
+
+def r_macos_one_run(path, lines):
+    lines = list(lines)
+    if not any(re.search(r'runs-on:\s*macos', line) for line in lines):
+        return
+    on = _on_sections(lines)
+    n, push = on.get("push", (1, ""))
+    main = re.search(r'branches:[^\n]*\bmain\b|branches:\s*\n\s*-\s*main\b', push)
+    tags = re.search(r'\btags:', push)
+    if main and tags:
+        yield n, "runs on main's push and again on the release tag, which points at that same commit"
+    if tags and "release" in on:
+        yield on["release"][0], "runs on the tag's push and again when that tag's release is published"
+    nightly_own = re.search(r"event_name\s*(?:!=\s*'push'|==\s*'schedule')", "\n".join(lines))
+    if main and "schedule" in on and not nightly_own:
+        yield on["schedule"][0], "its scheduled run checks main's last commit again, with nothing of its own to do"
+    if not any(re.match(r'^concurrency:', line) for line in lines):
+        yield 1, "no concurrency: block, so a newer push never cancels the run it made stale"
+
+
 # MARK: - Every check script must be reachable
 
 # A check nothing runs is a check that silently passes. Reachable means: a workflow or
@@ -497,6 +540,14 @@ RULES = {
         "A step's if: defaults to success(), so one red check makes GitHub skip every step after it.",
         "Give the step `if: ${{ !cancelled() }}`; when it needs an earlier step, add that step an `id:` and "
         "use `if: ${{ !cancelled() && steps.<id>.outcome == 'success' }}`. Upload and report steps: `always()`.",
+        WORKFLOW,
+    ),
+    "macos-one-run": (
+        r_macos_one_run,
+        "The account has 5 macOS runners; a run that checks a commit again makes every push wait behind it.",
+        "Run a macOS workflow once per commit: on main's push, not again on its tag; on the published release, not "
+        "also on the tag's push; nightly only for work push doesn't do (steps under `github.event_name != 'push'`); "
+        "and give it a concurrency: block that cancels a pull request's stale run.",
         WORKFLOW,
     ),
     "no-orphan-check": (

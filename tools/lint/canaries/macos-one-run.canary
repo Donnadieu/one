@@ -1,0 +1,41 @@
+pretend: .github/workflows/canary.yml
+branches: 4
+--
+name: canary
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  release:
+    types: [published]
+  schedule:
+    - cron: '17 7 * * *'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-26
+    steps:
+      - run: tools/preflight.sh --ci
+--allow--
+name: canary
+on:
+  push:
+    branches: [main]
+    paths: ['Sources/**']
+  release:
+    types: [published]
+  schedule:
+    - cron: '47 7 * * *'
+  pull_request:
+concurrency:
+  group: canary-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: macos-26
+    steps:
+      - run: tools/preflight.sh --ci
+      - name: the nightly's own profiles
+        if: always() && github.event_name != 'push'
+        run: tools/smooth-compare.sh

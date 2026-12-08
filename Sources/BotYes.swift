@@ -23,6 +23,7 @@ extension Activity {
         var words: String?  // nil for a private room's bot: the words stay in its room
         var no: Bool  // "not now", "no", "don't", "wait"…: never a yes
         var via: String?  // passed on by the assistant: her name
+        var chat: String?  // said in the assistant's own chat before she sent this helper: "Iris's chat"
     }
     static var heardDir: URL { BrowserGuard.dir.appendingPathComponent("heard", isDirectory: true) }
     static var heardFile: URL { heardDir.appendingPathComponent("heard.jsonl") }
@@ -72,6 +73,7 @@ extension Activity {
         if let y = lastHeard(h.id.uuidString, before: l.at), !y.no {
             l.yesAt = y.at
             l.via = y.via
+            l.chat = y.chat
             l.yes = l.priv ? nil : y.words.map { quote($0) }
         } else {
             l.noYes = true
@@ -87,7 +89,8 @@ extension Activity {
     /// " · Omar said in its chat (9:12 PM): 'yes, fix them in Basecamp'"
     static func yesText(_ l: Line) -> String {
         guard let y = l.yes, let at = l.yesAt else { return "" }
-        return " · \(owner) " + (l.via.map { "said through \($0)" } ?? "said in its chat") + " (\(time(at))): '\(y)'"
+        let said = l.via.map { "said through \($0)" } ?? l.chat.map { "said in \($0)" } ?? "said in its chat"
+        return " · \(owner) \(said) (\(time(at))): '\(y)'"
     }
     /// Flagged lines, each on a line of its own; a private room's as one headline per room.
     static func flags(_ lines: [Line]) -> [String] {
@@ -121,6 +124,21 @@ extension Model {
         guard !w.isEmpty else { return }
         let priv = h.bot.map(Bots.isPrivate) ?? false
         Activity.heard(.init(helper: id.uuidString, at: at, words: priv ? nil : String(w.prefix(300)), no: Activity.isNo(w), via: via))
+    }
+
+    /// Dec 7 2026: posts Omar OK'd in Iris's chat ("Post both", then she sent the helper) were flagged "No yes from Omar
+    /// found", because only words in a helper's own chat were kept. Now their last words in the chat that sent it, just
+    /// before it was sent, are its first record: the yes they gave there. Never for a Look only job (only their words in
+    /// its own chat lift that), never a no, never older than `OwnerWords.window`.
+    func heardBeforeSending(_ id: UUID, _ said: [Said], now: Date = Date()) {
+        guard let h = helpers.first(where: { $0.id == id }), !LookOnly.marked(h.task), h.lookOnly != true,
+            let last = OwnerWords.recent(said, now: now).last
+        else { return }
+        let priv = h.bot.map(Bots.isPrivate) ?? false
+        Activity.heard(
+            .init(
+                helper: id.uuidString, at: last.at, words: priv ? nil : String(last.words.prefix(300)), no: Activity.isNo(last.words), via: nil,
+                chat: "\(assistantName)'s chat"))
     }
 
     /// They wrote in a helper's own chat: a look-only one may now do what they ask (LookOnly.swift), and their words are

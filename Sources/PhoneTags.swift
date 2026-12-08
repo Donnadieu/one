@@ -21,6 +21,7 @@ struct PhoneReply: Codable {
     var session: String?
     var at: Double?
     var reply: String
+    var heard: [PhoneHeard]?  // the person's last messages in that chat (the plugin's `heard`, OwnerWords.swift)
 }
 
 enum PhoneTags {
@@ -129,7 +130,7 @@ extension Model {
             }
             let tags = Helpers.read(r.reply)
             let from = PhoneTags.origin(r)
-            let misses = actOn(tags, typed: "", phone: from)
+            let misses = actOn(tags, typed: "", phone: from, heard: OwnerWords.fromPhone(r.heard))
             PhoneTags.log(
                 "\(r.id) from \(r.platform): \(tags.jobs.count) helper(s), \(tags.tells.count) tell(s), \(tags.stops.count) stop(s), \(tags.closes.count) clear(s)"
             )

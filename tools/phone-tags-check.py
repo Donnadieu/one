@@ -287,5 +287,30 @@ check("installed once, however often it's called", getattr(gw._sanitize_gateway_
 check("a crash-left saved reply sent again later gets the same receipts",
       sent(helper).endswith("↳ Helper sent: Science explainer channel") and "[helper" not in sent(helper))
 
+print("13. Dec 7: the person's own last words in that chat go to One with the reply (their yes, their exact ask)")
+import sqlite3  # noqa: E402
+
+db = sqlite3.connect(Path(home) / "state.db")
+db.execute("create table messages (id integer primary key autoincrement, session_id text, role text, content text, "
+           "timestamp real)")
+said = [("user", "Ok what do you recommend?", 1796690520.0), ("assistant", "Style A with Pip, as a hybrid.", 1796690600.0),
+        ("user", "Let's try it", 1796690697.0), ("user", "elsewhere", 1796690698.0)]
+for i, (role, words, ts) in enumerate(said):
+    db.execute("insert into messages (session_id, role, content, timestamp) values (?, ?, ?, ?)",
+               ("tg-13" if i < 3 else "tg-other", role, words, ts))
+db.commit()
+db.close()
+turn("Switching it on.\n[tell-helper: TIC animation style test | Omar: \"Let's try it.\"]", sid="tg-13", tid="t13")
+rec = json.loads(handed()[0].read_text()) if handed() else {}
+check("only the person's messages, from that chat, oldest first, with their times",
+      rec.get("heard") == [{"at": 1796690520.0, "words": "Ok what do you recommend?"},
+                           {"at": 1796690697.0, "words": "Let's try it"}])
+os.rename(Path(home) / "state.db", Path(home) / "state.db.off")
+clear()
+turn("[helper: Hotels | Find a hotel in Quebec for Dec 20 to 24.]", sid="tg-13b", tid="t13b")
+check("no history to read: the reply still goes to One, with nothing heard",
+      len(handed()) == 1 and json.loads(handed()[0].read_text()).get("heard") == [])
+clear()
+
 print("phone-tags ok" if fails == 0 else f"phone-tags: {fails} failed")
 sys.exit(1 if fails else 0)

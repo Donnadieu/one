@@ -132,6 +132,49 @@ enum BotYesCheck {
         check(
             "a Look only helper's instructions say changes through the browser or email are out of bounds without his yes",
             note.contains("browser") && note.lowercased().contains("email") && note.contains("out of bounds") && note.contains("yes"))
+
+        print("7. Dec 7: a yes he gave in the assistant's chat, right before she sent the helper, counts (no false flag)")
+        let her = m.assistantName
+        let posts = Helper(
+            title: "Post VCFG X replies (Dec 7 AM)", task: "Omar said \"Yes\" to posting the 2 morning VCFG X reply drafts on Mon Dec 7.",
+            sid: "s-posts", state: "working", line: "")
+        let phoneSent = Helper(title: "Post both", task: "Omar: \"Post both\". Post your drafts.", sid: "s-both", state: "working", line: "")
+        var peek = Helper(title: "Peek", task: "Look only: check the post went up", sid: "s-peek", state: "working", line: "")
+        peek.lookOnly = true
+        let held = Helper(title: "Held post", task: "Post the reply", sid: "s-held", state: "working", line: "")
+        m.helpers += [posts, phoneSent, peek, held]
+        let t0 = now.addingTimeInterval(40 * 3600)
+        m.heardBeforeSending(
+            posts.id,
+            [Said(at: t0.addingTimeInterval(-600), words: "Ok are the vcfg helpers done?"), Said(at: t0.addingTimeInterval(-20), words: "Yes")],
+            now: t0)
+        m.update(posts.id) { $0.reply = "[did: posted reply to @SimonHoiberg as @OverviewEffect6 | X]" }
+        m.noteActivity(posts.id, now: t0)
+        let l7 = Activity.all().first { $0.what.contains("@SimonHoiberg") }
+        check("his \"Yes\" in her chat is the post's yes, not a flag", l7?.noYes != true && l7?.yes == "Yes")
+        check(
+            "her note says where he said it: Omar said in \(her)'s chat: 'Yes'",
+            lines(m.activityNews()).contains { $0.contains("@SimonHoiberg") && $0.contains("Omar said in \(her)'s chat") && $0.contains("'Yes'") })
+        // The phone chat: the plugin hands over his words with the reply, quoted reply and all (PhoneTags.swift).
+        let handed =
+            #"{"id": "r1", "platform": "telegram", "reply": "[helper: Post both | x]", "heard": [{"at": \#(t0.timeIntervalSince1970 - 30), "words": "[Replying to: \"VCFG reply drafts (evening): 3 ready.\"]\n\nPost both"}]}"#
+        let r = try? JSONDecoder().decode(PhoneReply.self, from: Data(handed.utf8))
+        m.heardBeforeSending(phoneSent.id, OwnerWords.fromPhone(r?.heard), now: t0)
+        m.update(phoneSent.id) { $0.reply = "[did: posted reply to @GoogleVRP as @OverviewEffect6 | X]" }
+        m.noteActivity(phoneSent.id, now: t0)
+        let l8 = Activity.all().first { $0.what.contains("@GoogleVRP") }
+        check("from the phone chat too, with only his own words (the quoted draft left out)", l8?.noYes != true && l8?.yes == "Post both")
+        m.heardBeforeSending(peek.id, [Said(at: t0.addingTimeInterval(-10), words: "Yes")], now: t0)
+        m.update(peek.id) { $0.reply = "[did: posted a reply | X]" }
+        m.noteActivity(peek.id, now: t0)
+        check("a Look only job still needs his yes in its own chat", Activity.all().last { $0.helper == peek.id.uuidString }?.noYes == true)
+        m.heardBeforeSending(held.id, [Said(at: t0.addingTimeInterval(-10), words: "Not now")], now: t0)
+        m.update(held.id) { $0.reply = "[did: posted the reply | X]" }
+        m.noteActivity(held.id, now: t0)
+        check("\"Not now\" before it was sent is never a yes", Activity.all().last { $0.helper == held.id.uuidString }?.noYes == true)
+        check(
+            "words from hours before it was sent don't count",
+            OwnerWords.recent([Said(at: t0.addingTimeInterval(-4 * 3600), words: "Yes")], now: t0).isEmpty)
         try? fm.removeItem(at: base)
         try? fm.removeItem(at: Activity.dir)
         try? fm.removeItem(at: Activity.seenFile)

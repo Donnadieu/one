@@ -85,8 +85,9 @@ extension Helpers {
 extension Model {
     /// Acts on the tags of one finished reply, in the order that keeps them apart, and returns a plain line for each
     /// that matched nothing ("I couldn't find a helper called …"). The same for One's own chat and a phone-chat
-    /// reply (PhoneTags.swift: `phone` = where it came from, so the result goes back there).
-    func actOn(_ tags: Helpers.Tags, typed: String, phone: String? = nil) -> [String] {
+    /// reply (PhoneTags.swift: `phone` = where it came from, so the result goes back there). `heard` = the person's own
+    /// recent words in that chat (OwnerWords.swift): a helper sent right after their yes carries it (BotYes.swift).
+    func actOn(_ tags: Helpers.Tags, typed: String, phone: String? = nil, heard: [Said] = []) -> [String] {
         var misses: [String] = []
         // "[stop-helper: …]": stopped first, so a helper sent in the same reply is never caught by "all".
         for s in tags.stops { if let miss = stopHelpers(named: s) { misses.append(miss) } }
@@ -107,7 +108,7 @@ extension Model {
         if !jobs.isEmpty {
             // Started after the stops, so a helper sent in the same reply is never caught by "all".
             let routine = Helpers.isRoutine(typed) ? UUID() : nil  // a good morning or status report: one combined report later
-            for j in jobs { spawnHelper(title: j.0, task: j.1, routine: routine, phone: phone) }
+            for j in jobs { heardBeforeSending(spawnHelper(title: j.0, task: j.1, routine: routine, phone: phone), heard) }
         }
         return misses
     }

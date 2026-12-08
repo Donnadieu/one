@@ -11,8 +11,8 @@ name: check
 #    workflow entirely (paths-ignore below). That is why `rules` and not `check` is the required
 #    status check on main — a required check that a pull request skips never reports, and the pull
 #    request then waits for a status that will never arrive.
-#  - Each part builds the app itself, unoptimized and incremental (ONE_BUILD_CACHE): the compiled files of an earlier
-#    run come back from the cache, so only the files a change touched compile again.
+#  - The `build` job compiles the commit once, unoptimized and incremental (ONE_BUILD_CACHE), from the compiled files
+#    of an earlier run, and saves them under this commit; each part then builds the app from those files (a link).
 #  - Formatting runs in part 1 (it needs macOS). Every other fast rule runs in rules.yml instead, on
 #    every pull request with no paths-ignore: this workflow skips docs-only changes, and until PER-33
 #    that skipped the identity, lint and docs checks with it.
@@ -40,8 +40,55 @@ concurrency:
   # leave a commit on main with no check result at all.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Dec 8 2026 (PR #236): every part compiled the pull request's own change from main's files, 90 to 133 s each, so
+  # parts 1, 2 and 5 ran 181 to 262 s with every check passing (it hit every One PR that day). Now the change compiles
+  # ONCE, here, and each part starts from these files: it only links (about 14 s), and the 3-minute clock measures the
+  # suite again. This job has no clock: compiling isn't the suite.
+  build:
+    name: build (compiled once for the five parts)
+    runs-on: macos-26
+    timeout-minutes: 10
+    outputs:
+      key: ${{ steps.xcode.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use the newest Xcode on the runner
+        id: xcode
+        run: |
+          X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          echo "key=$ImageOS-$(basename "$X" .app)-$(swiftc --version 2>&1 | head -1 | md5 | cut -c1-8)" >> "$GITHUB_OUTPUT"
+      - name: Apple's framework modules from the last run
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/swift-module-cache
+          key: swift-modules-${{ steps.xcode.outputs.key }}
+      - name: One's compiled files from an earlier run (this commit's own, else its base's on main)
+        id: built
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/one-build-cache
+          key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
+          restore-keys: |
+            one-build-${{ steps.xcode.outputs.key }}-${{ github.event.pull_request.base.sha }}
+            one-build-${{ steps.xcode.outputs.key }}-
+      - name: Compile this commit once (only the files it changed, and what depends on them)
+        id: compile
+        if: steps.built.outputs.cache-hit != 'true'
+        env:
+          ONE_FAST_BUILD: '1'
+          ONE_BUILD_CACHE: ${{ runner.temp }}/one-build-cache
+          ONE_MODULE_CACHE: ${{ runner.temp }}/swift-module-cache
+        run: ./build.sh
+      - name: Keep the compiled files for the five parts (and the next run)
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/one-build-cache
+          key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
   check:
     name: check (part ${{ matrix.part }})
+    needs: build
     runs-on: macos-26
     timeout-minutes: 10
     strategy:
@@ -72,9 +119,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/one-build-cache
           key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
-          # A pull request first takes the files main's own run compiled for its base commit, so only the pull
-          # request's changes compile. The newest of any key came from the pull request's older base: after main
-          # moved (Dec 2: 20 files in 0.9.164) part 2 compiled for 110 s and ran 4 min 19 s.
+          # The build job above saved this commit's own files, so a part only links. Falling back: the files main's own
+          # run compiled for the base commit (only the pull request's changes compile), then the newest of any key
+          # (after main moved, Dec 2: 20 files in 0.9.164, part 2 compiled for 110 s and ran 4 min 19 s).
           restore-keys: |
             one-build-${{ steps.xcode.outputs.key }}-${{ github.event.pull_request.base.sha }}
             one-build-${{ steps.xcode.outputs.key }}-
@@ -115,13 +162,6 @@ jobs:
           tools/red-first.sh "$BASE" || rc=$?
           echo "ONE_CLOCK_SKIP=$(($(date +%s) - S))" >> "$GITHUB_ENV"
           exit $rc
-      - name: Keep the compiled files for the next run
-        if: always() && matrix.part == 1
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ runner.temp }}/one-build-cache
-          key: one-build-${{ steps.xcode.outputs.key }}-${{ github.sha }}
       - name: Pictures the checks took (a helper's orb before and after a restart)
         if: always()
         uses: actions/upload-artifact@v4

@@ -271,6 +271,7 @@ extension Model {
     func choose(_ c: String) async {
         if await learnPick(c) { return }
         if nightAskPick(c) { return }  // the nightly review's Yes / Not now (ModelNightAsk.swift)
+        if await tryAgainPick(c) { return }  // under a failed reply: Try again, Try at …, Switch AI (TryAgain.swift)
         await send(c)
     }
 

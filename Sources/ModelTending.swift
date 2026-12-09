@@ -24,6 +24,7 @@ extension Model {
         // Each room to its own private GitHub copy; only a failure is ever said, as One's own line (GitHubBackup.swift).
         GitHubBackup.notice = { t in Task { @MainActor in Model.shared.enqueue(.line(bubble: t, spoken: t)) } }
         GitHubBackup.loop()
+        Bots.mendCards(helpers.compactMap(\.bot))  // a bot's lost bot.md comes back from One's own list (Bots.swift)
         // Every connection's real check once an hour; one that worked and broke is said once (ConnectionCheck.swift).
         ConnectionCheck.notice = { t in GitHubBackup.say(t) }
         ConnectionCheck.loop()

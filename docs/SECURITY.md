@@ -625,3 +625,18 @@ an ask Hermes sends with no allow option.
   home, so a helper that set out to forge one could; One accepts it only for an ask it sent, after it was sent. A
   timeout is told in the phone chat, and a later yes there is recorded and sends the helper back to try once more.
 
+
+## The shared-room hold keeps every file it holds (Dec 8 2026)
+
+- A new file in a shared room that copies a line from a private room is moved out of the shared room, into
+  `held/<room>/<its path in the room>`. Until this fix it went to `held/<room>/<its name>`, removing whatever was there:
+  on Dec 8 four new bot souls (four `SOUL.md`) and eight bot cards (`bot.md`) became one of each, and the rest were
+  lost. Now each file keeps its path, an earlier held copy is never removed (a second one at the same path is
+  "<name> (2).md"), and putting one back (`released`) checks that exact copy. The assistant's note lists the same paths.
+- Only a line that belongs to ONE private room counts as private. A line two private rooms both hold is a rule or One's
+  own text (a fact crosses rooms only as a reworded "(from <room>)" line), and the lines One itself writes in every
+  bot's card, soul and memory (`SharedGuard.oneWritten`) never count. A real private fact copied in is still held.
+- `One --shared-guard open <room>` turns the hold off for one shared room on this Mac, when the owner says everyone in
+  it may see everything (Omar for Co-Founder: EK may see all of it); `hold <room>` turns it back on.
+- A bot whose `bot.md` is missing gets it written again from One's own bot list at launch (`Bots.mendCards`); a
+  missing memory.md is not replaced (the old one may be held).

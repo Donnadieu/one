@@ -88,10 +88,12 @@ class Conn:
 class Client:
     def __init__(self, agent):
         self.agent, self.calls = agent, []
+        self.pause_takes = 0.0  # the engine's round trip for /goal pause
 
     async def rpc(self, method, **kw):
         self.calls.append((method, kw))
         if method == "slash.exec" and kw.get("command") == "/goal pause":
+            await asyncio.sleep(self.pause_takes)
             set_goal(kw["session_id"], "paused", reason="user-paused")
         return {}
 
@@ -191,14 +193,21 @@ async def main():
     check("returns when the budget is used", r.stop_reason == "end_turn")
 
     # 4. Stop while the goal works: the goal is paused first, its running turn cancelled, the prompt says stopped.
+    # The engine takes a moment to pause it (1.5 s here): Stop's answer waits for that, so what One reads the moment
+    # it comes is a paused goal (fresh-install run 48059800746: "the goal is paused, not active (active)").
     a = Agent()
+    a.client.pause_takes = 1.5
     set_goal("s4", "active")
     async def stop():
         await asyncio.sleep(0.3)
         await event(a, "s4", "message.delta", "t5", "five")
         await a.cancel("s4")
-    r, _ = await asyncio.gather(a.prompt("/goal count", "s4"), stop())
+    async def stopped():
+        r = await a.prompt("/goal count", "s4")
+        return r, (g.goal_state(tmp, "s4") or {}).get("status")
+    (r, seen), _ = await asyncio.gather(stopped(), stop())
     check("Stop ends the prompt as stopped", r.stop_reason == "cancelled")
+    check("and the goal is already paused when Stop's answer comes", seen == "paused")
     check("Stop pauses the goal in the engine", ("slash.exec", {"session_id": "s4", "command": "/goal pause"}) in a.client.calls)
     check("and cancels the goal's running turn", "t5" in a.cancelled_admissions)
     check("the engine's own cancel still runs", "s4" in a.cancelled)

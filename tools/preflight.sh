@@ -121,14 +121,14 @@ check "shipped skill descriptions are short (60 max)" bash -c "for f in \$(find 
 # The Google sign-in step (google_signin.py) ships since 0.9.161 (Connections › Gmail); a Google sign-in key never does.
 check "no Google sign-in key in the app (the sign-in script ships, no key)" bash -c "! ls $APP/Contents/Resources | grep -q google_client_secret && ls $APP/Contents/Resources | grep -qx google_signin.py"
 check "no keys or tokens bundled" bash -c "! grep -rlI -E 'BEGIN (RSA |OPENSSH )?PRIVATE KEY|sk-ant-|ghp_[A-Za-z0-9]{20}' $APP/Contents/Resources"
-
 part 1 "One Demo: a copy to show other people, with none of the owner's things (Demo.swift)"
 # Its own bundle id (ai.forjado.one.demo), a scratch demo folder, no ONE_SUPPORT_DIR: the check plants the owner's
 # brain note, One memory, a Keychain item and a hidden browser on 9223, and the demo must reach none of them.
 DAPP=$(tools/test-copy.sh demo "$T/demoapp"); mkdir -p "$T/demo"
 check "One Demo opens in its own folder; Sam's made-up brain, bots, routines and chat; the owner's brain, memory, Keychain and hidden browser out of reach; the safety scan catches a planted name, phone, path and screenshot" bash -c "env -u ONE_SUPPORT_DIR ONE_DEMO_ROOT=$T/demo/root $DAPP/Contents/MacOS/One --test-demo > $T/demo/out.txt 2>&1; grep -E '✗|FAILED|found|refusing' $T/demo/out.txt | tail -5; grep -q '^demo ok' $T/demo/out.txt"
 check "tools/demo-app.sh makes One Demo from the build: its own id and name, no keeper" bash -c "tools/demo-app.sh $T/demo/made >/dev/null && [ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' '$T/demo/made/One Demo.app/Contents/Info.plist')\" = ai.forjado.one.demo ] && [ ! -e '$T/demo/made/One Demo.app/Contents/Library/LaunchAgents' ]"
-
+part 1 "Smooth's budgets: a slow CI runner's healthy numbers pass, a full main thread fails (SmoothBudgetsCheck.swift)"
+mkdir -p "$T/smb"; check "the smooth check judges real CI numbers: healthy code on the slowest runners passes, 0.9.134 fails" bash -c "ONE_SUPPORT_DIR=$T/smb $TBIN --test-smooth-budgets > $T/smb/out.txt 2>&1; grep -q '^smooth budgets ok' $T/smb/out.txt || { grep -E '✗|refusing' $T/smb/out.txt; exit 1; }"
 part 1 "KeePass overlay"
 mkdir -p "$T/ovl/engine/agent/vault_backends"
 cp tests/fixtures/vault_base_pristine.py "$T/ovl/engine/agent/vault_backends/base.py"

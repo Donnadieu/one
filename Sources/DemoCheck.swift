@@ -153,7 +153,13 @@ enum DemoCheck {
             server.standardOutput = FileHandle.nullDevice
             server.standardError = FileHandle.nullDevice
             try? server.run()
-            Thread.sleep(forTimeInterval: 1.5)
+            // Wait for the stand-in to answer, not a fixed 1.5 s: on a busy runner python3 took longer to start, so the
+            // planted hidden browser read as missing (main run 48318300975, Dec 9 2026) and the lock's "can't reach
+            // it" passed for nothing.
+            let up = Date().addingTimeInterval(15)
+            while Date() < up, !sh("/usr/bin/curl", ["-s", "-m", "1", "http://localhost:9223/mine.txt"]).contains("sam") {
+                Thread.sleep(forTimeInterval: 0.2)
+            }
             check("outside the lock the planted brain note is there", sh("/bin/cat", [brainNote.path]).contains(planted))
             check("…and the planted One memory", sh("/bin/cat", [memory.path]).contains("Donnadieu"))
             check(

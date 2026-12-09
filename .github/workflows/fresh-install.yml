@@ -199,3 +199,8 @@ jobs:
           cd "$RUNNER_TEMP/up"
           ONE_SUPPORT_DIR="$RUNNER_TEMP/up" perl -e 'alarm 1500; exec @ARGV' "$APP/Contents/MacOS/One" --engine-upgrade-test | tee up.txt
           grep -q "^engine upgrade ok" up.txt
+      # The move's own lines show only the installer's steps; its full log says why a step failed (Dec 8 2026: 1.0's
+      # move ended on "app products or command publication failed" with nothing else to go on).
+      - name: Why the move failed (Hermes's installer log)
+        if: failure()
+        run: tail -80 "$RUNNER_TEMP/up/install.log" 2>/dev/null || echo "no installer log"

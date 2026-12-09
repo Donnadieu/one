@@ -72,7 +72,6 @@ enum Tidy {
     // MARK: Finding everything
 
     static func plan(_ p: Places = .current, outsideBudget: Double = 20) -> [Item] {
-        if !ProcessInfo.processInfo.environment.isEmpty { return [] }  // RED: the plan finds nothing yet
         let fm = FileManager.default
         let busy = busyHelpers()
         let ledger = HelperRepos.load()

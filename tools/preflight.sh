@@ -466,6 +466,8 @@ check "fresh home gets them, edited copies are kept" bash -c "ONE_SUPPORT_DIR=$T
 mkdir -p "$T/pn"
 check "one panel at a time (Model state: every panel goes through closeOtherPanels)" bash -c "ONE_SUPPORT_DIR=$T/pn $TBIN --test-panels | tee $T/pn/out.txt | grep -q '^panels ok'"
 grep "✗" "$T/pn/out.txt" 2>/dev/null | sed 's/^/    /'
+mkdir -p "$T/role"
+check "a window onto another Mac's One runs nothing of its own: no engine, phone chat, routines, backups, hourly copies or hidden browser; no role file stays the owner (OneRole.swift)" bash -c "ONE_SUPPORT_DIR=$T/role $TBIN --test-role > $T/role/out.txt 2>&1; grep -q '^role ok' $T/role/out.txt || { grep -E '✗|refusing' $T/role/out.txt; tail -3 $T/role/out.txt; exit 1; }"
 check "routine reports on Ready for you: one card per run with something to say, its plain name, none for empty runs, one Mac notification line, a private room's headline only, a bot's card opens its chat, answering continues from it" bash -c "mkdir -p $T/ri; ONE_SUPPORT_DIR=$T/ri $TBIN --test-routine-inbox > $T/ri/out.txt 2>&1; grep -q '^routine inbox ok' $T/ri/out.txt || { grep -E '✗|refusing' $T/ri/out.txt; tail -3 $T/ri/out.txt; exit 1; }"
 mkdir -p "$T/ss"
 check "Ready for you search: titles, the text inside a file, day grouping, the Older fold" bash -c "ONE_SUPPORT_DIR=$T/ss $TBIN --test-shelf-search | tee $T/ss/out.txt | grep -q '^ALL PASS'"

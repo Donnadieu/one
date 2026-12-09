@@ -85,7 +85,7 @@ enum DemoSetup {
         p.standardError = FileHandle.nullDevice
         do {
             try p.run()
-            p.waitUntilExit()
+            p.waitForExit()
         } catch { return -1 }
         return p.terminationStatus
     }

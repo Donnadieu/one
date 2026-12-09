@@ -174,7 +174,7 @@ enum OPInstall {
         p.standardError = o
         guard (try? p.run()) != nil else { return (-1, "") }
         let d = o.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        p.waitForExit()
         return (p.terminationStatus, String(data: d, encoding: .utf8) ?? "")
     }
 }

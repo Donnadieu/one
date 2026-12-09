@@ -374,7 +374,7 @@ enum Learning {
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return nil }
         let d = o.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        p.waitForExit()
         let r = String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         parents[sid] = r
         return r.isEmpty ? nil : r

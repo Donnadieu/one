@@ -344,7 +344,7 @@ enum UpdaterCheck {
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [sh.path]
         try? p.run()
-        p.waitUntilExit()
+        p.waitForExit()
         check(
             "a restart waits for One to quit, then opens it again",
             p.terminationStatus == 0 && fm.fileExists(atPath: dir.appendingPathComponent("restarted").path))
@@ -401,7 +401,7 @@ enum UpdaterCheck {
                 p.standardOutput = FileHandle.nullDevice
                 p.standardError = FileHandle.nullDevice
                 try? p.run()
-                p.waitUntilExit()
+                p.waitForExit()
             }
             // Models a tampered zip: looks signed, but the signature no longer matches the bundle's contents.
             if corruptAfterSigning { try? "tampered".write(to: mac.appendingPathComponent(name), atomically: true, encoding: .utf8) }
@@ -425,7 +425,7 @@ enum UpdaterCheck {
             p.standardOutput = FileHandle.nullDevice
             p.standardError = FileHandle.nullDevice
             try? p.run()
-            p.waitUntilExit()
+            p.waitForExit()
             return p.terminationStatus == 0
         }
         // Rejected case: unsigned update.

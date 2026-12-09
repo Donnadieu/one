@@ -22,7 +22,7 @@ enum Installer {
         p.standardError = FileHandle.nullDevice
         do {
             try p.run()
-            p.waitUntilExit()
+            p.waitForExit()
         } catch { return true }
         return p.terminationStatus != 0
     }
@@ -261,7 +261,7 @@ enum Installer {
                     cont.resume(returning: error.localizedDescription)
                     return
                 }
-                p.waitUntilExit()
+                p.waitForExit()
                 o.fileHandleForReading.readabilityHandler = nil
                 try? lh?.close()
                 if p.terminationStatus == 0 && FileManager.default.isExecutableFile(atPath: Env.ownHermes) {
@@ -316,7 +316,7 @@ func hermesRun(_ args: [String], timeout: TimeInterval = 90, input: String? = ni
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
             let d = o.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
+            p.waitForExit()
             cont.resume(returning: (p.terminationStatus, String(decoding: d, as: UTF8.self)))
         }
     }

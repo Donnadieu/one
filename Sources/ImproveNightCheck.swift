@@ -186,7 +186,7 @@ enum ImproveNightCheck {
             let pipe = Pipe()
             p.standardOutput = pipe
             try? p.run()
-            p.waitUntilExit()
+            p.waitForExit()
             return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         }
         check("the script skips an older One (0.9.88) silently", runScript(fakeApp("0.9.88")).hasSuffix("{\"wakeAgent\": false}\n"))

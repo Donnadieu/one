@@ -221,7 +221,7 @@ extension Learning {
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return [] }
         let d = o.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        p.waitForExit()
         return (try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]) ?? []
     }
 

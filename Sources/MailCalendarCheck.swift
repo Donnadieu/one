@@ -42,7 +42,7 @@ enum MacCalendar {
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return }
-        p.waitUntilExit()
+        p.waitForExit()
     }
 }
 

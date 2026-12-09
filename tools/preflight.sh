@@ -403,7 +403,7 @@ check "same profile and port, hidden, never from a test copy; Claude sign-in rea
 grep "FAIL" "$T/br/out.txt" 2>/dev/null | sed 's/^/    /'
 check "copying their Chrome again never loses the hidden browser's own sign-ins; a failed copy leaves its cookies untouched (Nov 18: X)" /usr/bin/python3 tools/chrome-copy-check.py
 
-part 5 "A hidden browser never shows in the Dock or Stage Manager and never comes to the front"
+part 2 "A hidden browser never shows in the Dock or Stage Manager and never comes to the front"
 mkdir -p "$T/hb"
 LIMIT=240 check "started hidden through the Mac, never in front, background-only; still hidden when the Mac opens Chrome; a start request only on an allowed profile" bash -c "ONE_SUPPORT_DIR=$T/hb $TBIN --test-hidden-browser 2>&1 | tee $T/hb/out.txt | grep -q '^hidden browser ok'"
 grep -E "✗|macOS sent|…" "$T/hb/out.txt" 2>/dev/null | sed 's/^/    /'

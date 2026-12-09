@@ -108,7 +108,7 @@ enum BackupGit {
             _ = g.wait(timeout: .now() + 5)
             return Result(code: 124, out: "", err: "timed out after \(Int(timeout)) s")
         }
-        p.waitUntilExit()
+        p.waitForExit()
         return Result(code: p.terminationStatus, out: String(decoding: out, as: UTF8.self), err: String(decoding: err, as: UTF8.self))
     }
 
@@ -179,7 +179,7 @@ enum BackupGit {
             }
             let stop = DispatchWorkItem { if p.isRunning { p.terminate() } }
             DispatchQueue.global().asyncAfter(deadline: .now() + 900, execute: stop)
-            p.waitUntilExit()
+            p.waitForExit()
             stop.cancel()
             done(p.terminationStatus == 0)
         }

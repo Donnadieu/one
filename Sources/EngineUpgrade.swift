@@ -42,7 +42,7 @@ enum EngineUpgrade {
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return nil }
         let d = o.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        p.waitForExit()
         let s = String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return p.terminationStatus == 0 && s.count == 40 ? s : nil
     }
@@ -88,7 +88,7 @@ enum EngineUpgrade {
         restore.standardOutput = FileHandle.nullDevice
         restore.standardError = FileHandle.nullDevice
         try? restore.run()
-        restore.waitUntilExit()
+        restore.waitForExit()
         let err = await Installer.run { _, line in progress(line) }
         let now = installed
         if err == nil, now == to {

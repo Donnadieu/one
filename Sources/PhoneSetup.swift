@@ -101,7 +101,7 @@ import SwiftUI
                     DispatchQueue.main.async { MainActor.assumeIsolated { PhoneSetup.shared.handle(line, from: p) } }
                 }
             }
-            p.waitUntilExit()
+            p.waitForExit()
             DispatchQueue.main.async { MainActor.assumeIsolated { PhoneSetup.shared.ended(p) } }
         }
     }

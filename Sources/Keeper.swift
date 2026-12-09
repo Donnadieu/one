@@ -154,7 +154,7 @@ enum Keeper {
         var ok = false
         do {
             try p.run()
-            p.waitUntilExit()
+            p.waitForExit()
             ok = p.terminationStatus == 0
         } catch {}
         s.launches.append(now)
@@ -198,7 +198,7 @@ enum Keeper {
             p.standardOutput = pipe
             guard (try? p.run()) != nil else { return nil }
             let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            p.waitUntilExit()
+            p.waitForExit()
             guard p.terminationStatus == 0 else { return nil }
             return out.split(separator: "\n").first { $0.hasPrefix("TeamIdentifier=") }.map(String.init) ?? "TeamIdentifier=none"
         }

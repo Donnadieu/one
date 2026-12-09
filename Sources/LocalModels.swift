@@ -49,7 +49,7 @@ enum LocalModels {
         p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return [] }
         let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        p.waitForExit()
         return String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line in
             guard line.hasPrefix("n"), let port = Int(line.split(separator: ":").last ?? "") else { return nil }
             return port
@@ -93,7 +93,7 @@ enum LocalModels {
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
                 let data = output.fileHandleForReading.readDataToEndOfFile()
-                p.waitUntilExit()
+                p.waitForExit()
                 continuation.resume(returning: (p.terminationStatus, String(decoding: data, as: UTF8.self)))
             }
         }

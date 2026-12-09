@@ -24,12 +24,16 @@ enum SmoothCheck {
     /// under 100 ms). The one model change (`change`, no window, `--render-smooth-cost`) is pure main-thread work and
     /// is held to one frame on a Mac: 0.9.134 took 85-91 ms on an M-series Mac with a full Ready for you, the fix 4-6 ms.
     /// A CI runner shares its cores and swings 11-30 ms for the same fix, so there it is held to 45 ms (0.9.134: ~4x that).
+    /// Dec 9 2026: keystrokes, bursts and hitches were set just over a fast runner's numbers (40 ms, 60 ms, 75 ms, 8%),
+    /// so a slow runner failed them on all three tries with nothing slower: smooth went red about 2 pushes in 5. The
+    /// slowest healthy try seen on a runner (29 runs): keystroke p95 58.8 ms, slowest 87.2, burst 92.5, hitches 10.7%.
+    /// They now sit over that and still far under 0.9.134 (`--test-smooth-budgets`, SmoothBudgetsCheck.swift).
     enum Budget {
-        static let keyP95 = 40.0  // ms of main-thread work for a keystroke, to the screen updated, 95th percentile
-        static let keyMax = 60.0  // ms, the slowest keystroke
+        static let keyP95 = 65.0  // ms of main-thread work for a keystroke, to the screen updated, 95th percentile
+        static let keyMax = 100.0  // ms, the slowest keystroke
         static let idleBusy = 0.35  // the main thread's share of one core while 8 bots and the helpers animate
-        static let burst = 75.0  // ms, the longest the main thread worked without a break, idle or typing
-        static let hitches = 0.08  // beats late by more than a frame because the main thread was working
+        static let burst = 110.0  // ms, the longest the main thread worked without a break, idle or typing
+        static let hitches = 0.13  // beats late by more than a frame because the main thread was working
         static let publishes = 12.0  // redraws a second the model asks for while helpers stream words
         static let transition = 120.0  // ms, the longest main-thread burst while a screen opens or closes
         static let change = TestWorld.inCI ? 45.0 : 16.7  // ms, one model change on home, 8 bots, 1,300 cards, p95

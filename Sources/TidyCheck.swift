@@ -111,6 +111,11 @@ enum TidyCheck {
         _ = g(["-C", cache, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"])
         _ = g(["-C", cache, "fetch", "-q", "origin"])
         _ = g(["clone", "-q", origin, s.appendingPathComponent("work/handmade").path])
+        // A clone in work/ that other workspaces are made from (Dec 9: work/intake-workspace and its two worktrees).
+        let parent = s.appendingPathComponent("work/parent").path
+        let child = s.appendingPathComponent("work/child").path
+        _ = g(["clone", "-q", origin, parent])
+        _ = g(["-C", parent, "worktree", "add", "-q", "-b", "helper/child", child, "HEAD"])
         try? fm.createDirectory(at: s.appendingPathComponent("work/notes"), withIntermediateDirectories: true)
         try? "n\n".write(to: s.appendingPathComponent("work/notes/n.md"), atomically: true, encoding: .utf8)
         let old = s.appendingPathComponent("old-scratch/old")
@@ -151,6 +156,10 @@ enum TidyCheck {
         check("a path a routine names: kept (\(why(routine)))", verdict(routine) == .inUse && why(routine).contains("routine"))
         check("the repo cache no workspace uses: done", verdict(cache) == .done)
         check("a hand-made clone in work/, all on GitHub: done", verdict(s.appendingPathComponent("work/handmade").path) == .done)
+        check(
+            "a repo other workspaces are made from: kept while they're there (\(why(parent)))",
+            verdict(parent) == .inUse && why(parent).contains("made from it"))
+        check("the workspace made from it, all on GitHub: done (\(why(child)))", verdict(child) == .done)
         check("plain files in work/: report only", verdict(s.appendingPathComponent("work/notes").path) == .reportOnly)
         check("old temp idle 8 days: clear", verdict(old.path) == .clear)
         check("fresh temp: kept", verdict(fresh.path) == .inUse)

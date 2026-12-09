@@ -144,6 +144,7 @@ enum BrowserKeeper {
     /// The hidden browser helpers use: started again with its saved sign-ins if it goes down. Plus One's side of
     /// `--connect-chrome`: the engine can't read Chrome's folder, so One does the copy for it.
     static func loop() {
+        guard OneRole.mayRun("hidden browser") else { return }  // the hidden browsers run on the owner (OneRole.swift)
         Task.detached {
             while true {
                 tend()

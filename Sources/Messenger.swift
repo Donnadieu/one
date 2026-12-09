@@ -50,6 +50,8 @@ enum Messenger {
     }
 
     static func tend() {
+        // Only the owner answers the phone: two Macs polling one bot each take half the messages (OneRole.swift).
+        guard OneRole.mayRun("phone chat") else { return note("skipped: this One is a window; the phone chat runs on its owner") }
         if Env.selfTest || Env.commandLine {
             return note("skipped: test or command-line copy \(CommandLine.arguments.dropFirst())")
         }

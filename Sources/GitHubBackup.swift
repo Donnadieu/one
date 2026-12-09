@@ -144,6 +144,7 @@ enum GitHubBackup {
 
     /// For the person's own One: adopts rooms already backed up, then looks every 15 s. Never on the main thread.
     static func loop() {
+        guard OneRole.mayRun("github backup") else { return }  // one Mac backs up the rooms: the owner (OneRole.swift)
         guard Env.production, !Demo.on else { return }  // One Demo has no GitHub
         Task.detached(priority: .utility) {
             adoptIfBackedUp()

@@ -283,6 +283,7 @@ enum History {
     /// (skipped when nothing changed), pruning after each, and the nightly locked copy when it's on. Never on the
     /// main thread.
     static func loop() {
+        guard OneRole.mayRun("hourly copies") else { return }  // a window's owner keeps the copies (OneRole.swift)
         guard Env.production else { return }
         Task.detached(priority: .utility) {
             var last = list().first?.date ?? .distantPast

@@ -331,6 +331,16 @@ the hidden browser, Keychain and Google sign-in helpers) now waits with `Process
 `waitUntilExit`, which noticed each end ~68 ms late on the main thread. Only the wait changed: the same programs run,
 with the same arguments, environment and folder lock; nothing new is granted. `one-lint: process-wait`.
 
+## One lives in one place: the owner and its windows (Connect to my One, Dec 9 2026)
+
+- A One is either the **owner** (today's One: no `role.json` means owner) or a **window** onto another Mac's One
+  (`role.json`: `{"role": "window", "owner": "user@host"}`; `One --role`). `Sources/OneRole.swift`.
+- A window holds none of the owner's powers: it starts no engine, no phone chat (so one Telegram bot token is
+  polled by one Mac only), no hidden browser (so saved sign-ins stay on the owner), no GitHub backup or iCloud copy,
+  no routines. Each of those loops starts with `OneRole.mayRun(...)`, checked by `One --test-role`.
+- A role file that can't be read makes a window with no owner, never a second owner: two owners means two
+  engines answering the same bot and two backups racing on the same rooms.
+
 ## Resolved findings (fixed as of 0.9.81 — kept here as the record of what closed)
 
 These three were tracked as open, unfixed findings as of the 0.9.79 security

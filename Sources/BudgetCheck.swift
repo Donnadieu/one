@@ -355,6 +355,7 @@ enum BudgetCheck {
         check("the phone question says \"keep going\" is an answer", Limit.phoneHint("Forge").contains("keep going"))
         check("the week line", WeekMeter(used: 62, reset: nil).words == "This week: 62% used")
 
+        fails += await TryAgainCheck.run()  // a reply that didn't go through: the taps (TryAgain.swift)
         print(fails == 0 ? "budgets ok" : "budgets: \(fails) failed")
         return fails == 0 ? 0 : 1
     }

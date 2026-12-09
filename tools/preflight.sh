@@ -245,7 +245,7 @@ part 5 "The engine's own learning stays under the nightly limits"
 check "stop means stop (engine): a stopped helper's wake-ups dropped (Nov 9), its tools blocked, its and its sub-helpers' background programs and sub-helpers stopped, never another's; their message lifts it" /usr/bin/python3 tools/stop-plugin-check.py
 mkdir -p "$T/stoptree"; check "stop means stop (One): every program a stopped helper started is closed, also one left with no parent; another helper's and the person's own live on" bash -c "ONE_SUPPORT_DIR=$T/stoptree $TBIN --test-stop-tree | tee $T/stoptree/out.txt | grep -q '^stop tree ok'"
 grep "✗" "$T/stoptree/out.txt" 2>/dev/null | sed 's/^/    /'
-mkdir -p "$T/budget"; check "a budget per job: its share of the week (with its sub-helpers), warned at 80%, paused at it (orange), Give more / Switch account / Stop it" bash -c "ONE_SUPPORT_DIR=$T/budget $TBIN --test-budgets | tee $T/budget/out.txt | grep -q '^budgets ok'"
+mkdir -p "$T/budget"; check "a budget per job: its share of the week (with its sub-helpers), warned at 80%, paused at it (orange), Give more / Switch account / Stop it; a reply that didn't go through: Try again / Try at its reset / Switch AI" bash -c "ONE_SUPPORT_DIR=$T/budget $TBIN --test-budgets | tee $T/budget/out.txt | grep -q '^budgets ok'"
 grep "✗" "$T/budget/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/phone"; check "hand-offs from the phone: one page only (taps, typing, Done; nothing else), sealed with a key only the link has, one phone, ends when done or on another site, audited without what was typed" bash -c "ONE_SUPPORT_DIR=$T/phone $TBIN --test-phone-handoff | tee $T/phone/out.txt | grep -q '^phone handoff ok'"
 grep "✗" "$T/phone/out.txt" 2>/dev/null | sed 's/^/    /'

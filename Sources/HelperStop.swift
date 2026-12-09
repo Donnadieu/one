@@ -167,7 +167,7 @@ struct HelperCard: View {
                 // Its orb says "tap to see what it did"; in here they already see it.
                 Text(h.line.components(separatedBy: " · ").first ?? h.line).font(.callout).foregroundStyle(.secondary)
             }
-            if !parts.choices.isEmpty && h.state != "working" && h.state != "stopped" {
+            if !parts.choices.isEmpty && h.state != "working" && (h.state != "stopped" || TryAgain.offered(parts.choices)) {
                 ChoiceRow(choices: parts.choices, disabled: m.paused || !m.isReady) { c in
                     Task { await m.choose(c) }
                 } onOther: {
@@ -305,12 +305,18 @@ struct HelperStopScene: View {
         [
             ("helper-stop", AnyView(Self())), ("helper-stop-working", AnyView(Self(working: true))),
             ("helper-stop-got-it", AnyView(Self(opened: "done"))), ("helper-stop-needs-yes", AnyView(Self(opened: "needsYes"))),
+            ("helper-stop-failed", AnyView(Self(opened: "failed"))),  // a turn that didn't go through: its taps (TryAgain.swift)
         ] + StopTreeScene.renders + RepoTurnScene.renders
     }
     func card(_ stopped: Helper) -> Helper {
         if working { return Self.helper("working", line: "Checking Google Flights…") }
         if opened == "done" {
             return Self.helper("done", line: "Done", reply: "Cheapest is **$212** on Dec 20 (United, from EWR). Saved in Ready for you.")
+        }
+        if opened == "failed" {
+            let f = TryAgain.Failure(
+                body: "So far the cheapest is **$212** on Dec 20.", detail: "429 rate limit", reset: Date().addingTimeInterval(7_380))
+            return Self.helper("stopped", line: HelperTrail.failedLine, reply: TryAgain.reply(f, helper: true))
         }
         if opened == "needsYes" {
             return Self.helper("needsYes", line: "Needs your yes", reply: "Found **$212** on Dec 20. Book it?\n\n[choices: Yes, book it | Not now]")

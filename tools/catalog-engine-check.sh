@@ -17,6 +17,8 @@ fi
 W="$SUP/hermes/cache/scratch/catalog-check-$$"
 trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/home"
+# The scratch home shares the install's environments, or Hermes 1.0 builds one first (tools/scratch-home-check.sh).
+ln -s "$SUP/hermes/installs" "$W/home/installs"
 cat > "$W/home/config.yaml" <<'YAML'
 mcp_servers:
   openart:

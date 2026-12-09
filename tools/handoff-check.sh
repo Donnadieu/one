@@ -14,6 +14,8 @@ ENG="$SUP/engine"
 case " $* " in *" --no-build "*) ;; *) ./build.sh >/dev/null 2>&1 || { echo "FAIL build (run ./build.sh)"; exit 1; } ;; esac
 S="$SUP/hermes/cache/scratch/handoff-check.$$"
 mkdir -p "$S/support/handoff" "$S/hh" "$S/chrome"
+# The scratch home shares the install's environments, or Hermes 1.0 builds one first (tools/scratch-home-check.sh).
+ln -s "$SUP/hermes/installs" "$S/hh/installs"
 PORT=${HANDOFF_PORT:-9344}
 WEBP=${HANDOFF_WEB:-8791}
 # shellcheck disable=SC2194  # constant word, variable pattern: "is this port one of the shared ones?"

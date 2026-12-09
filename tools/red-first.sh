@@ -29,7 +29,11 @@ W=$(mktemp -d "${TMPDIR:-/tmp}/one-red-first.XXXXXX")
 back() { git checkout -q --detach -f "$HEAD_SHA" >/dev/null 2>&1; rm -rf "$W" "$(dirname "$0")"; }
 trap back EXIT
 fails=0
-build() { ./build.sh > "$W/build.txt" 2>&1 || { grep " error:" "$W/build.txt" | head -5 | sed 's/^/      /'; return 1; }; }
+# A commit from before ONE_ARCH builds for Apple silicon only; on the check's Intel runners its One couldn't start
+# ("Bad CPU type", read as "didn't run"). Built for the runner's chip, like the head; the next checkout -f undoes it.
+build() {
+  [ -n "${ONE_ARCH:-}" ] && sed -i '' "s/-target arm64-apple-macosx/-target $ONE_ARCH-apple-macosx/" build.sh tools/objc.sh
+  ./build.sh > "$W/build.txt" 2>&1 || { grep " error:" "$W/build.txt" | head -5 | sed 's/^/      /'; return 1; }; }
 # One check run in this checkout: $1 = the trailer's value, $2 = scratch name. Output in $W/<name>.txt, exit code back.
 run_check() {
   local what=$1 name=$2 app

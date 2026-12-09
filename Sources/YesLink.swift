@@ -83,19 +83,60 @@ enum YesLink {
         let ns = t as NSString
         for m in re.matches(in: t, range: NSRange(location: 0, length: ns.length)) {
             let start = max(0, m.range.location - 40)
-            let before = ns.substring(with: NSRange(location: start, length: m.range.location - start))
+            let before = clause(ns.substring(with: NSRange(location: start, length: m.range.location - start)))
             if before.range(of: negation, options: [.regularExpression, .caseInsensitive]) == nil { return true }
         }
         return false
     }
 
+    /// A go somewhere in his words, not negated, not asked, not an "if" and not for later: "you can delete 5", "5
+    /// copies can go", "so delete that", "go ahead", "do it". Dec 9 2026: "No you can delete 5 … so delete that"
+    /// opened with a correction and was read as a no (Activity.isNo).
+    static func gives(_ words: String) -> Bool {
+        let t = words.lowercased().replacingOccurrences(of: "’", with: "'")
+        let ns = t as NSString
+        for p in goes {
+            guard let re = try? NSRegularExpression(pattern: p) else { continue }
+            for m in re.matches(in: t, range: NSRange(location: 0, length: ns.length)) {
+                let start = max(0, m.range.location - 50)
+                let before = clause(ns.substring(with: NSRange(location: start, length: m.range.location - start)))
+                if before.range(of: notBefore, options: .regularExpression) != nil || before.range(of: ifBefore, options: .regularExpression) != nil {
+                    continue
+                }
+                // The rest of its sentence: a question or a "later" isn't a go.
+                let after = ns.substring(from: m.range.location + m.range.length)
+                let end = after.firstIndex { ".!?\n".contains($0) }
+                if let e = end, after[e] == "?" { continue }
+                let rest = ns.substring(with: m.range) + (end.map { String(after[..<$0]) } ?? after)
+                if rest.range(of: #"\b(later|tomorrow|next week|another time|some ?day)\b"#, options: .regularExpression) != nil { continue }
+                return true
+            }
+        }
+        return false
+    }
+    /// The words before a cue, back to the start of its sentence or clause: "Don't save anything. Delete it" and
+    /// "Stop asking, just delete them" don't negate the delete.
+    static func clause(_ before: String) -> String {
+        guard let i = before.lastIndex(where: { ".!?;,\n".contains($0) }) else { return before }
+        return String(before[before.index(after: i)...])
+    }
+    /// What a go acts on.
+    static let act =
+        #"(delete|remove|get rid of|trash|wipe|clean (it |them |that |this |those )?up|merge|ship|land|release|publish|tag|deploy|install|update|push|force[- ]?push|post|tweet|reply|send|email|e-mail|message|text|buy|order|pay|book|purchase|move|run|go ahead|proceed|do (it|that|this|them|those|so)|go for it|keep going|carry on|continue|finish)"#
+    static let goes = [
+        #"\byou (can|may)(?!'t|\s*not\b)(\s+(now|just|also|still|go ahead and))?\s+"# + act + #"\b"#,
+        #"\b(can|may) (now |all |both )?go\b(?! back| through| over| look| check| see)"#,
+        #"\b(go ahead|do it|go for it|feel free|you have my (yes|ok|okay|go)|gave you (the|my) (yes|ok|okay|go)|i said yes)\b"#,
+        #"(^|[.!;,:\n]\s*|\b(so|just|and|then|please|yes|yeah|ok|okay)\s+)"# + act + #"\b"#,
+    ]
+    static let notBefore = #"\b(don't|do not|never|not|can't|cannot|won't|shouldn't|no need to)\W+(\w+\W+){0,2}$"#
+    static let ifBefore = #"\b(if|whether|unless|until|ask(ed)?( me)?|check( with me)?|before)\W+(\w+\W+){0,3}$"#
+
     /// His words say yes: "Yes", "Keep going", "Post both", "Ship it", "I gave you the yes". Never a no, never a question.
     static func affirms(_ words: String) -> Bool {
         let w = words.lowercased().replacingOccurrences(of: "’", with: "'").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !w.isEmpty, !Activity.isNo(w) else { return false }
-        let anywhere =
-            #"\b(go ahead|do it|gave you (the|my) (yes|ok|okay|go)|you have my (yes|ok|okay|go)|i said yes|yes,? (do|go|please|ship|merge|post|send))\b"#
-        if w.range(of: anywhere, options: .regularExpression) != nil { return true }
+        if gives(w) || w.range(of: #"\byes,? (do|go|please|ship|merge|post|send)\b"#, options: .regularExpression) != nil { return true }
         if w.hasSuffix("?") { return false }
         let start =
             #"^\W*(yes|yep|yeah|yup|ya|sure|ok|okay|k|go|go for it|keep going|carry on|continue|proceed|approved?|confirm\w*|sounds good|perfect|great|good|let'?s|please|ship|merge|post|send|publish|release|install|push|delete|remove|buy|pay|book|run|finish|👍|✅)\b"#
@@ -104,8 +145,10 @@ enum YesLink {
 
     /// The kinds one of his messages says yes to. `re` = the message he answered (a phone reply's quote, or the
     /// assistant's message right before his); `about` = the job or the passed-on message his yes came with.
-    static func covers(words: String, re: String?, about: String?) -> [String] {
-        guard affirms(words) else { return [] }
+    static func covers(words raw: String, re: String?, about: String?) -> [String] {
+        guard affirms(raw) else { return [] }
+        // "No, you can delete it": his opening "no" corrects what it thought; it doesn't negate the go after it.
+        let words = raw.replacingOccurrences(of: #"^\W*(no|nope|nah)\b\W*"#, with: "", options: [.regularExpression, .caseInsensitive])
         return kinds.filter { k in
             let ctx = guarded.contains(k) ? [words, re ?? ""] : [words, re ?? "", about ?? ""]
             return ctx.contains { named(k, in: $0) }
@@ -145,10 +188,10 @@ enum YesLink {
     static func covering(_ helper: String, kind: String, question: String = "", now: Date = Date()) -> Activity.Heard? {
         guard kinds.contains(kind) || kind == "flagged" else { return nil }
         let mine = Activity.heardAll().filter { $0.helper == helper && $0.at <= now.addingTimeInterval(5) }.sorted { $0.at < $1.at }
-        guard let newest = mine.last, !newest.no else { return nil }
+        guard let newest = mine.last, !newest.saysNo else { return nil }
         let life = guarded.contains(kind) || kind == "flagged" ? OwnerWords.window : Activity.window
         return mine.last {
-            $0.mid != nil && !$0.no && now.timeIntervalSince($0.at) < life && ($0.covers ?? []).contains(kind)
+            $0.mid != nil && !$0.saysNo && now.timeIntervalSince($0.at) < life && $0.yesTo.contains(kind)
                 && (kind != "flagged" || $0.re == question)
         }
     }

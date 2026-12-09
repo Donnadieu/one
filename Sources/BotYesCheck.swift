@@ -175,6 +175,7 @@ enum BotYesCheck {
         check(
             "words from hours before it was sent don't count",
             OwnerWords.recent([Said(at: t0.addingTimeInterval(-4 * 3600), words: "Yes")], now: t0).isEmpty)
+        noThenYes(m, check, at: now.addingTimeInterval(80 * 3600))
         try? fm.removeItem(at: base)
         try? fm.removeItem(at: Activity.dir)
         try? fm.removeItem(at: Activity.seenFile)

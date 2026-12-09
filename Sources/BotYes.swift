@@ -31,6 +31,15 @@ extension Activity {
         var about: String? = nil  // the job or the passed-on message his yes came with
         var re: String? = nil  // the message he answered
         var covers: [String]? = nil  // what this yes lets through (YesLink.covers), worked out when it was said
+
+        /// Read with today's rules, so a record an older One wrote (Dec 9: "No you can delete 5 …" kept as a no) is
+        /// judged again from his words; a private room's record has none and keeps what was worked out then.
+        var saysNo: Bool { words.map(Activity.isNo) ?? no }
+        var yesTo: [String] {
+            guard let w = words else { return covers ?? [] }
+            let now = YesLink.covers(words: w, re: re, about: about)
+            return (covers ?? []) + now.filter { !(covers ?? []).contains($0) }
+        }
     }
     static var heardDir: URL { BrowserGuard.dir.appendingPathComponent("heard", isDirectory: true) }
     static var heardFile: URL { heardDir.appendingPathComponent("heard.jsonl") }
@@ -41,11 +50,22 @@ extension Activity {
     /// changing an outside site or account (anything else a [did: …] line says) do.
     static func needsYes(_ kind: String) -> Bool { !["files", "routine"].contains(kind) }
 
+    /// A no: his message opens with one. Dec 9 2026: "No you can delete 5 … so delete that" (a Look only helper's
+    /// chat, 1:18 AM) opened with a correction, was read as a refusal, and the deletions he OK'd were flagged "No yes
+    /// from Omar found". So an opening "no", "don't", "stop" or "skip" followed by a go ("you can delete", "can
+    /// go", "so delete that"; YesLink.gives) isn't a no. A wait ("not now", "not yet", "wait", "hold off",
+    /// "cancel") always is.
     static func isNo(_ words: String) -> Bool {
-        let w = words.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        return w.range(
-            of: #"^(no\b|nope|nah\b|not now|not yet|don[’']?t|do not|stop|wait|hold on|hold off|cancel|never|keep it|skip)"#,
-            options: .regularExpression) != nil
+        var w = words.lowercased().replacingOccurrences(of: "’", with: "'").trimmingCharacters(
+            in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        w = w.replacingOccurrences(of: #"^((please|ok|okay|well|um|uh|hey)\W+)+"#, with: "", options: .regularExpression)
+        guard
+            w.range(
+                of: #"^(no\b|nope|nah\b|not now|not yet|don't|do not|stop|wait|hold on|hold off|cancel|never|keep it|skip)"#,
+                options: .regularExpression) != nil
+        else { return false }
+        if w.range(of: #"^(not now|not yet|wait|hold on|hold off|cancel)\b"#, options: .regularExpression) != nil { return true }
+        return !YesLink.gives(w)
     }
 
     static func heardAll() -> [Heard] {
@@ -77,7 +97,7 @@ extension Activity {
     static func stamp(_ l: inout Line, kind: String, helper h: Helper) {
         if LookOnly.marked(h.task) || h.lookOnly == true { l.lookOnly = true }
         guard needsYes(kind) else { return }
-        if let y = lastHeard(h.id.uuidString, before: l.at), !y.no {
+        if let y = lastHeard(h.id.uuidString, before: l.at), !y.saysNo {
             l.yesAt = y.at
             l.via = y.via
             l.chat = y.chat
@@ -135,7 +155,7 @@ extension Model {
         Activity.heard(
             .init(
                 helper: id.uuidString, at: at, words: priv ? nil : String(w.prefix(300)), no: Activity.isNo(w), via: via,
-                mid: mine ? "one-chat:\(Int(at.timeIntervalSince1970))" : nil, about: mine ? h.task : nil,
+                mid: mine ? "one-chat:\(Int(at.timeIntervalSince1970))" : nil, about: mine ? h.task : nil, re: mine && !priv ? lastReply(h) : nil,
                 covers: mine ? YesLink.covers(words: w, re: lastReply(h), about: h.task) : nil))
     }
 

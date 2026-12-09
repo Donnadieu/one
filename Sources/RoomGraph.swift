@@ -464,7 +464,7 @@ final class RoomGraph: ObservableObject {
     /// Renders only: open the map inside a room (by name) and optionally with a note open (by title, or the room's main note).
     func start(room: String?, note: String? = nil, mainNote: Bool = false) {
         focus = room.flatMap { r in rooms.firstIndex { $0.name.lowercased() == r.lowercased() } }
-        guard let f = focus ?? (note != nil || mainNote ? 0 : nil) else { return }
+        guard let f = focus ?? (note != nil || mainNote ? 0 : nil), byRoom.indices.contains(f) else { return }
         if let t = note {
             selected = nodes.indices.first { nodes[$0].name == t }
         } else if mainNote {

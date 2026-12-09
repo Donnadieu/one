@@ -139,6 +139,12 @@ jobs:
         run: |
           xattr -l "/Applications/Google Chrome.app" | cut -c1-120 || true
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" || true
+      # A crash on a runner writes its report (tools/crash-frames.py reads it) and shows no dialog: nobody is there to
+      # close it, and it took the focus from the window checks after it (Dec 8 2026: a render crashed, and 30 s later
+      # macOS's "quit unexpectedly" dialog took the long-paste check's key window; probe run 48146415628).
+      - name: A crash writes its report, never a dialog that takes the focus
+        if: ${{ !cancelled() }}
+        run: defaults write com.apple.CrashReporter DialogType none
       - name: The encryption tool the GitHub backup check uses (git-crypt)
         if: ${{ !cancelled() && matrix.part == 2 }}
         env: { HOMEBREW_NO_AUTO_UPDATE: '1', HOMEBREW_NO_INSTALL_CLEANUP: '1' }

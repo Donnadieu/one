@@ -120,7 +120,7 @@ enum LongPasteCheck {
         let box = Box()
         func check(_ name: String, _ ok: Bool) {
             print(
-                "  \(ok ? "✓" : "✗") \(name)\(ok ? "" : "  [box: \(box.text.prefix(40).debugDescription), asking: \(Model.shared.pasteOffer != nil), chips: \(Model.shared.files.count), key: \(NSApp.keyWindow != nil)]")"
+                "  \(ok ? "✓" : "✗") \(name)\(ok ? "" : "  [box: \(box.text.prefix(40).debugDescription), asking: \(Model.shared.pasteOffer != nil), chips: \(Model.shared.files.count), key: \(NSApp.keyWindow != nil), front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")]")"
             )
             if !ok { fails += 1 }
         }

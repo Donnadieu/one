@@ -380,21 +380,19 @@ if mine; then
   /usr/bin/python3 -c 'import time; time.sleep(300)' gateway run & GWP=$!
   echo "{\"pid\": $GWP}" > "$T/gw2/hermes/gateway.pid"
   GW2_T0=$(now)
-  # Its own test copy: this render crashes on CI runners (Dec 2), and macOS keeps crash history per app id, so the
-  # copy every later check launches never inherits it.
+  # Its own test copy: macOS keeps crash history per app id, so a crash here never reaches the copies after it.
   GW2BIN="$(tools/test-copy.sh preflight-render "$T/gw2app")/Contents/MacOS/One"
   (cd "$T/gw2/r" && ONE_SUPPORT_DIR="$T/gw2" perl -e 'alarm 60; exec @ARGV' "$GW2BIN" --check-update >/dev/null 2>&1)
-  (cd "$T/gw2/r" && ONE_SUPPORT_DIR="$T/gw2" perl -e 'alarm 90; exec @ARGV' "$GW2BIN" --render-world p >"$T/gw2/render.txt" 2>&1)
+  # One frame: the question is the gateway, not the pictures (--render-world's 125 frames take a minute here).
+  (cd "$T/gw2/r" && ONE_SUPPORT_DIR="$T/gw2" perl -e 'alarm 60; exec @ARGV' "$GW2BIN" --render-routines "$T/gw2/r/p.png" >"$T/gw2/render.txt" 2>&1)
   RW=$?
-  echo "    (check-update and renders took $(took "$GW2_T0") s)"
-  # The render's own result isn't this check's question, but it must never crash silently: say where (CI, Dec 2).
-  if [ $RW != 0 ]; then
-    echo "    note: --render-world exited $RW here after $(grep -c '^wrote ' "$T/gw2/render.txt" 2>/dev/null) frames; last: $(grep '^wrote ' "$T/gw2/render.txt" 2>/dev/null | tail -1)"
-    sleep 2
-    /usr/bin/python3 tools/crash-frames.py "$HOME/Library/Logs/DiagnosticReports" One 2>/dev/null | sed 's/^/      /'
-  fi
+  echo "    (check-update and a render took $(took "$GW2_T0") s)"
+  # Until Dec 8 2026 the render here (--render-world on a brain with no rooms) crashed on every runner, silently, and
+  # its crash report's dialog took the focus from the long-paste check 30 s later: a crash is a failure, said where.
+  check "a render exits cleanly on a brain with no rooms (a crash's dialog takes the focus from the checks after it)" test "$RW" = 0
+  [ "$RW" != 0 ] && { tail -3 "$T/gw2/render.txt"; sleep 30; /usr/bin/python3 tools/crash-frames.py "$HOME/Library/Logs/DiagnosticReports" One 2>/dev/null; } | sed 's/^/      /'
   check "a test copy that crashed never holds the next one on macOS's reopen-windows prompt (Dec 2: 180 s)" bash -c "tools/test-copy-restore-check.sh --no-build | grep -q '^restore off ok'"
-  check "check-update and renders leave it running" kill -0 $GWP
+  check "check-update and a render leave it running" kill -0 $GWP
   check "and never start an engine" bash -c "! pgrep -f '$T/gw2/engine' >/dev/null"
   kill $GWP 2>/dev/null
 fi

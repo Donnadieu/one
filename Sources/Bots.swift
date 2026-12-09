@@ -158,7 +158,7 @@ enum Bots {
 
     /// Writes `bot.md` (its job, what it may use, when it checks in, its rules) and starts `memory.md` (its Rules and
     /// Working state only). A first fact (a kept helper's result) goes to the room, tagged (BotRoom.record).
-    static func writeCard(_ b: BotInfo, seed: String? = nil) {
+    static func writeCard(_ b: BotInfo, seed: String? = nil, startMemory: Bool = true) {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder(b), withIntermediateDirectories: true)
         let card = """
@@ -176,9 +176,17 @@ enum Bots {
             """
         try? card.write(to: self.card(b), atomically: true, encoding: .utf8)
         if let seed, !seed.isEmpty { BotRoom.record(b, seed) }
-        guard !fm.fileExists(atPath: memory(b).path) else { return }
+        guard startMemory, !fm.fileExists(atPath: memory(b).path) else { return }
         let mem = "# How \(b.name) works\n\nIts facts live in the room, in lines tagged [\(b.name)].\n\n## Rules\n\n## Working state\n\n"
         try? mem.write(to: memory(b), atomically: true, encoding: .utf8)
+    }
+    /// Writes the card again for each bot whose `bot.md` is missing (Dec 8 2026: eight cards lost when the shared-room
+    /// hold put them all at one path). A president has none. Returns the names it wrote. Once at launch (ModelTending).
+    @discardableResult static func mendCards(_ bs: [BotInfo]) -> [String] {
+        bs.filter { $0.president != true && !FileManager.default.fileExists(atPath: card($0).path) }.map {
+            writeCard($0, startMemory: false)  // a missing memory.md may be held back; never a blank one over it
+            return $0.name
+        }
     }
     static func today(_ d: Date = Date()) -> String {
         let f = DateFormatter()

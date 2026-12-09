@@ -65,5 +65,25 @@ enum SharedGuardCheck {
             "a bot soul that copies a real private line is still held, at its own path",
             !fm.fileExists(atPath: Souls.bot(leaky).path) && fm.fileExists(atPath: room.appendingPathComponent("bots/leaky/SOUL.md").path)
                 && botNotes.count == 1)
+
+        // A shared room the owner says may see everything holds nothing back (Omar, Dec 8 2026: EK may see all of
+        // Co-Founder).
+        SharedGuard.setOff(shared.lastPathComponent, true)
+        let open = shared.appendingPathComponent("entries/2026-12-08 2300 Omar - open.md")
+        try? "# Open\n\nBy Omar\n\n\(secret)\n".write(to: open, atomically: true, encoding: .utf8)
+        check(
+            "a shared room switched to hold nothing keeps a file with a private line",
+            SharedGuard.tend().isEmpty && fm.fileExists(atPath: open.path))
+        SharedGuard.setOff(shared.lastPathComponent, false)
+
+        // A bot whose bot.md went missing (Dec 8 2026: eight lost to the overwrite) gets it back from One's own list;
+        // a card that's there is left alone, and a president has no card.
+        try? fm.removeItem(at: Bots.card(scout))
+        let argo = BotInfo(name: "Argo", color: "sky", room: "Biz", roomPath: shared.path, job: "Run the ventures.", president: true)
+        let mended = Bots.mendCards([scout, mine, argo])
+        let card = (try? String(contentsOf: Bots.card(scout), encoding: .utf8)) ?? ""
+        check("a bot's missing bot.md is written again from One's own bot list", mended == ["Scout"] && card.hasPrefix("# Scout\n"))
+        check("a card that's there is left as it is, a president gets none", Bots.mendCards([scout, mine, argo]).isEmpty)
+        check("a mended card in a shared room isn't held", SharedGuard.tend().isEmpty && fm.fileExists(atPath: Bots.card(scout).path))
     }
 }

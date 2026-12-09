@@ -3,6 +3,26 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Waiting for a program: noticed at once, not on the next run-loop wake (0.9.178, Dec 8 2026)
+
+Dec 8: check part 2 ran past its 3 minutes (3 min 1 s, then 3 min 10 s on main), and the GitHub backup check took 140 to
+150 s for about 22 s of real git work. Apple's `Process.waitUntilExit()`, called on the main thread, noticed each
+program's end about 68 ms late (200 runs of /usr/bin/true: 13.6 s against 0.24 s). The backup check runs git about
+1,400 times; One's own backups, updates and engine calls paid the same wait.
+
+**Picked: `Process.waitForExit()` (Sources/ProcessExit.swift) everywhere,** a short poll that keeps the main run loop
+turning; `one-lint: process-wait` bars `waitUntilExit`. The backup check now takes about 40 s and times 40 program runs
+(under 1.5 s). **Rejected:** moving the backup check to its own part (hides the cost; the app pays it too) and Intel
+runners (they start fast but every part ran 3 to 6 minutes, PR #248).
+
+Also in 0.9.178: a brain with no rooms no longer crashes the Rooms map (index out of range in `RoomGraph.start`). On CI
+that crash's "quit unexpectedly" dialog took the focus from the long-paste check 30 s later: its flaky failures
+(#245). Runners now write crash reports without a dialog.
+
+The rest of 0.9.178 (each decided in its own PR): long chats compact sooner (#244), Stop's answer waits until the goal
+is paused (#246), shared-room holds keep every held file (#258), a window onto another Mac's One runs nothing of its
+own (#259), and `One --tidy plan` lists what the garbage collector would clear, changing nothing (#261).
+
 ## A GitHub backup over SSH needs no Keychain (0.9.166, Dec 3 2026)
 
 Dec 3, 02:51 AM: with the Mac locked, every GitHub backup stopped. gh keeps its sign-in in the login Keychain, which

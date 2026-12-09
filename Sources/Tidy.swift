@@ -287,7 +287,7 @@ enum Tidy {
         let got = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
         guard got > 0 else { return [] }
         return pids.prefix(Int(got)).compactMap { pid in
-            let c = HealthWatch.cwd(pid)
+            let c = ProcTable.cwd(pid)
             return c.isEmpty || c == "/" ? nil : HelperRepos.norm(c)
         }
     }

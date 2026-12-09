@@ -15,6 +15,8 @@ enum StorageCLI {
         if let c = HiddenBrowser.cli(args) { return c }  // --hidden-browser, --test-hidden-browser (HiddenBrowser.swift)
         if let c = Keeper.cli(args) { return c }  // --keeper: macOS runs it every minute; opens One again if it ended (Keeper.swift)
         if let c = HealthWatch.cli(args) ?? Limit.cli(args) { return c }  // --health, --limit-answer
+        if TidyCheck.launch() { return 0 }  // --test-tidy (preflight, CI only)
+        if let c = Tidy.cli(args) { return c }  // --tidy plan: what the garbage collector would clear (Tidy.swift)
         if let c = UpdateRequest.cli(args) { return c }  // --update [--from <One.app>] [--restart]: install/restart once nothing is at work
         if let c = ConnectionCheck.cli(args) { return c }
         if let c = SharedGuard.cli(args) { return c }  // --shared-guard open|hold <room>  // --check-connections, --install-op

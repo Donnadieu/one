@@ -30,11 +30,27 @@ enum NoteCache {
         return rules
     }
 
+    private static var last: [String: String] = [:]
+    /// A status block (their bots right now) only when it differs from what this conversation was last told; else
+    /// nothing, since the last one still holds. No conversation id yet: always.
+    static func changed(_ sid: String?, _ key: String, _ text: String) -> String {
+        guard let sid, !sid.isEmpty else { return text }
+        let k = sid + "|" + key
+        if last[k] == text { return "" }
+        last[k] = text
+        return text
+    }
+
     /// A turn that never reached the engine: send the full notes again next time.
     static func forget(_ sid: String?) {
-        if let sid { sent[sid] = nil }
+        guard let sid else { return }
+        sent[sid] = nil
+        last = last.filter { !$0.key.hasPrefix(sid + "|") }
     }
 
     /// Tests only.
-    static func reset() { sent = [:] }
+    static func reset() {
+        sent = [:]
+        last = [:]
+    }
 }

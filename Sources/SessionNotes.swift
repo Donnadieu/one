@@ -6,7 +6,8 @@ import Foundation
 /// reuses the stored prompt unless the model, provider or folder changed (agent/conversation_loop.py,
 /// `_stored_prompt_matches_runtime`). So SOUL alone can't teach an old helper what a new One has built or what its
 /// screen looks like. One adds the same notes to every prompt: the main chat, a helper's first turn, every follow-up,
-/// and helpers picked back up after a restart or an update.
+/// and helpers picked back up after a restart or an update. Since PromptRefresh a changed SOUL.md does reach them, so
+/// the notes SOUL.md already carries word for word are left out (`lean`), and NoteCache sends the rest once per chat.
 @MainActor
 enum SessionNotes {
     /// One's real screen (also in SOUL, `Persona.soul`).
@@ -34,4 +35,31 @@ enum SessionNotes {
     }
     /// Every main-assistant prompt: the same notes, plus the browser rule.
     static var main: String { helper + BrowserGuard.note + Goals.note + ImproveAsk.mainNote }
+
+    // MARK: Notes the system prompt already carries (bloat fix, Dec 8 2026)
+    //
+    // Since PromptRefresh (EngineCompaction.swift) a changed SOUL.md reaches chats already going, so a note whose rule
+    // SOUL.md carries word for word no longer needs repeating in the messages (about 16,000 characters of the main
+    // chat's 26,000). Each is left out only while the SOUL.md on disk really carries its twin.
+
+    /// Each note, and the words SOUL.md (`Persona.soul`) carries for it.
+    static var twins: [(note: String, soul: [String])] {
+        [
+            (HelperStop.note, [HelperStop.soul]), (HelperTell.note, [HelperTell.soul]), (BlockedAsk.note, [BlockedAsk.soul]),
+            (KeepAwake.note, [KeepAwake.soul]), (LookOnly.note, [LookOnly.soul]), (Bots.note, [Bots.soul]),
+            (screenNote, [screen, logins]), (Goals.note, [Goals.soul]), (BrowserGuard.note, [BrowserGuard.soul]),
+            (MyChrome.rule, [MyChrome.rule]),  // the end of the hidden-browser note (BrowserKeeper.note); its state stays
+        ]
+    }
+    /// The system prompt One writes (Persona.soul), as on disk now.
+    static var systemPrompt: String { (try? String(contentsOf: Env.hermesHome.appendingPathComponent("SOUL.md"), encoding: .utf8)) ?? "" }
+    /// `rules` without the notes `soul` already carries.
+    static func lean(_ rules: String, soul given: String? = nil) -> String {
+        let soul = given ?? systemPrompt
+        var r = rules
+        for t in twins where t.soul.allSatisfy({ soul.contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) {
+            r = r.replacingOccurrences(of: t.note, with: "")
+        }
+        return r
+    }
 }

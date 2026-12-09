@@ -214,7 +214,7 @@ extension Model {
             Helpers.helperNote + BlockedAsk.note + SessionNotes.helper
             + (helpers.first { $0.id == id }?.bot.map { Bots.rules($0, user: userName) } ?? "")
         let body = text.replacingOccurrences(of: Helpers.helperNote, with: "")  // its first brief carries it already
-        let message = body + NoteCache.pack(sid, rules: rules)
+        let message = body + NoteCache.pack(sid, rules: SessionNotes.lean(rules))  // none SOUL.md already carries
         // Waited for until it ends, or until a kill (or a stop that didn't end it) stops the waiting (TurnRace, MainStop.swift).
         let stop = await TurnRace.run(sid) {
             await Engine.shared.promptSession(
@@ -484,7 +484,8 @@ extension Model {
         // routeMain (RoutingHelpers.swift): one short line about the room or their yes, or nothing.
         let deltas = roomNotes(c.engine) + helperNews() + activityNews() + (hidden ? "" : Learning.kindNote + routeMain(c.engine))
         let sid = Engine.shared.mainSession
-        let message = c.engine + recap + NoteCache.pack(sid, rules: rules) + deltas + TryAgain.takeNote()  // a failed turn's why, once
+        // TryAgain.takeNote(): a failed turn's why, once.
+        let message = c.engine + recap + NoteCache.pack(sid, rules: SessionNotes.lean(rules)) + deltas + TryAgain.takeNote()
         learnStart(hidden: hidden)
         let gateway = GatewayGuard.recordedPID()
         turnLive = true

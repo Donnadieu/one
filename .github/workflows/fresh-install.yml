@@ -203,4 +203,10 @@ jobs:
       # move ended on "app products or command publication failed" with nothing else to go on).
       - name: Why the move failed (Hermes's installer log)
         if: failure()
-        run: tail -80 "$RUNNER_TEMP/up/install.log" 2>/dev/null || echo "no installer log"
+        # The failing step's own error sits far above the tail (a long command line), so its lines come first.
+        run: |
+          L="$RUNNER_TEMP/up/install.log"
+          [ -f "$L" ] || { echo "no installer log"; exit 0; }
+          grep -n -A12 -E "⚠|✗|failed|Error|exited [0-9]+" "$L" | cut -c1-400 | tail -150
+          echo "--- last lines"
+          tail -30 "$L"

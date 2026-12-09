@@ -60,7 +60,10 @@ enum GitHubBackupCheck {
         let gh = fake.appendingPathComponent(me, isDirectory: true)
         func copy(_ name: String) -> URL { gh.appendingPathComponent("\(name).git", isDirectory: true) }
         func shown(_ name: String, _ path: String) -> String { git(copy(name), "show", "main:\(path)") }
-        var t = Date()
+        // The clock the check runs on starts at noon, whatever the real time: its saves run ~5 hours on it and must never
+        // cross 2 AM, when the night's full pass is a backup of its own (Dec 9 2026, run 48206151712 failed at 02:01:
+        // "not while it's still changing", "two quick saves, one backup"). The nightly pass has its own checks below.
+        var t = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()) ?? Date()
 
         print("A program's end is noticed at once (Dec 8 2026: about 68 ms late each, 95 of this check's 140 s)")
         let t0 = Date()

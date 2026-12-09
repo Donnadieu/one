@@ -30,17 +30,33 @@ back() { git checkout -q --detach -f "$HEAD_SHA" >/dev/null 2>&1; rm -rf "$W" "$
 trap back EXIT
 fails=0
 build() { ./build.sh > "$W/build.txt" 2>&1 || { grep " error:" "$W/build.txt" | head -5 | sed 's/^/      /'; return 1; }; }
+# What a check needs beyond its own scratch folder: the same world preflight gives it, so a Red-first trailer only
+# names the check (Dec 8 2026, PR #241: --test-github-backup refused on its red commit with no stand-in GitHub and no
+# git-crypt, and the trailer grew to 300 characters of setup). tools/red-first-check.sh holds this to it.
+#   every check: an empty cloud folder (ONE_CLOUD_DIR) and an empty stand-in GitHub (ONE_GITHUB_FAKE; only a test
+#   reads it, GitHubBackup.swift)
+#   --test-github-backup: git-crypt (part 2 installs it for preflight; red-first runs in part 3)
+setup() {
+  local what=$1 d=$2
+  mkdir -p "$d" "$d-cloud" "$d-github"
+  export ONE_SUPPORT_DIR="$d" ONE_CLOUD_DIR="$d-cloud" ONE_GITHUB_FAKE="$d-github"
+  case " $what " in
+    *" --test-github-backup "*)
+      command -v git-crypt >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install -q git-crypt > /dev/null 2>&1
+      ;;
+  esac
+}
 # One check run in this checkout: $1 = the trailer's value, $2 = scratch name. Output in $W/<name>.txt, exit code back.
 run_check() {
   local what=$1 name=$2 app
-  mkdir -p "$W/$name" "$W/$name-cloud"  # a check that reads a cloud folder (shared rooms) gets an empty one too
+  ( setup "$what" "$W/$name"
   if [[ $what == tools/* || $what == "python3 tools/"* ]]; then
-    ONE_SUPPORT_DIR="$W/$name" ONE_CLOUD_DIR="$W/$name-cloud" perl -e 'alarm 240; exec @ARGV' bash -c "$what" > "$W/$name.txt" 2>&1
+    perl -e 'alarm 240; exec @ARGV' bash -c "$what" > "$W/$name.txt" 2>&1
   else
-    app=$(tools/test-copy.sh "red-first-$name" "$W/$name-app.noindex") || return 99
+    app=$(tools/test-copy.sh "red-first-$name" "$W/$name-app.noindex") || exit 99
     # shellcheck disable=SC2086  # the trailer's value is the arguments, split on spaces on purpose
-    ONE_SUPPORT_DIR="$W/$name" ONE_CLOUD_DIR="$W/$name-cloud" perl -e 'alarm 240; exec @ARGV' "$app/Contents/MacOS/One" $what > "$W/$name.txt" 2>&1
-  fi
+    perl -e 'alarm 240; exec @ARGV' "$app/Contents/MacOS/One" $what > "$W/$name.txt" 2>&1
+  fi )
 }
 # Every (commit, check) first, read before the checkout moves.
 for c in $(git rev-list --reverse "$BASE..$HEAD_SHA"); do

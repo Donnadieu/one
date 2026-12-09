@@ -300,17 +300,14 @@ check "the after-job review is held at 5 recipes a day and 1 per recipe; the per
 # The real engine and the learning cap: runs in .github/workflows/fresh-install.yml (tools/learning-cap-engine-check.sh).
 
 part 3 "Local models"
-mkdir -p "$T/local"
-check "local model list, memory choice and warning" bash -c "ONE_SUPPORT_DIR=$T/local $TBIN --test-local-model | grep -q '^local: .* ✓'"
+mkdir -p "$T/local"; check "local model list, memory choice and warning" bash -c "ONE_SUPPORT_DIR=$T/local $TBIN --test-local-model | grep -q '^local: .* ✓'"
 
 part 3 "Switch AI: every provider offered, a stuck wait always has a message, the title never duplicates"
-mkdir -p "$T/switchai"
-check "switch AI decisions, wait message and no duplicate title bubble" bash -c "ONE_SUPPORT_DIR=$T/switchai $TBIN --test-switch-ai | tee $T/switchai/out.txt | grep -q '✓'; ! grep -q '✗' $T/switchai/out.txt"
+mkdir -p "$T/switchai"; check "switch AI decisions, wait message and no duplicate title bubble" bash -c "ONE_SUPPORT_DIR=$T/switchai $TBIN --test-switch-ai | tee $T/switchai/out.txt | grep -q '✓'; ! grep -q '✗' $T/switchai/out.txt"
 grep "✗" "$T/switchai/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 3 "Accounts: parsing hermes auth list, naming a new account, spotting a pool failover"
-mkdir -p "$T/accounts"
-check "account parsing, naming and limit-notice checks" bash -c "ONE_SUPPORT_DIR=$T/accounts $TBIN --test-accounts | tee $T/accounts/out.txt | grep -q '✓'; ! grep -q '✗' $T/accounts/out.txt"
+mkdir -p "$T/accounts"; check "account parsing, naming and limit-notice checks" bash -c "ONE_SUPPORT_DIR=$T/accounts $TBIN --test-accounts | tee $T/accounts/out.txt | grep -q '✓'; ! grep -q '✗' $T/accounts/out.txt"
 grep "✗" "$T/accounts/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 3 "Other AIs and thinking levels: the engine's list, a key's check, each brain's level"
@@ -368,6 +365,9 @@ part 3 "Folder approval ledger (every new grant needs a yes in the conversation 
 mkdir -p "$T/fa"
 check "existing folders never dropped, migration grandfathers them once, chat ask+yes grants and logs, a denied/bare-write path stays unlogged" bash -c "ONE_SUPPORT_DIR=$T/fa $TBIN --test-folder-approval | tee $T/fa/out.txt | grep -q '^PASS folder approval'"
 grep "✗" "$T/fa/out.txt" 2>/dev/null | sed 's/^/    /'
+
+part 3 "Test first: a Red-first trailer only names its check"
+check "red-first gives a check the world preflight gives it (a stand-in GitHub, git-crypt): red on its commit, green on the head, with nothing but --test-github-backup in the trailer (Dec 8, PR 241)" tools/red-first-check.sh
 
 part 1 "Engine helper is never stopped by a second One"
 mkdir -p "$T/gw"

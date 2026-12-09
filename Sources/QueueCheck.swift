@@ -86,7 +86,9 @@ extension HelperStress {
         Task { await m.send("STRESSLONG n=10 secs=5") }
         _ = await wait(15) { m.turnStarted }
         print("   [\(at())] the reply is streaming")
-        for (t, s) in [("Q1", "0.4"), ("Q2", "0.6"), ("Q3", "0.8")] { m.spawnHelper(title: t, task: "STRESSJOB \(t) secs=\(s)") }
+        // Q3 ends first and Q1 last: they finish in another order than they started, as on a busy runner (Dec 9 2026,
+        // #243's part 4: 0.4, 0.6 and 0.8 s finished out of order there).
+        for (t, s) in [("Q1", "0.8"), ("Q2", "0.6"), ("Q3", "0.4")] { m.spawnHelper(title: t, task: "STRESSJOB \(t) secs=\(s)") }
         func h(_ t: String) -> Helper? { m.helpers.first { $0.title == t } }
         _ = await wait(10) { ["Q1", "Q2", "Q3"].allSatisfy { h($0)?.state == "done" } }
         print("   [\(at())] Q1, Q2, Q3 finished")
@@ -104,9 +106,15 @@ extension HelperStress {
         let before = mains().filter { $0.ev == "main-start" }.count
         await m.send("QUEUEMSG PLUM")
         check("the message waits Next up, shown at once", m.followUps.map(\.state) == [.next] && m.followUps.first?.display == "QUEUEMSG PLUM")
+        // The notices wait in the order the helpers finished (here Q3, Q2, Q1), and the line names them in that order.
+        let news = m.outbox.compactMap { o -> String? in
+            if case .helperNews(let id) = o { return m.helpers.first { $0.id == id }?.title }
+            return nil
+        }
         check(
             "the line holds 3 notices, then the message",
-            m.outbox == m.helpers.filter { $0.title.hasPrefix("Q") }.map { .helperNews($0.id) } + [.message(m.followUps.first?.id ?? UUID())])
+            Set(news) == ["Q1", "Q2", "Q3"] && news.count == 3 && m.outbox.count == 4
+                && m.outbox.last == .message(m.followUps.first?.id ?? UUID()))
         try? await Task.sleep(for: .milliseconds(300))
         check("nothing new went to the engine during the reply", mains().filter { $0.ev == "main-start" }.count == before && m.thinking)
 
@@ -155,7 +163,7 @@ extension HelperStress {
         check(
             "the chat reads: ask, whole reply, ONE line for all three helpers, the message, its answer",
             m.bubbles.count == 5 && m.bubbles[0].fromMe && others.count == 3
-                && others[1] == "3 helpers need you: Q1, Q2 and Q3. Tap them to take a look."
+                && news.count == 3 && others[1] == "3 helpers need you: \(news[0]), \(news[1]) and \(news[2]). Tap them to take a look."
                 && m.bubbles[3].fromMe && m.bubbles[3].text == "QUEUEMSG PLUM" && others[2] == "Got PLUM.")
         let notices = others.filter { $0.contains("Tap it") || $0.contains("Tap them") }
         check("no notice twice (one line for 3 helpers)", notices.count == 1)

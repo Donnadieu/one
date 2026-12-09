@@ -64,9 +64,14 @@ enum GitHubBackupCheck {
 
         print("A program's end is noticed at once (Dec 8 2026: about 68 ms late each, 95 of this check's 140 s)")
         let t0 = Date()
-        let runs = (0..<40).map { _ in BackupGit.run(["--version"], in: fake).code }
+        let runs = (0..<40).map { _ in BackupGit.exec("/usr/bin/true", [], in: fake, env: [:], timeout: 10).code }
         let took = Date().timeIntervalSince(t0)
-        check("40 runs of git in under 1.5 s (\(Int(took * 1000)) ms)", runs.allSatisfy { $0 == 0 } && took < 1.5)
+        // /usr/bin/true, not git: git's own start is slow on a CI runner (40 runs of `git --version` took 2.7 s there,
+        // 0.4 s on a Mac), which says nothing about the wait. Its time is printed for the record.
+        let g0 = Date()
+        for _ in 0..<40 { _ = BackupGit.run(["--version"], in: fake) }
+        print("   (40 runs of git --version: \(Int(Date().timeIntervalSince(g0) * 1000)) ms, \(BackupGit.gitTool))")
+        check("40 programs run and waited for in under 1.5 s (\(Int(took * 1000)) ms)", runs.allSatisfy { $0 == 0 } && took < 1.5)
 
         print("A copy reached over SSH needs no gh sign-in (it still goes while the Mac is locked)")
         check("an SSH address is seen as SSH", GitHubBackup.overSSH("git@github.com:tester/garden-room.git"))

@@ -110,7 +110,7 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
         }
         if BlockedAskCheck.launch() || KeepAwakeCheck.launch() || ProgressCheck.launch() || ShelfSearchCheck.launch() || PanelRun.launch() { return }
         if RoutineInboxCheck.launch() { return }  // in preflight
-        if RoleCheck.launch() { return }  // in preflight: a window runs nothing of its own (OneRole.swift)
+        if RoleCheck.launch() || OneLinkCheck.launch() { return }  // in preflight: a window runs nothing of its own (OneRole.swift)
         if SwitchAICheck.launch() || FolderApprovalCheck.launch() || HelperWorkCheck.launch() || GoalsCheck.launch() { return }  // in preflight
         if FrontPageCheck.launch() || ImproveCheck.launch() || ImproveNightCheck.launch() || AccountsCheck.launch() { return }  // in preflight
         if CommandLine.arguments.contains("--test-guards") {
@@ -226,7 +226,8 @@ struct Entry {
         let args = TestWorld.gate(CommandLine.arguments)  // renders and tests never as the real One (TestWorld.swift)
         if let code = Bridge.run(args) ?? DemoSetup.cli(args) { exit(code) }
         DemoSetup.opening()  // One Demo opened by a person: its engine ready, Sam's made-up state fresh
-        if let code = OneRole.cli(args) { exit(code) }  // One --role [owner | window <user@host>] (OneRole.swift)
+        // One --role (OneRole.swift); One --link, what SSH runs on the owner (OneLink.swift)
+        if let code = OneRole.cli(args) ?? LinkRelay.cli(args) { exit(code) }  // One --role [owner | window <user@host>] (OneRole.swift)
         if let code = MyChrome.cli(args) ?? StorageCLI.run(args) ?? RoutineCare.cli(args) { exit(code) }  // brain storage: StorageCLI.swift
         SelectCheck.main(args)  // `--test-select`: a test copy only
         FolderSheetCheck.main(args)  // `--test-folders-fit`: a test copy only

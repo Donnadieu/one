@@ -291,7 +291,6 @@ enum SmoothCheck {
         // only when every try is over. A real slowdown is over every time; on main, 1 push in 3 failed one budget by
         // a hair on a single try (Nov 19-28 2026: keystroke p95 40.2-48.5 of 40, a bot's chat 127-137 of 120 ms).
         let tries = 3
-        func failed(_ checks: [(Bool, String)]) -> [String] { checks.filter(\.0).map(\.1) }
         for n in bots {
             var fails: [String] = []
             for t in 1...tries {
@@ -314,31 +313,7 @@ enum SmoothCheck {
                         n, keys.p50, keys.p95, keys.max, keys.drawnP50, keys.drawnP95, keys.window.burst, keys.window.hitchShare * 100,
                         keys.window.late,
                         keys.window.frames.count))
-                fails = failed([
-                    (keys.p95 > Budget.keyP95, String(format: "bots %d: a keystroke's work p95 %.1f ms (budget %.1f)", n, keys.p95, Budget.keyP95)),
-                    (keys.max > Budget.keyMax, String(format: "bots %d: slowest keystroke %.1f ms (budget %.1f)", n, keys.max, Budget.keyMax)),
-                    (idle.burst > Budget.burst, String(format: "bots %d: a %.1f ms burst while idle (budget %.1f)", n, idle.burst, Budget.burst)),
-                    (
-                        keys.window.burst > Budget.burst,
-                        String(format: "bots %d: a %.1f ms burst while typing (budget %.1f)", n, keys.window.burst, Budget.burst)
-                    ),
-                    (
-                        idle.hitchShare > Budget.hitches,
-                        String(format: "bots %d: %.1f%% hitches while idle (budget %.0f%%)", n, idle.hitchShare * 100, Budget.hitches * 100)
-                    ),
-                    (
-                        keys.window.hitchShare > Budget.hitches,
-                        String(format: "bots %d: %.1f%% hitches while typing (budget %.0f%%)", n, keys.window.hitchShare * 100, Budget.hitches * 100)
-                    ),
-                    (
-                        idle.publishes > Budget.publishes,
-                        String(format: "bots %d: %.0f model changes a second (budget %.0f)", n, idle.publishes, Budget.publishes)
-                    ),
-                    (
-                        n == bots.max() && idle.busy > Budget.idleBusy,
-                        String(format: "bots %d: main thread %.0f%% busy while idle (budget %.0f%%)", n, idle.busy * 100, Budget.idleBusy * 100)
-                    ),
-                ])
+                fails = judge(n, most: n == bots.max(), keys: keys, idle: idle)
                 if fails.isEmpty { break }
                 print("  over budget on try \(t) of \(tries): \(fails.joined(separator: "; "))")
             }
@@ -395,6 +370,37 @@ enum SmoothCheck {
         lines.forEach { print($0) }
         print(ok ? "smooth ok" : "smooth: over budget")
         return ok ? 0 : 1
+    }
+
+    /// What one try's numbers break, with `n` bots (`most`: the most bots measured, where the idle main thread counts).
+    /// Pure, so `--test-smooth-budgets` (SmoothBudgetsCheck.swift) replays real CI numbers through it.
+    static func judge(_ n: Int, most: Bool, keys: Keys, idle: Window) -> [String] {
+        let checks: [(Bool, String)] = [
+            (keys.p95 > Budget.keyP95, String(format: "bots %d: a keystroke's work p95 %.1f ms (budget %.1f)", n, keys.p95, Budget.keyP95)),
+            (keys.max > Budget.keyMax, String(format: "bots %d: slowest keystroke %.1f ms (budget %.1f)", n, keys.max, Budget.keyMax)),
+            (idle.burst > Budget.burst, String(format: "bots %d: a %.1f ms burst while idle (budget %.1f)", n, idle.burst, Budget.burst)),
+            (
+                keys.window.burst > Budget.burst,
+                String(format: "bots %d: a %.1f ms burst while typing (budget %.1f)", n, keys.window.burst, Budget.burst)
+            ),
+            (
+                idle.hitchShare > Budget.hitches,
+                String(format: "bots %d: %.1f%% hitches while idle (budget %.0f%%)", n, idle.hitchShare * 100, Budget.hitches * 100)
+            ),
+            (
+                keys.window.hitchShare > Budget.hitches,
+                String(format: "bots %d: %.1f%% hitches while typing (budget %.0f%%)", n, keys.window.hitchShare * 100, Budget.hitches * 100)
+            ),
+            (
+                idle.publishes > Budget.publishes,
+                String(format: "bots %d: %.0f model changes a second (budget %.0f)", n, idle.publishes, Budget.publishes)
+            ),
+            (
+                most && idle.busy > Budget.idleBusy,
+                String(format: "bots %d: main thread %.0f%% busy while idle (budget %.0f%%)", n, idle.busy * 100, Budget.idleBusy * 100)
+            ),
+        ]
+        return checks.filter(\.0).map(\.1)
     }
 
     struct Keys {

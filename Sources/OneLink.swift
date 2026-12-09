@@ -87,7 +87,9 @@ enum LinkWire {
     }
 
     /// This One's version: both ends must run the same One, or the window says so.
-    static var version: String { BugReport.version }
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+    }
 }
 
 // MARK: - The owner's side: one socket, any number of windows

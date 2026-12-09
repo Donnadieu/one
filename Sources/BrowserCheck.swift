@@ -97,6 +97,7 @@ enum BrowserCheck {
             "1Password: the real steps (CLI, desktop integration, One's check)")
         expect(Env.vars()["OP_CONFIG_DIR"]?.hasPrefix(Env.support.path) == true, "1Password's op gets a settings folder inside the lock")
         ConnectionCheckCheck.run(expect)  // Connected only after a real check passes (EK, Dec 2 2026)
+        MainActor.assumeIsolated { PhoneSetupCheck.run(expect) }  // Connections › Phone: a code to scan (Dec 8 2026)
         VaultUnlockCheck.run(expect)  // Bitwarden unlocked from One's own masked box, never through the chat
         let soul = Persona.soul(assistant: "Ava", user: "EK")
         expect(

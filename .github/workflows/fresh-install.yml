@@ -87,6 +87,9 @@ jobs:
       - name: The real engine answers recent phone messages and lists old ones (one-missed-messages)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/missed-messages-engine-check.sh
+      - name: "Connections › Phone through the real engine's own setup routes (stand-in service): the code, then saved for whoever scanned it; one already set up is never replaced"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/phone-setup-engine-check.sh
       # Was named only on a `[ $CI = 0 ]` line in tools/preflight.sh, which every venue runs with
       # --ci: so the plugin-level check passed while nothing proved the real engine LOADS the guard.
       - name: The real engine loads the browser guard and blocks a visible browser

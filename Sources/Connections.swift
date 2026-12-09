@@ -317,6 +317,7 @@ struct ConnectionsWorld: View {
     nonisolated static func connected() -> [String] {
         var c = ["Files", "Web"] + BackupCard.connectedIDs
         if MyChrome.connected { c.append("Browser") }  // only their Chrome's copy: another hidden browser must leave Connect tappable
+        if Messenger.configured { c.append("Phone") }  // set up by its code (PhoneSetup.swift) or by hand
         // Email and Calendar only after a real check (MailCalendarCheck.swift); a browser Gmail built together too.
         for x in custom() where !c.contains(x.id) && !MailCalendarCheck.browserGoogle(x) { c.append(x.id) }
         for x in mcpConnected(HermesConnections.configured()) where !c.contains(x) { c.append(x) }
@@ -324,7 +325,7 @@ struct ConnectionsWorld: View {
         if UserDefaults.standard.string(forKey: "passwordsWith") != nil { c.append("Passwords") }
         return ConnectionCheck.gate(c)  // shown only while its real check passes (ConnectionCheck.swift)
     }
-    static let soon: Set<String> = ["Phone", "News"]
+    static let soon: Set<String> = ["News"]
     static let how: [String: [String]] = [
         "Email": ["Gmail", "Outlook", "iCloud", "Yahoo", "Mac Mail", "Something else…"],
         "Passwords": ["KeePass", "1Password", "Bitwarden", "Something else…"],
@@ -333,7 +334,6 @@ struct ConnectionsWorld: View {
         "Files": ["This Mac", "Something else…"],
         "Web": ["Built in", "Something else…"],
         "News": ["Something else…"],
-        "Phone": ["Something else…"],
     ]
     static let other = Node(
         id: "Something else", symbol: "plus", line: "Not on the list? Tell me what you use and we'll build it together.", voice: nil)
@@ -552,9 +552,16 @@ struct ConnectionsWorld: View {
                                 ).font(.system(size: 14, weight: .medium)).foregroundStyle(
                                     Color(hex: 0xBFE3CC))
                             }
-                            Button("Disconnect") { disconnect(n.id) }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(
-                                WorldLook.cream.opacity(0.55))
+                            if n.id != "Phone" {  // a phone chat is never taken apart from here (Omar's was made by hand)
+                                Button("Disconnect") { disconnect(n.id) }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(
+                                    WorldLook.cream.opacity(0.55))
+                            }
                         }
+                    }
+                case "off" where n.id == "Phone":  // its code and one line (PhoneSetup.swift)
+                    PhoneSetupCard(name: m.name) {
+                        PhoneSetup.connected(m)
+                        Task { await reload() }
                     }
                 case "off":
                     connectButton(n.id, ConnectFlow.button(n.id, "off", option, checked) ?? n.id)

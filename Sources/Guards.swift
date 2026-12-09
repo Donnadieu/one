@@ -99,15 +99,18 @@ enum SharedGuard {
         var notes: [String] = []
         for f in fresh {
             seen.insert(f.path)
-            guard let root = Shared.paths.first(where: { f.path.hasPrefix($0 + "/") }) else { continue }
-            let room = URL(fileURLWithPath: root).lastPathComponent
+            // Its room and its path in the room, by path parts: the enumerator may name /var as /private/var.
+            let parts = f.resolvingSymlinksInPath().pathComponents
+            let roots = Shared.paths.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().pathComponents }
+            guard let root = roots.first(where: { parts.count > $0.count && Array(parts.prefix($0.count)) == $0 }) else { continue }
+            let room = root.last ?? "shared room"
             if isOff(room) { continue }  // the owner said everyone in this room may see everything
             // Moved back out of the held folder on purpose ("share it anyway"): let it through.
             if released(f, room) { continue }
             guard let t = try? String(contentsOf: f, encoding: .utf8), byMe(t, f) else { continue }
             let hits = copied(t, from: priv)
             guard !hits.isEmpty else { continue }
-            let rel = String(f.path.dropFirst(root.count + 1))
+            let rel = parts.dropFirst(root.count).joined(separator: "/")
             let target = heldCopy(rel, room: room)
             try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             if (try? fm.moveItem(at: f, to: target)) != nil {

@@ -84,6 +84,7 @@ enum LongPasteCheck {
     }
     static func button(_ name: String) -> AXUIElement? {
         let app = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 2)  // a question to our own windows never waits the default 6 s each
         for _ in 0..<10 {
             var wins: CFTypeRef?
             AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &wins)
@@ -109,7 +110,20 @@ enum LongPasteCheck {
             return true
         }
         guard let b = button(name), let p = MessageHistoryClickCheck.screenCenter(b) else { return false }
-        MessageHistoryClickCheck.click(window: w, screenPointTopLeft: p)
+        print("  … a real click on \(name)")
+        // Both events go on the queue first, then the loop delivers them. Sent one at a time, a control that tracks the
+        // mouse after its mouseDown waits inside it for a mouseUp nobody queued yet: on GitHub's Intel runners, the only
+        // ones that let a program read its own buttons, the check hung there until its 280 s alarm (Dec 9 2026).
+        let screenH = (NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first)?.frame.height ?? 0
+        let at = CGPoint(x: p.x - w.frame.origin.x, y: screenH - p.y - w.frame.origin.y)
+        for t: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+            if let e = NSEvent.mouseEvent(
+                with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            {
+                NSApp.postEvent(e, atStart: false)
+            }
+        }
         pump(0.6)
         return true
     }

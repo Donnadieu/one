@@ -362,16 +362,21 @@ final class Engine: @unchecked Sendable {
         return stop
     }
 
-    /// A new background session for a helper.
-    func openSession() async -> String? {
+    /// A new background session for a helper. `dir`: the folder it opens in (a bot's own, BotContext.swift), kept for
+    /// every later load; nil = One's usual folder.
+    func openSession(dir: String? = nil) async -> String? {
         if await ensureStarted() != nil { return nil }
-        let r = await newSession(Engine.workDir)
+        let r = await newSession(dir ?? Engine.workDir)
         guard let res = r["result"] as? [String: Any], let sid = res["sessionId"] as? String else { return nil }
+        if let dir { SessionHomes.set(sid, .init(dir: dir, digest: nil)) }
         lock.lock()
         loaded.insert(sid)
         lock.unlock()
         return sid
     }
+
+    /// The folder a helper's conversation lives in (where it was opened).
+    static func home(_ sid: String) -> String { SessionHomes.dir(sid) ?? workDir }
 
     /// Picks the brain for one conversation (ACP session/set_model), before its first prompt. False if the engine said no.
     func setModel(_ sid: String, _ model: String, timeout: TimeInterval = 8) async -> Bool {
@@ -382,8 +387,9 @@ final class Engine: @unchecked Sendable {
     /// A copy of a conversation (ACP session/fork): checks talk to the copy, never the original.
     func forkSession(_ sid: String) async -> String? {
         if await ensureStarted() != nil { return nil }
-        let r = await call("session/fork", ["sessionId": sid, "cwd": Engine.workDir, "mcpServers": [Any]()], timeout: 120)
+        let r = await call("session/fork", ["sessionId": sid, "cwd": Engine.home(sid), "mcpServers": [Any]()], timeout: 120)
         guard let res = r["result"] as? [String: Any], let new = res["sessionId"] as? String else { return nil }
+        SessionHomes.copy(sid, to: new)
         lock.lock()
         loaded.insert(new)
         lock.unlock()
@@ -397,7 +403,7 @@ final class Engine: @unchecked Sendable {
         let isOpen = loaded.contains(sid)
         lock.unlock()
         if isOpen { return true }
-        guard await loadSession(sid, Engine.workDir) else { return false }
+        guard await loadSession(sid, Engine.home(sid)) else { return false }
         lock.lock()
         loaded.insert(sid)
         lock.unlock()
@@ -414,7 +420,7 @@ final class Engine: @unchecked Sendable {
         let isOpen = loaded.contains(sid)
         lock.unlock()
         if !isOpen {
-            guard await loadSession(sid, Engine.workDir) else { return "error: couldn't pick this job back up" }
+            guard await loadSession(sid, Engine.home(sid)) else { return "error: couldn't pick this job back up" }
             lock.lock()
             loaded.insert(sid)
             lock.unlock()

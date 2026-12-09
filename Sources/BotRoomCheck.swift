@@ -61,15 +61,18 @@ enum BotRoomCheck {
         check("the locked drawer is never read", !lines.contains { $0.text.contains("locked drawer") })
         check("old days stay out of the start context", !lines.contains { $0.text.contains("long ago") })
 
-        let rules = Bots.rules(b, user: "Omar")
-        check("Ascend's start context carries its tagged room line", rules.contains("[Ascend] Decided: X"))
-        check("and its room note line", rules.contains("[Ascend] Open: which client goes first"))
-        check("but not untagged lines or other bots' lines", !rules.contains("untagged line") && !rules.contains("another bot's line"))
-        check("its Rules and Working state are in it", rules.contains("One commit per skill") && rules.contains("Waiting on John's Mac mini"))
-        check("its archived history is not", !rules.contains("An archived history line"))
+        // Since Dec 8 2026 (bloat fix) the room's lines and the working state are no longer pasted into its turns: its
+        // brief (.hermes.md, BotContext.swift) carries its Rules and says where the rest is, and the bot reads it.
+        let brief = BotContext.text(b)
+        check("Ascend's brief carries its Rules", brief.contains("One commit per skill"))
+        check("but not its archived history", !brief.contains("An archived history line"))
         check(
-            "it is told to write new facts to the room with its tag, never to its memory file",
-            rules.contains(BotRoom.memoryFile(b, now: now).path) && rules.contains("[Ascend]") && rules.contains("never in \(Bots.memory(b).path)"))
+            "nor the room's lines or its working state, which it reads from their files",
+            !brief.contains("Decided: X") && !brief.contains("Waiting on John's Mac mini"))
+        check("it is told where its lines are, with its tag", brief.contains("../../memory/") && brief.contains("- [Ascend] "))
+        check(
+            "and to write new facts to the room with its tag, never to its memory file",
+            brief.contains("at the end of today's ../../memory/YYYY-MM-DD.md") && brief.contains("never in memory.md"))
 
         let memBefore = (try? String(contentsOf: Bots.memory(b), encoding: .utf8)) ?? ""
         BotRoom.record(b, "Done: drafted the Jon reply", now: now)
@@ -78,7 +81,7 @@ enum BotRoomCheck {
         check("a new fact from a bot run lands in the room with its tag", roomToday.contains("- [Ascend] Done: drafted the Jon reply"))
         check("and the room's earlier lines are kept", roomToday.contains("- [Ascend] Decided: X") && roomToday.contains("untagged line"))
         check("and never in its memory file", memAfter == memBefore && !memAfter.contains("drafted the Jon reply"))
-        check("and it shows in its own context next time", Bots.rules(b, user: "Omar").contains("[Ascend] Done: drafted the Jon reply"))
+        check("and it's one of its lines next time", BotRoom.lines(b, now: now).contains { $0.text.contains("[Ascend] Done: drafted the Jon reply") })
 
         let fresh = BotInfo(name: "Standup notes", color: "teal", room: "Work", roomPath: room.path, job: "Write my standup")
         Bots.writeCard(fresh, seed: "Kept from the helper \"Standup\": wrote Monday's notes")

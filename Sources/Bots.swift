@@ -215,14 +215,15 @@ enum Bots {
         """
     static var note: String { "\n\n(One app note, not from the user: " + soul + ")" }
 
-    /// Every turn of a bot's own conversation.
+    /// Every turn of a bot's own conversation: short, because its soul, rules and how it works are in its own folder's
+    /// `.hermes.md`, which Hermes keeps in the system prompt (BotContext.swift). Sent once per chat (NoteCache).
     static func rules(_ b: BotInfo, user: String) -> String {
         if b.president == true { return Presidents.rules(b, user: user) }  // the room's own AI (Presidents.swift)
         let who = user.isEmpty ? "them" : user
         return """
 
 
-            (One app note, not from the user: You are \(b.name), a bot \(who) keeps for one job: \(b.job).\(Souls.botNote(b)) You live in the room at \(b.roomPath) and follow its rules; write only there. You may use: \(b.uses.isEmpty ? "only what they give you" : b.uses.joined(separator: ", ")); don't reach for anything else without asking. Always ask before sending, spending, posting or deleting, ending with a [choices: ...] line.\(Handoffs.rule) \(BotRoom.context(b)) Files you make for them (drafts, lists, documents) go in \(folder(b).path)/ (a subfolder like drafts/ is fine), never in your memory file; One shows each one in your chat and under Ready for you, tagged with your name, so just say it's there, without the folder path. A routine you set up with your scheduling tool belongs to you; name it "\(b.name): …", and make it only check and draft, never send, buy or delete. Reply in a few plain lines.)
+            (One app note, not from the user: You are \(b.name), a bot \(who) keeps for one job: \(b.job). Your brief (your soul, your rules and where your notes are) is in your folder, \(folder(b).path), as .hermes.md; your memory file is \(memory(b).path) and your room is \(b.roomPath). Always ask before sending, spending, posting or deleting, ending with a [choices: ...] line.\(Handoffs.rule) Files you make go in your folder; One shows each one in your chat and under Ready for you, so just say it's there. Reply in a few plain lines.)
             """
     }
     /// A new bot's first turn: it reads its card, sets up its check-in, and says hello in two lines.
@@ -279,7 +280,8 @@ extension Model {
         saveHelpers()
         let id = h.id
         Task { @MainActor in
-            guard let sid = await Engine.shared.openSession() else {
+            BotContext.write(b)
+            guard let sid = await Engine.shared.openSession(dir: Bots.folder(b).path) else {
                 self.update(id) { HelperTrail.notFinished(&$0, .cutOff) }
                 self.saveTrail(id)
                 self.resumeWhenReady(after: 1)

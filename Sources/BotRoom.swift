@@ -105,28 +105,6 @@ enum BotRoom {
         return keep.joined(separator: "\n")
     }
 
-    /// What the bot is told about its room on its turns: its rules and working state, the room's lines tagged with
-    /// it, and where new facts go. Changes when the room does, so the notes go again then (NoteCache).
-    static func context(_ b: BotInfo, now: Date = Date()) -> String {
-        let tag = tag(b)
-        let found = lines(b, now: now)
-        let shown = found.suffix(cap).map { l in l.day.isEmpty ? "\(l.text) (\(l.file))" : "\(l.day): \(l.text)" }
-        let how = howItWorks(b)
-        var s = "The room is your only source of truth. "
-        s +=
-            "Your own file \(Bots.memory(b).path) holds only how you work (its ## Rules and a short ## Working state; anything under ## Archive is an old log you never edit)."
-        if !how.isEmpty { s += " Right now it says:\n\(how)\n" }
-        if shown.isEmpty {
-            s += " The room has no lines tagged \(tag) yet."
-        } else {
-            let which = found.count > cap ? "the newest \(cap) of \(found.count)" : "all \(found.count)"
-            s += " What the room says about your job (its lines tagged \(tag), oldest first; \(which)):\n" + shown.joined(separator: "\n") + "\n"
-        }
-        s +=
-            " Write every new fact, decision or result as one line starting \"- \(tag) \" (Done:, Decided:, Learned:, Owe: or Open:) at the end of \(memoryFile(b, now: now).path) (make it with a \"# \(Bots.today(now))\" heading if it's missing; add only, never change an earlier line), never in \(Bots.memory(b).path). There, change only your Working state lines and add a lasting rule they give you under ## Rules."
-        return s
-    }
-
     /// A new fact from the bot, in the room with its tag: one line at the end of today's room memory file.
     static func record(_ b: BotInfo, _ fact: String, now: Date = Date()) {
         let f = fact.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")

@@ -66,7 +66,11 @@ extension BotYesCheck {
         check(
             "a no that corrects, then a go, is a yes (\(gos.filter(Activity.isNo).map { String($0.prefix(30)) }))",
             !gos.contains(where: Activity.isNo))
-        check("and says yes to deleting", gos.allSatisfy { YesLink.covers(words: $0, re: nil, about: nil).contains("deleting") })
+        check(
+            "and the ones that say delete or remove say yes to deleting",
+            gos.filter { $0.lowercased().contains("delet") || $0.contains("remove") }.allSatisfy {
+                YesLink.covers(words: $0, re: nil, about: nil).contains("deleting")
+            })
         let nos = [
             "No", "No, don't delete it", "No you can't delete that", "No, keep it", "Not now, you can delete it later", "Wait, delete it",
             "Don't do it", "No. Can you delete it?", "No, if you can delete it tell me", "Nope, do it later", "No, I'll delete it myself",

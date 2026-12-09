@@ -32,6 +32,15 @@ from hermes_cli.config import load_config  # noqa: E402
 check("and Hermes reads prepared compaction as on", (load_config().get("compression") or {}).get("prepare_ahead") in (True, "true"),
       load_config().get("compression"))
 check("its agent reads that key", "prepare_ahead=is_truthy_value(cfg.get(\"prepare_ahead\")" in open("agent/agent_init.py").read())
+# Omar's compaction settings (Dec 8 2026), as One sets them (PromptRefresh.compaction): Hermes takes each one.
+init = open("agent/agent_init.py").read()
+settings = re.findall(r'\("(\w+)", "(\d+)", \[', src)
+check(f"One sets four compaction settings ({len(settings)})", len(settings) == 4)
+for key, value in settings:
+    code, out = hermes("config", "set", f"compression.{key}", value)
+    got = (load_config().get("compression") or {}).get(key)
+    check(f"`config set compression.{key} {value}` works and reads back", code == 0 and str(got) == value, (out[-200:], got))
+    check(f"its agent reads compression.{key}", f'cfg.get("{key}"' in init)
 check("One's refresh command is Hermes's own (%s)" % " ".join(refresh), refresh == ["sessions", "refresh-prompts"])
 code, out = hermes(*refresh, "--json")
 first = json.loads(out.strip().splitlines()[-1]) if code == 0 and out.strip() else {}

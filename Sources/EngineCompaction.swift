@@ -17,10 +17,28 @@ enum PromptRefresh {
     nonisolated(unsafe) static var run: @Sendable ([String]) async -> (Int32, String) = { await hermesRun($0) }
     static let command = ["sessions", "refresh-prompts"]
 
-    /// `config set` calls that turn prepared compaction on; none when it already is.
+    /// Omar's compaction settings (Dec 8 2026), each with the value Hermes ships. Chats compact at 250,000 tokens, the
+    /// first turns aren't kept whole forever, a chat idle an hour is shortened before its next turn, and old tool output
+    /// is pruned once a chat passes 48,000 tokens. A key is set only while missing or at the shipped value, so a value
+    /// someone chose on purpose is never overwritten.
+    static let compaction: [(key: String, value: String, shipped: [String])] = [
+        ("threshold_tokens", "250000", ["null", "~", ""]),
+        ("protect_first_n", "0", ["3"]),
+        ("idle_compact_after_seconds", "3600", ["0"]),
+        ("proactive_prune_tokens", "48000", ["0"]),
+    ]
+
+    /// `config set` calls that turn prepared compaction on and apply Omar's compaction settings; none when already set.
     static func configFixes(_ cfg: String) -> [[String]] {
-        FrontPage.value(["compression", "prepare_ahead"], in: cfg)?.lowercased() == "true"
-            ? [] : [["config", "set", "compression.prepare_ahead", "true"]]
+        var out: [[String]] = []
+        if FrontPage.value(["compression", "prepare_ahead"], in: cfg)?.lowercased() != "true" {
+            out.append(["config", "set", "compression.prepare_ahead", "true"])
+        }
+        for s in compaction {
+            let now = FrontPage.value(["compression", s.key], in: cfg)?.lowercased()
+            if now == nil || s.shipped.contains(now ?? "") { out.append(["config", "set", "compression.\(s.key)", s.value]) }
+        }
+        return out
     }
 
     /// Before every engine start (`ensureEngine`).

@@ -281,6 +281,11 @@ enum HelperStress {
             print("   [\(at())] \(m.helpers.filter { $0.state == "done" }.count) done")
             check("the short jobs finished with their real reply", shortDone)
             print("3. the engine is killed mid-run")
+            // A busy runner (CI, Dec 8 2026): a job's last words are already on their way when the engine dies, and
+            // One hasn't read them yet. E01 ends while One is held for 2 s; then the engine is killed.
+            m.spawnHelper(title: "E01", task: "STRESSJOB E01 secs=1")
+            _ = await wait(10) { m.helpers.first { $0.title == "E01" }.map { m.pulses[$0.id]?.stepOpen == true } ?? false }
+            Thread.sleep(forTimeInterval: 2)
             let working = m.helpers.filter { $0.state == "working" }
             let cut = working.map(job)
             check("long jobs are still at work (\(working.count))", working.count > 30)

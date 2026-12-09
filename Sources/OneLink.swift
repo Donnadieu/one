@@ -253,7 +253,7 @@ enum LinkRelay {
     static func cli(_ args: [String]) -> Int32? {
         guard args.contains("--link") else { return nil }
         signal(SIGPIPE, SIG_IGN)
-        guard let fd = Optional<Int32>.none else {  // RED: the relay doesn't reach the owner yet
+        guard let fd = LinkWire.connect(LinkWire.socketPath()) else {
             if let d = LinkWire.encode(["t": "error", "why": "no-owner"]) { _ = LinkWire.writeAll(STDOUT_FILENO, d) }
             return 3
         }

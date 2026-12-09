@@ -165,6 +165,17 @@ enum Tidy {
             it.reason = "a program is working in it"
             return it
         }
+        // A repo other workspaces are made from (their .git points into its .git/worktrees) stays while they're there.
+        if let wt = git(path, ["worktree", "list", "--porcelain"]).out {
+            let others = wt.components(separatedBy: "\n\n").filter { b in
+                guard let first = b.split(separator: "\n").first, first.hasPrefix("worktree ") else { return false }
+                return HelperRepos.norm(String(first.dropFirst(9))) != path && !b.contains("\nprunable")
+            }
+            if !others.isEmpty {
+                it.reason = "\(others.count) other workspace\(others.count == 1 ? " is" : "s are") made from it"
+                return it
+            }
+        }
         if Date().timeIntervalSince(lastUsed(path)) < p.recent {
             it.reason = "used in the last day"
             return it

@@ -230,6 +230,7 @@ check "every guard named there exists; the ones with none yet are counted" /usr/
 mine && /usr/bin/python3 tools/corrections-index-check.py 2>/dev/null | tail -1 | sed 's/^/    /'
 
 check "skill evals (self-improvement): a good plan passes, a forbidden plan fails on its check alone, \"don't\" isn't a plan, the swap test names what works on one harness only" /usr/bin/python3 tools/skill-evals-check.py
+check "CI: a check whose parts never got a GitHub Mac runs again (runner-retry.yml): dropped parts (no runner, no steps) run again up to twice; a part that ran and failed or timed out stays red; cancelled and green runs left alone" /usr/bin/python3 tools/runner-retry-check.py
 part 2 "Push to talk: a second press never gets the first one's late words; nothing back but speech heard: Apple's server once"
 mkdir -p "$T/ls"
 check "a late final or cancel of an earlier press is dropped; what letting go does; his words never in the log" bash -c "ONE_SUPPORT_DIR=$T/ls $TBIN --test-listener | tee $T/ls/out.txt | grep -q '^listener ok'"

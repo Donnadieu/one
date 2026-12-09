@@ -1,0 +1,32 @@
+name: runner-retry
+# Goal: a check that never ran is run again, not left red.
+#
+# GitHub's macOS arm64 pool is short (Dec 2026). A job can wait about 17 minutes and then be dropped: "The job was not
+# acquired by Runner of type hosted even after multiple attempts", 0 steps, no runner. No test ran, yet the run reads
+# as failed and main turns red (main's run 48426330537, 0.9.178, Dec 9 2026). When `check` or `smooth` ends failed,
+# this reads its jobs and, only if every failed job is one that never got a runner, runs those jobs again (the same
+# run, a new attempt, so still one run per commit), at most twice. A job that ran and failed or ran out of time is a
+# real red and is never run again. The rule lives in tools/runner-retry.py, checked by tools/runner-retry-check.py.
+# Linux, one small step: it never waits for a Mac itself. It reads only GitHub's API, never the run's code.
+on:
+  workflow_run:
+    workflows: [check, smooth]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the dropped jobs again (never a real red)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: timeout 120 python3 tools/runner-retry.py "$RUN_ID"

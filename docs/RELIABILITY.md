@@ -50,7 +50,7 @@ person's own Mac, not about a server One's team operates.
   instead of a fixed 15/30 minutes; the saved conversation is waited for
   through a slow restart (`Engine.loadPatience`, only "not_found" counts as
   gone) instead of being replaced by a new one.
-- **Routine reports never spam** (0.9.175, `RoutineInbox.swift`): each routine run is looked at once
+- **Routine reports never spam** (0.9.177, `RoutineInbox.swift`): each routine run is looked at once
   (`routines/inbox.json`), so it makes at most one Ready for you card and one Mac notification; empty runs make
   neither; a first launch files nothing from before; runs from while One was off land with no notification;
   several landing together share one notification line; none while One is in front. A notification click goes

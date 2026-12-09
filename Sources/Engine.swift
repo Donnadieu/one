@@ -116,6 +116,7 @@ final class Engine: @unchecked Sendable {
     private var starting: Task<String?, Never>?
     /// Starts the engine once; anyone who asks while it's starting waits for that same start.
     func ensureStarted() async -> String? {
+        guard OneRole.mayRun("engine") else { return OneRole.windowNote }  // the engine runs on the owner (OneRole.swift)
         if running { return nil }
         lock.lock()
         if let t = starting {
@@ -183,6 +184,7 @@ final class Engine: @unchecked Sendable {
     /// Every start goes through here (launch, a folder change, a new model, a crash), so One always knows
     /// when it's getting ready and when it's ready again.
     func start() async -> String? {
+        guard OneRole.mayRun("engine") else { return OneRole.windowNote }  // the engine runs on the owner (OneRole.swift)
         onPhase?(.starting)
         lock.lock()
         generation += 1

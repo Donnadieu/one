@@ -21,6 +21,9 @@ extension Model {
 
     /// Started once at launch (App.swift), and by `--test-idle` so the idle cost it measures includes them.
     func startTending() {
+        // A window onto another Mac's One looks after nothing of its own: routines, learning, folders and backups are
+        // the owner's (OneRole.swift; the window's own view of them comes over the link).
+        guard OneRole.mayRun("tending") else { return }
         // Each room to its own private GitHub copy; only a failure is ever said, as One's own line (GitHubBackup.swift).
         GitHubBackup.notice = { t in Task { @MainActor in Model.shared.enqueue(.line(bubble: t, spoken: t)) } }
         GitHubBackup.loop()

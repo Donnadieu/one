@@ -372,6 +372,7 @@ extension BrainIndex {
 
     /// Called once when the person's One opens. Never on the main thread, never in a command-line run.
     static func start() {
+        guard OneRole.mayRun("brain index") else { return }  // the brain lives with the owner (OneRole.swift)
         guard !Env.commandLine else { return }
         Task.detached(priority: .utility) {
             watch()

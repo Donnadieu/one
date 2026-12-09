@@ -112,6 +112,7 @@ enum ConnectionCheck {
 
     /// The hourly look while One is open: a connection that broke is said once, in plain words.
     static func loop() {
+        guard OneRole.mayRun("connection checks") else { return }  // the owner checks its own connections (OneRole.swift)
         guard !Env.selfTest else { return }
         Task.detached(priority: .utility) {
             try? await Task.sleep(for: .seconds(20))

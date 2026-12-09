@@ -95,11 +95,6 @@ extension Model {
         }
     }
 
-    func openShelf(_ id: UUID) {
-        openedShelf = id
-        if let k = shelf.firstIndex(where: { $0.id == id }) { shelf[k].fresh = false }
-        if let h = helpers.first(where: { $0.shelfID == id }) { markSeen(h.id) }  // its card opened: the helper's been seen
-    }
     func removeShelf(_ id: UUID) {
         if openedShelf == id { openedShelf = nil }
         if let it = shelf.first(where: { $0.id == id }) {
@@ -400,7 +395,9 @@ extension Model {
         if !pics.isEmpty { tags.append("🖼 " + (pics.count == 1 ? "1 picture" : "\(pics.count) pictures")) }
         tags += docs.map { "📄 " + $0.name }
         var forEngine = t
-        if let ref { forEngine += "\n\n(This is about \"\(ref.title)\". Read it first: \(ref.url.path))" }
+        if let ref {
+            forEngine += RoutineInbox.answering(ref.title, ref.url) ?? "\n\n(This is about \"\(ref.title)\". Read it first: \(ref.url.path))"
+        }
         if !docs.isEmpty {
             forEngine += "\n\n(I'm sharing these files. Copies are saved here and you can open them:"
             for d in docs {

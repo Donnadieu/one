@@ -110,7 +110,7 @@ enum BotRoute {
     static func shown(_ shelf: [ShelfItem], bots: [Helper]) -> [ShelfItem] { shown(shelf, hiding: privateBots(bots)) }
     /// The files in a bot's own chat, newest first.
     static func chatFiles(_ shelf: [ShelfItem], bot: UUID) -> [ShelfItem] {
-        shelf.filter { $0.bot == bot }.sorted { $0.made > $1.made }
+        shelf.filter { $0.bot == bot && $0.routine == nil }.sorted { $0.made > $1.made }  // its routine's reports are in its chat
     }
     @MainActor static var hidden: Set<UUID> = []  // private rooms' bots, read with each shelf scan
 

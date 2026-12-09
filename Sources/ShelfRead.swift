@@ -3,6 +3,15 @@ import SwiftUI
 // MARK: - Ready for you: "Mark all read" clears every new dot on the shelf in one tap.
 
 extension Model {
+    /// A card was tapped: it's read; a routine's report also rides along with the next message (RoutineInbox.swift).
+    func openShelf(_ id: UUID) {
+        if let k = shelf.firstIndex(where: { $0.id == id }) {
+            shelf[k].fresh = false
+            if openRoutineCard(shelf[k]) { return }  // a bot's routine: its chat (RoutineInbox.swift)
+        }
+        openedShelf = id
+        if let h = helpers.first(where: { $0.shelfID == id }) { markSeen(h.id) }  // its card opened: the helper's been seen
+    }
     /// Every card on the shelf is read, and every finished helper behind one counts as seen.
     func markShelfRead() {
         guard shelf.contains(where: \.fresh) else { return }

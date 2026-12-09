@@ -89,6 +89,7 @@ final class Model: ObservableObject {
         fresh.forEach { routineSeen.insert($0.path) }
         guard routineStarted else {
             routineStarted = true
+            fileRoutineReports(alert: false)  // runs from while One was off: on Ready for you, quietly (RoutineInbox.swift)
             return
         }  // don't replay old results at launch
         for f in fresh.sorted(by: { $0.path < $1.path }) {
@@ -99,6 +100,7 @@ final class Model: ObservableObject {
             Floater.shared.note(body.hasPrefix("It didn't work.") ? "\(title) didn't work." : "\(title) is done.")
             enqueue(.line(bubble: "**\(title)**\n\n\(body)", spoken: body))  // after whatever is being said, never into it
         }
+        fileRoutineReports(alert: true)  // each one with something to say: a card on Ready for you (RoutineInbox.swift)
         reviveRoutines()
         tendRoutineCare()  // a failed routine gets a fixer; a missing sign-in gets ONE needs-you item (RoutineCareTend.swift)
         tendSouls()  // the recipe in each room, bots' routines with their soul, one "needs a soul" item a day at most

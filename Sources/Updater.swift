@@ -420,7 +420,11 @@ final class UpdateAlerts: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        Task { @MainActor in Model.shared.showUpdate() }
+        let id = response.notification.request.identifier
+        Task { @MainActor in
+            let m = Model.shared
+            if !m.openReadyAlert(id) { m.showUpdate() }  // a routine's card on Ready for you (RoutineInbox.swift)
+        }
         completionHandler()
     }
 }

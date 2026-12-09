@@ -109,6 +109,7 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if BlockedAskCheck.launch() || KeepAwakeCheck.launch() || ProgressCheck.launch() || ShelfSearchCheck.launch() || PanelRun.launch() { return }
+        if RoutineInboxCheck.launch() { return }  // in preflight
         if SwitchAICheck.launch() || FolderApprovalCheck.launch() || HelperWorkCheck.launch() || GoalsCheck.launch() { return }  // in preflight
         if FrontPageCheck.launch() || ImproveCheck.launch() || ImproveNightCheck.launch() || AccountsCheck.launch() { return }  // in preflight
         if CommandLine.arguments.contains("--test-guards") {

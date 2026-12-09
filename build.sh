@@ -57,7 +57,9 @@ OBJC=(); while IFS= read -r l; do OBJC+=("$l"); done < <(tools/objc.sh build/obj
 SRC=(); for f in Sources/*.swift; do SRC+=("$PWD/$f"); done
 T0=$(date +%s)
 # ONE_ARCH: the chip it is built for. Apple silicon (arm64) for every release and Mac; the pull request check sets
-# x86_64 to run on GitHub's Intel Macs, whose queue moves while the arm64 one sits for hours (Dec 8 2026).
+# x86_64 to run on the Intel Macs GitHub hosts, whose queue moves while the arm64 one sits for hours (Dec 8 2026).
+# No apostrophes in these lines: the look-only guard reads this file as shell, and one more quote mark flips which
+# of its lines it takes as quoted text (tools/look-only-check.py, Dec 9 2026).
 swiftc "${OPT[@]}" -parse-as-library -target "${ONE_ARCH:-arm64}-apple-macosx14.0" \
   -framework SwiftUI -framework AppKit -framework Speech -framework Carbon -framework EventKit -framework UserNotifications -framework IOKit \
   -framework ServiceManagement -swift-version 5 "${OBJC[@]}" "${SRC[@]}" -o "$OUT"

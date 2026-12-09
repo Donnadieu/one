@@ -187,10 +187,17 @@ enum HiddenBrowserCheck {
         print("  macOS sent that launch to the hidden browser: \(reused ? "yes" : "no, it started their Chrome")")
         var frontAfter = false
         var hiddenOrBackground = true
+        // One hides it within a second; GitHub's Intel Macs (the check's runners since Dec 9 2026) are slower to hand
+        // the launch over, and were seen with it in front just past the second: Intel gets two.
+        #if arch(x86_64)
+            let grace = 2.0
+        #else
+            let grace = 1.0
+        #endif
         let t = Date()
         while Date().timeIntervalSince(t) < 4 {
             HiddenBrowser.tend(idle: false)
-            if Date().timeIntervalSince(t) > 1, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { frontAfter = true }
+            if Date().timeIntervalSince(t) > grace, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { frontAfter = true }
             try? await Task.sleep(for: .milliseconds(100))
         }
         if let r = NSRunningApplication(processIdentifier: pid), r.activationPolicy == .regular, !r.isHidden { hiddenOrBackground = false }
@@ -202,7 +209,9 @@ enum HiddenBrowserCheck {
         if reused, NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular {
             // It's a normal app now: once nothing uses it, One closes it politely so it starts again fresh.
             let u = Date()
-            while Date().timeIntervalSince(u) < 25 && kill(pid, 0) == 0 {
+            // A deadline, not a delay: 20 s stuck (dockGrace), then Browser.close, then SIGTERM 15 s later if it's still
+            // there. 25 s wasn't enough on a busy Intel runner (Dec 9 2026); it ends the moment the browser is gone.
+            while Date().timeIntervalSince(u) < 45 && kill(pid, 0) == 0 {
                 HiddenBrowser.tend(idle: true)
                 try? await Task.sleep(for: .milliseconds(250))
             }

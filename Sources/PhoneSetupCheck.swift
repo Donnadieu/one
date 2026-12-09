@@ -75,11 +75,12 @@ enum PhoneSetupCheck {
         var dones = 0
         s.stage = .idle
         s.begin(name: "Nova") { dones += 1 }
-        wait(3) { s.stage == .scan(link) }
+        // Deadlines, not delays: each wait ends the moment its answer is in (a busy Intel runner missed 3 s, Dec 9 2026).
+        wait(15) { s.stage == .scan(link) }
         expect(s.stage == .scan(link) && runs == ["Nova"], "phone: tapping Phone shows the code (the chat named after the assistant)")
         s.begin(name: "Nova") { dones += 1 }
         expect(runs.count == 1, "phone: tapping it again keeps the same code, no second setup")
-        wait(5) { s.stage == .done }
+        wait(15) { s.stage == .done }
         expect(s.stage == .done && dones == 1, "phone: once it's set up, the tile is told once")
         expect(ConnectionsWorld.connected().contains("Phone"), "phone: …and it shows Connected")
         expect(stages.contains(.starting) && stages.last == .done, "phone: a code is on its way, then shown, then connected")
@@ -95,11 +96,11 @@ enum PhoneSetupCheck {
         PhoneSetup.command = { _ in ("/bin/sh", ["-c", "echo '{\"status\": \"scan\", \"link\": \"\(link)\"}'; exit 1"]) }
         s.stage = .idle
         s.begin(name: "Nova") {}
-        wait(3) { s.stage == .failed(PhoneSetup.failLine) }
+        wait(15) { s.stage == .failed(PhoneSetup.failLine) }
         expect(s.stage == .failed(PhoneSetup.failLine), "phone: the setup stopped without a word: no dead code left up")
         PhoneSetup.command = { _ in ("/bin/sh", ["-c", "echo '{\"status\": \"expired\"}'"]) }
         s.again(name: "Nova")
-        wait(3) { s.stage == .expired }
+        wait(15) { s.stage == .expired }
         expect(s.stage == .expired && PhoneSetup.expiredLine == "That code ran out.", "phone: a code that ran out says so")
         expect(!ConnectionsWorld.connected().contains("Phone"), "phone: …and it isn't connected")
 
@@ -107,7 +108,7 @@ enum PhoneSetupCheck {
         let m = Model.shared
         let before = m.bubbles.count
         PhoneSetup.connected(m)
-        wait(3) { m.bubbles.count > before }
+        wait(15) { m.bubbles.count > before }
         expect(
             m.bubbles.last.map { !$0.fromMe && $0.text == PhoneSetup.doneLine } == true,
             "phone: the assistant says \"Your phone is set up. Text me anytime.\"")

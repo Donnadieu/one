@@ -210,3 +210,6 @@ jobs:
           grep -n -A12 -E "⚠|✗|failed|Error|exited [0-9]+" "$L" | cut -c1-400 | tail -150
           echo "--- last lines"
           tail -30 "$L"
+      - name: A move whose code landed on the pin but whose installer failed a finishing step is finished (a fake engine)
+        if: ${{ !cancelled() }}
+        run: tools/engine-move-retry-check.sh

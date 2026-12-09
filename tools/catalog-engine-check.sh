@@ -31,8 +31,16 @@ fails=0
 ok() { echo "  ✓ $1"; }
 no() { echo "  ✗ $1"; fails=$((fails + 1)); }
 run() { HERMES_HOME="$W/home" perl -e 'alarm 120; exec @ARGV' "$H" "$@" 2>&1; }
-# The `hermes <word> <word>` commands in One's ask (its Swift source), e.g. `hermes connectors list`.
-cmds=$(grep -oE '`hermes [a-z-]+( [a-z-]+)?' Sources/ConnectionsHermes.swift | tr -d '`' | sort -u)
+# A fresh engine loads its parts on its first real command; `--help` before that can fail on a missing module
+# (ruamel, CI Dec 8 2026), so the real commands run first and each command's own check comes after.
+out=$(run connectors list)
+if grep -qi "^notion" <<<"$out"; then ok "\`hermes connectors list\` lists $(echo "$out" | grep -c .) connectors, Notion among them"; else no "\`hermes connectors list\` didn't list Notion: $(echo "$out" | tail -3)"; fi
+out=$(run plugins search calendar --json)
+if echo "$out" | grep -q "{"; then ok "\`hermes plugins search\` answers"; else no "\`hermes plugins search\` failed: $(echo "$out" | tail -3)"; fi
+out=$(run mcp list)
+if echo "$out" | grep -q "openart" && echo "$out" | grep -q "monarch"; then ok "the servers One shows are the ones Hermes lists (openart, monarch)"; else no "\`hermes mcp list\`: $(echo "$out" | tail -5)"; fi
+# The `hermes <word> <word>` commands in One's ask (its Swift source, comments left out), e.g. `hermes connectors list`.
+cmds=$(grep -vE '^\s*//' Sources/ConnectionsHermes.swift | grep -oE '`hermes [a-z-]+( [a-z-]+)?' | tr -d '`' | sort -u)
 [ -n "$cmds" ] || no "no hermes command found in One's ask (Sources/ConnectionsHermes.swift)"
 while read -r c; do
   [ -n "$c" ] || continue
@@ -43,11 +51,5 @@ while read -r c; do
     no "\`$c\` (named in One's ask) isn't on the pinned engine: $(echo "$out" | tail -2)"
   fi
 done <<<"$cmds"
-out=$(run connectors list)
-if echo "$out" | grep -qi "^notion"; then ok "\`hermes connectors list\` lists $(echo "$out" | grep -c .) connectors, Notion among them"; else no "\`hermes connectors list\` didn't list Notion: $(echo "$out" | tail -3)"; fi
-out=$(run plugins search calendar --json)
-if echo "$out" | grep -q "{"; then ok "\`hermes plugins search\` answers"; else no "\`hermes plugins search\` failed: $(echo "$out" | tail -3)"; fi
-out=$(run mcp list)
-if echo "$out" | grep -q "openart" && echo "$out" | grep -q "monarch"; then ok "the servers One shows are the ones Hermes lists (openart, monarch)"; else no "\`hermes mcp list\`: $(echo "$out" | tail -5)"; fi
 if [ "$fails" = 0 ]; then echo "catalog engine ok"; else echo "catalog engine: $fails failed"; fi
 exit "$fails"

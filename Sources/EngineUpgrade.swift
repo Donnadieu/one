@@ -89,7 +89,15 @@ enum EngineUpgrade {
         restore.standardError = FileHandle.nullDevice
         try? restore.run()
         restore.waitForExit()
-        let err = await Installer.run { _, line in progress(line) }
+        var err = await Installer.run { _, line in progress(line) }
+        if let first = err, installed == to {
+            // The code landed on the pin but a finishing step failed (Hermes 1.0 rebuilds its web screen after the
+            // code; on a busy Mac that sometimes fails). Hermes owes that step at the engine's next start, in front of
+            // the first chat, and One would never move again (the engine is on the pin): its installer finishes it now
+            // (tools/engine-move-retry-check.sh).
+            log("engine on \(to.prefix(10)) but the installer said \(first); running it once more")
+            err = await Installer.run { _, line in progress(line) }
+        }
         let now = installed
         if err == nil, now == to {
             log("engine moved to \(to.prefix(10)); recipes retired: \(await retireDroppedRecipes())")
@@ -99,6 +107,10 @@ enum EngineUpgrade {
         log("engine move failed: \(why)")
         _ = Installer.applyOverlay()  // whatever engine is there keeps One's patches
         _ = Installer.hooksReport()
+        if now == to {
+            return
+                "I updated my engine, but one of its finishing steps didn't complete (\(why)). Everything keeps working; it finishes that step by itself the next time it starts."
+        }
         return "I couldn't update my engine this time (\(why)). Everything keeps working on the one I have; I'll try again next time One opens."
     }
 

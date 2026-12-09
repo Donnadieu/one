@@ -166,7 +166,11 @@ enum Tidy {
             return it
         }
         // A repo other workspaces are made from (their .git points into its .git/worktrees) stays while they're there.
-        if let wt = git(path, ["worktree", "list", "--porcelain"]).out {
+        // Only a repo's own checkout (`.git` a folder): inside a workspace, git lists its parent and siblings too.
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path + "/.git", isDirectory: &isDir), isDir.boolValue,
+            let wt = git(path, ["worktree", "list", "--porcelain"]).out
+        {
             let others = wt.components(separatedBy: "\n\n").filter { b in
                 guard let first = b.split(separator: "\n").first, first.hasPrefix("worktree ") else { return false }
                 return HelperRepos.norm(String(first.dropFirst(9))) != path && !b.contains("\nprunable")

@@ -368,7 +368,7 @@ final class Engine: @unchecked Sendable {
         if await ensureStarted() != nil { return nil }
         let r = await newSession(dir ?? Engine.workDir)
         guard let res = r["result"] as? [String: Any], let sid = res["sessionId"] as? String else { return nil }
-        if let dir { SessionHomes.set(sid, .init(dir: dir, digest: nil)) }
+        if let dir { SessionHomes.set(sid, .init(dir: dir, digest: nil, started: Date())) }
         lock.lock()
         loaded.insert(sid)
         lock.unlock()

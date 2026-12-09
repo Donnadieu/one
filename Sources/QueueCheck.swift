@@ -86,7 +86,9 @@ extension HelperStress {
         Task { await m.send("STRESSLONG n=10 secs=5") }
         _ = await wait(15) { m.turnStarted }
         print("   [\(at())] the reply is streaming")
-        for (t, s) in [("Q1", "0.4"), ("Q2", "0.6"), ("Q3", "0.8")] { m.spawnHelper(title: t, task: "STRESSJOB \(t) secs=\(s)") }
+        // Q3 ends first and Q1 last: they finish in another order than they started, as on a busy runner (Dec 9 2026,
+        // #243's part 4: 0.4, 0.6 and 0.8 s finished out of order there).
+        for (t, s) in [("Q1", "0.8"), ("Q2", "0.6"), ("Q3", "0.4")] { m.spawnHelper(title: t, task: "STRESSJOB \(t) secs=\(s)") }
         func h(_ t: String) -> Helper? { m.helpers.first { $0.title == t } }
         _ = await wait(10) { ["Q1", "Q2", "Q3"].allSatisfy { h($0)?.state == "done" } }
         print("   [\(at())] Q1, Q2, Q3 finished")

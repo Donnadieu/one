@@ -217,6 +217,16 @@ enum HiddenBrowserCheck {
             }
             check(kill(pid, 0) != 0, "a hidden browser macOS made a normal app is closed once nothing uses it")
             print("  … closed once idle: \(kill(pid, 0) != 0)")
+            if kill(pid, 0) == 0 {  // what kept it open, so a failure names its cause
+                let p = HiddenBrowser.port(HiddenBrowser.args(pid))
+                let t = Date().timeIntervalSince1970
+                print(
+                    "  … why not: ours \(HiddenBrowser.isOurs(pid)), stuck since \(HiddenBrowser.stuck[pid].map { String(format: "%.0f s", Date().timeIntervalSince($0)) } ?? "never"), "
+                        + "policy \(NSRunningApplication(processIdentifier: pid)?.activationPolicy.rawValue ?? -1), port \(p.map(String.init) ?? "none"), "
+                        + "routines at work \(Routines.inFlight().count), human check \(HumanCheck.active != nil), "
+                        + "closed this hour \(p.map { q in BrowserRestarts.load().contains { $0.port == q && $0.why == "dock" && t - $0.at < 3600 } } ?? false)"
+                )
+            }
         }
         // Tidy up: the hidden browser and any Chrome that launch started.
         say("tidying up")

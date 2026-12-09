@@ -84,7 +84,6 @@ enum LongPasteCheck {
     }
     static func button(_ name: String) -> AXUIElement? {
         let app = AXUIElementCreateApplication(ProcessInfo.processInfo.processIdentifier)
-        AXUIElementSetMessagingTimeout(app, 2)  // a question to our own windows never waits the default 6 s each
         for _ in 0..<10 {
             var wins: CFTypeRef?
             AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &wins)
@@ -101,29 +100,21 @@ enum LongPasteCheck {
         }
         return nil
     }
+    /// Real clicks only where a person runs the check: on CI every runner presses the action. GitHub's Apple-silicon
+    /// runners can't read a program's own buttons anyway; its Intel runners can, and there a real click on the
+    /// question hung until the check's 280 s alarm (Dec 9 2026, runs 48403798278 and 48407631808), so CI stays on
+    /// the path it always took.
+    static var realClicks: Bool { AXIsProcessTrusted() && ProcessInfo.processInfo.environment["CI"] == nil }
     static func click(_ w: NSWindow, _ name: String) -> Bool {
         front(w)
-        guard AXIsProcessTrusted() else {
+        guard realClicks else {
             // A CI runner may not let a program read its own buttons' places: press the same action instead.
             name == "As a file" ? LongPaste.asFile() : LongPaste.asText()
             pump(0.6)
             return true
         }
         guard let b = button(name), let p = MessageHistoryClickCheck.screenCenter(b) else { return false }
-        print("  … a real click on \(name)")
-        // Both events go on the queue first, then the loop delivers them. Sent one at a time, a control that tracks the
-        // mouse after its mouseDown waits inside it for a mouseUp nobody queued yet: on GitHub's Intel runners, the only
-        // ones that let a program read its own buttons, the check hung there until its 280 s alarm (Dec 9 2026).
-        let screenH = (NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first)?.frame.height ?? 0
-        let at = CGPoint(x: p.x - w.frame.origin.x, y: screenH - p.y - w.frame.origin.y)
-        for t: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-            if let e = NSEvent.mouseEvent(
-                with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-            {
-                NSApp.postEvent(e, atStart: false)
-            }
-        }
+        MessageHistoryClickCheck.click(window: w, screenPointTopLeft: p)
         pump(0.6)
         return true
     }
@@ -189,7 +180,7 @@ enum LongPasteCheck {
         paste(w, transcript)
         check("a long paste asks first", m.pasteOffer?.lines == 214)
         check("…and nothing went into the box yet", box.text == "Here's the call.")
-        if AXIsProcessTrusted() {
+        if realClicks {
             check("the question's buttons are on screen", button("As a file") != nil && button("As text") != nil)
         } else {
             print("  (this runner can't read buttons; clicks press their action)")

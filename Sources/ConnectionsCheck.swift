@@ -180,10 +180,35 @@ enum ConnectionsSwitchCheck {
         }
     }
 
-    /// The live window as drawn, saved as a picture; nil when nothing could be drawn.
-    static func shot(_ w: NSWindow, _ name: String) -> NSBitmapImageRep? {
+    /// The window once the switch has finished drawing: its header and row of ways stay the same across two pictures
+    /// 0.15 s apart (the fades take 0.25 to 0.3 s; the orb in the middle never stops, so only those rows are compared).
+    /// A picture taken the moment the click was answered caught the fade half done, or the one before it on a busy
+    /// runner (Dec 9 2026: "3-Calendar" still showed Passwords, header 1 px changed).
+    static func settledShot(_ w: NSWindow, _ name: String) -> NSBitmapImageRep? {
+        func rows(_ r: NSBitmapImageRep) -> Set<Int> {
+            let h = r.pixelsHigh
+            return light(r, 0..<(h / 4)).union(light(r, (h * 3 / 4)..<h).map { -$0 - 1 })
+        }
+        pump(0.3)
+        let by = Date().addingTimeInterval(5)
+        var prev = picture(w).map(rows)
+        while Date() < by {
+            pump(0.15)
+            let now = picture(w).map(rows)
+            if now != nil && now == prev { break }
+            prev = now
+        }
+        return shot(w, name)
+    }
+    static func picture(_ w: NSWindow) -> NSBitmapImageRep? {
         guard let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return nil }
         v.cacheDisplay(in: v.bounds, to: rep)
+        return rep
+    }
+
+    /// The live window as drawn, saved as a picture; nil when nothing could be drawn.
+    static func shot(_ w: NSWindow, _ name: String) -> NSBitmapImageRep? {
+        guard let rep = picture(w) else { return nil }
         let d = ProcessInfo.processInfo.environment["ONE_SHOT_DIR"].map { URL(fileURLWithPath: $0) } ?? Env.support
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         let url = d.appendingPathComponent("connections-switch-\(name).png")
@@ -241,7 +266,7 @@ enum ConnectionsSwitchCheck {
             check("\(id) opens\(was.map { " with \($0) open" } ?? "")", seen.picked == id)
             if n == 0 { check("…and the way picked before (Outlook) is cleared", seen.option == nil) }
             if let was, was != id { check("…the way picked under \(was) doesn't carry over to \(id)", seen.option == nil) }
-            guard let r = shot(w, "\(n + 1)-\(id)"), let l = last else {
+            guard let r = settledShot(w, "\(n + 1)-\(id)"), let l = last else {
                 check("…the picture is drawn", false)
                 continue
             }

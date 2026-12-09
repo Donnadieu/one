@@ -41,7 +41,7 @@ enum GuardsCheck {
         let theirs = entries.appendingPathComponent("2026-10-24 1202 Sam - copy.md")
         try? "# Sam\n\nBy Sam\n\n\(secret)\n".write(to: theirs, atomically: true, encoding: .utf8)
         let notes = SharedGuard.tend()
-        let held = SharedGuard.heldDir.appendingPathComponent("Biz").appendingPathComponent(leak.lastPathComponent)
+        let held = SharedGuard.heldDir.appendingPathComponent("Biz/entries").appendingPathComponent(leak.lastPathComponent)
         check("a new file copying a private note is held back", !fm.fileExists(atPath: leak.path) && fm.fileExists(atPath: held.path))
         check("the person is told in plain words", notes.count == 1 && notes[0].contains("held back"))
         check("a new file with nothing private stays shared", fm.fileExists(atPath: ok.path))
@@ -61,6 +61,7 @@ enum GuardsCheck {
             to: skill, atomically: true, encoding: .utf8)
         let skillNotes = SharedGuard.tend()
         check("a shared skill changed to copy a private note is held back", !fm.fileExists(atPath: skill.path) && skillNotes.count == 1)
+        SharedGuardCheck.run(check, priv: priv, shared: shared, secret: secret)
 
         // Experimental connections: off until tested.
         let skills = ExperimentalGuard.dir

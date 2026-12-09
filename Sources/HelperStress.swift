@@ -281,13 +281,24 @@ enum HelperStress {
             print("   [\(at())] \(m.helpers.filter { $0.state == "done" }.count) done")
             check("the short jobs finished with their real reply", shortDone)
             print("3. the engine is killed mid-run")
+            // A busy runner (CI, Dec 8 2026): a job's last words are already on their way when the engine dies, and
+            // One hasn't read them yet. E01 ends while One is held for 2 s; then the engine is killed.
+            m.spawnHelper(title: "E01", task: "STRESSJOB E01 secs=1")
+            _ = await wait(10) { m.helpers.first { $0.title == "E01" }.map { m.pulses[$0.id]?.stepOpen == true } ?? false }
+            Thread.sleep(forTimeInterval: 2)
             let working = m.helpers.filter { $0.state == "working" }
-            let cut = working.map(job)
             check("long jobs are still at work (\(working.count))", working.count > 30)
             check(
                 "each shows its real step, still open, from the engine's own step events",
                 working.allSatisfy { m.pulses[$0.id]?.stepOpen == true && m.progressLine($0, now: Date()) == "Working on your Mac…" })
             if let pid = Engine.shared.enginePID { kill(pid, SIGKILL) }
+            // Cut off = at work when the engine died. A job the engine had already ended (its end is logged before its
+            // last words go out) finished for real: One shows it done with its real reply once it reads them.
+            let ended = Set(events().filter { $0.ev == "end" }.compactMap(\.job))
+            let cut = working.map(job).filter { !ended.contains($0) }
+            check(
+                "a job that ended as the engine died was still shown at work, and isn't counted as cut off",
+                working.contains { job($0) == "E01" } && !cut.contains("E01"))
             check("One shows it's getting ready the moment the engine goes", await wait(3) { !m.isReady })
             let back = await wait(30) {
                 let resumed = Set(events().filter { $0.ev == "start" && $0.resumed == true }.compactMap(\.job))
@@ -300,6 +311,9 @@ enum HelperStress {
             check("and opened again once every helper was back", await wait(30) { m.isReady && m.waking.isEmpty })
             check("every helper the engine cut off was picked back up", back)
             check("none of them was shown done", m.helpers.filter { cut.contains(job($0)) }.allSatisfy { $0.state != "done" })
+            check(
+                "and the one that ended is done with its real reply",
+                m.helpers.first { job($0) == "E01" }.map { $0.state == "done" && $0.reply.contains("DONE E01") } == true)
             let restartLines = m.bubbles.filter { $0.text.contains("picked") && $0.text.contains("back up") }.count
             check("one line in the chat about it, not one per helper (\(restartLines))", restartLines <= 1)
             keepersOK(m, keep, "the engine killed and back")

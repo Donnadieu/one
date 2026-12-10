@@ -3,6 +3,18 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Two bots' notes are held only when nothing moved (0.9.181, Dec 10 2026)
+
+Dec 10: "handed work back and forth 4 times in half an hour" held GM VCFG, CTO VCFG and VCFG Critic many times, and
+each one was real work (an approval, a new draft version, a finished deploy, Omar's go). Busy is not a loop.
+
+**Picked:** `HandoffLoops.hold` holds a note only as an echo: word overlap of 0.8 or more with the same bot's note to
+the same bot in the last hour (Dec 10's closest real pair was 0.5), no new version, commit or verdict named, and no
+file the bots work in changed since their last handoff. A reviewer sending the same item back twice for the same
+reason goes to the owner as a decision, both sides in one line each, not back and not to the main assistant. Twenty
+between the same two in an hour is the cost ceiling. **Rejected:** a smaller count or a shorter window (any count holds
+a busy day of real work) and text similarity alone (the same words can carry a new draft underneath).
+
 ## Routine sign-ins on a subdomain, and Show me the window on every hidden browser (0.9.180, Dec 10 2026)
 
 Dec 10: "Then It Clicked: start title tests" needed `studio.youtube.com` on port 9333. YouTube's sign-in cookies sit on

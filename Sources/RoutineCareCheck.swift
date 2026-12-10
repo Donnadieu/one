@@ -15,6 +15,8 @@ import Foundation
 ///  7. A helper already on that same failed run (working or finished, that day) means no fixer: one helper per run.
 ///  10. Routines failing from one shared cause (the AI's sign-in, the network) close together start ONE fixer.
 ///  11. A failed routine whose next run, minutes later, already worked gets no fixer.
+///  13. A need on a subdomain (studio.youtube.com) reads its main site's cookies, `need` warns about it, and Show me
+///      the window works on every hidden browser of One's, not only the kept one.
 enum RoutineCareCheck {
     static func cli(_ args: [String]) {
         guard args.contains("--test-routine-care") else { return RoutinesCheck.cli(args) }
@@ -245,6 +247,7 @@ enum RoutineCareCheck {
 
         sharedCause(check: check, at: at, job: job, noon: noon)
         deliveryQueued(check: check, at: at, job: job, noon: noon)
+        studioSignIn(check: check)
         Messenger.standIn = nil
         print(fails == 0 ? "routine care ok" : "routine care: \(fails) failed")
         return fails == 0 ? 0 : 1
@@ -362,5 +365,42 @@ enum RoutineCareCheck {
         blocked["last_status"] = "blocked_config"
         check(
             "an error and a blocked config still read as failed", Routines.failedRecord(broke, out: nil) && Routines.failedRecord(blocked, out: nil))
+    }
+
+    /// 13. Dec 10 2026, "Then It Clicked: start title tests" (ff4c29bbfc1a): its need named studio.youtube.com on
+    ///     port 9333. YouTube's sign-in cookies live on .youtube.com, so One read Studio as signed out while it was open
+    ///     and signed in, paused the routine and showed a needs-you item. Its Show me the window did nothing: the
+    ///     window only opened for One's kept browser (9223), never for 9333.
+    static func studioSignIn(check: (String, Bool) -> Void) {
+        print("13. a sign-in on a site's subdomain, and its window on another hidden browser")
+        check("a .youtube.com cookie counts for studio.youtube.com", RoutineCare.counts(cookieDomain: ".youtube.com", for: "studio.youtube.com"))
+        check("and still for youtube.com itself", RoutineCare.counts(cookieDomain: ".youtube.com", for: "youtube.com"))
+        check(
+            "a cookie only youtube.com itself gets (no dot) doesn't count for studio",
+            !RoutineCare.counts(cookieDomain: "youtube.com", for: "studio.youtube.com"))
+        check("another site's cookie never counts", !RoutineCare.counts(cookieDomain: ".google.com", for: "studio.youtube.com"))
+        let warn = RoutineCare.needWarning(site: "studio.youtube.com") ?? ""
+        check(
+            "need on studio.youtube.com warns, naming youtube.com and its cookies",
+            warn.contains(" youtube.com ") && warn.contains("SID,__Secure-1PSID,LOGIN_INFO"))
+        check("need on a Google subdomain warns too", RoutineCare.needWarning(site: "mail.google.com") != nil)
+        check(
+            "no warning for youtube.com, x.com or www.linkedin.com",
+            ["youtube.com", "x.com", "www.linkedin.com"].allSatisfy { RoutineCare.needWarning(site: $0) == nil })
+        let keeper = BrowserKeeper.Plan(port: 9223, profile: "/kept", headless: true)
+        let ledger = [
+            "--headless=new", "--user-data-dir=/p/ai-content-chrome", "--remote-debugging-port=9333", "--mute-audio",
+            "--disable-renderer-backgrounding", "--enable-automation", "about:blank",
+        ]
+        let running = [(port: 9223, args: ["--headless=new", "--user-data-dir=/kept", "--remote-debugging-port=9223"]), (port: 9333, args: ledger)]
+        check(
+            "the kept browser's window: its profile, the keeper starts it again",
+            HumanCheck.windowBrowser(port: 9223, keeper: keeper, running: running) == .init(profile: "/kept", relaunch: nil))
+        let w = HumanCheck.windowBrowser(port: 9333, keeper: keeper, running: running)
+        check("Show me the window works for 9333: its own profile", w?.profile == "/p/ai-content-chrome")
+        check(
+            "and it comes back hidden with its own allowed switches only",
+            w?.relaunch == ["--mute-audio", "--disable-renderer-backgrounding"])
+        check("no window for a port no hidden browser of One's is on", HumanCheck.windowBrowser(port: 9444, keeper: keeper, running: running) == nil)
     }
 }

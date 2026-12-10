@@ -3,6 +3,20 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Routine sign-ins on a subdomain, and Show me the window on every hidden browser (0.9.180, Dec 10 2026)
+
+Dec 10: "Then It Clicked: start title tests" needed `studio.youtube.com` on port 9333. YouTube's sign-in cookies sit on
+`.youtube.com`, and `RoutineCare.signedIn` counted only cookies of the site itself or its subdomains, so Studio read as
+signed out while it was open and signed in: the routine was paused and a needs-you card showed. Its Show me the window
+did nothing: `HumanCheck.begin` only opened a window for One's kept browser (9223); the log said "the window couldn't
+open for this browser (port 9333)" six times.
+
+**Picked:** a domain cookie (`.youtube.com`) counts for a site under it, as the browser itself sends it there.
+`One --routine-care need` warns on a YouTube or Google subdomain and prints the need every other routine uses. Show me
+the window works for any of One's hidden browsers; after it, one the keeper doesn't keep starts again hidden on its own
+port and profile, with only its allowed switches (`HiddenBrowser.requestArguments`). **Rejected:** refusing a subdomain
+need outright (a site may truly sign in on one) and leaving 9333 on the live view (it never showed).
+
 ## 1Password's command-line tool: each check by its exit status, and the build for the Mac's chip (0.9.179, Dec 9 2026)
 
 Bug #267 (EK, macOS 15.6.1): Connections › Passwords › 1Password › Install it always said the download "didn't check

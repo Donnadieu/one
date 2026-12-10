@@ -38,23 +38,19 @@ enum HermesConnectionsCheck {
             ConnectionsWorld.nodes([], mcp: s).first { $0.id == "Monarch" }?.line == "Set up in Hermes: api.monarch.com.",
             "and says where it comes from")
 
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("one-catalog-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
-        for n in ["notion", "linear", "calendly"] {
-            let d = dir.appendingPathComponent("optional-mcps/\(n)")
-            try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-            try? "name: \(n)\n".write(to: d.appendingPathComponent("manifest.yaml"), atomically: true, encoding: .utf8)
-        }
-        let cat = HermesConnections.catalog(dir)
-        expect(cat == ["calendly", "linear", "notion"], "Hermes's vetted catalog is read from the engine (\(cat))")
-        let ask = HermesConnections.somethingElseAsk("Something else", catalog: cat)
-        let catalogAt = ask.range(of: "hermes mcp catalog")?.lowerBound
+        let ask = HermesConnections.somethingElseAsk("Something else")
+        let catalogAt = ask.range(of: "hermes connectors list")?.lowerBound
         let buildAt = ask.range(of: "skills/my-connections")?.lowerBound
-        expect(catalogAt != nil && buildAt != nil && catalogAt! < buildAt!, "\"Something else…\" looks in Hermes's catalog before building anything")
+        expect(
+            catalogAt != nil && buildAt != nil && catalogAt! < buildAt!,
+            "\"Something else…\" looks in Hermes's connectors before building anything")
+        // Hermes 1.0 deleted its in-tree MCP catalog (optional-mcps/, `hermes mcp catalog`); its hosted connectors
+        // (`hermes connectors list`, on 0.23 and 1.0 alike) are the vetted list now.
+        expect(!ask.contains("hermes mcp catalog"), "never names `hermes mcp catalog` (gone in Hermes 1.0)")
         expect(
             ask.contains("manage_connections") && ask.contains("hermes plugins search"),
             "installs through manage_connections; the plugin catalog is second")
-        expect(ask.contains("3 services, like Notion, Linear, Calendly"), "and names what Hermes has")
+        expect(ask.contains("like Notion, Linear, Calendly"), "and names what Hermes has")
         expect(ask.contains("Still ask before any money, sending, posting or deleting"), "the ask-first rule stays")
     }
 }

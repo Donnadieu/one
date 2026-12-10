@@ -21,6 +21,8 @@ done
 W="$SUP/hermes/cache/scratch/refresh-check-$$"
 trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/home"
+# The scratch home shares the install's environments, or Hermes 1.0 builds one first (tools/scratch-home-check.sh).
+ln -s "$SUP/hermes/installs" "$W/home/installs"
 printf 'model:\n  default: stand-in\n' > "$W/home/config.yaml"
 cp tools/prompt-refresh-engine-check.py "$W/check.py"
 cd "$E" && HERMES_HOME="$W/home" ONE_HERMES="$H" ONE_REPO="$OLDPWD" "$PY" -I "$W/check.py"

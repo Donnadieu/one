@@ -183,7 +183,7 @@ grep "✗" "$T/rp/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/rl/support" "$T/rl/cloud"
 check "room labels: the left list, Rooms and Routines show each room's own name, never a role; [bot: …] lines and search --room keep the old names; a shared room's label stays on this Mac and its folder is never written" bash -c "ONE_SUPPORT_DIR=$T/rl/support ONE_CLOUD_DIR=$T/rl/cloud $TBIN --test-room-labels | tee $T/rl/out.txt | grep -q '^room labels ok'"
 grep "✗" "$T/rl/out.txt" 2>/dev/null | sed 's/^/    /'
-
+check "a live check runs a copy of the engine, and a scratch Hermes home shares its environments (Hermes 1.0)" bash -c "tools/engine-copy-check.sh | grep -q '^engine copy ok' && tools/scratch-home-check.sh | grep -q '^scratch homes ok'"
 part 3 "Instant copies, earlier versions, putting one back, the locked copy in iCloud"
 mkdir -p "$T/hist/support" "$T/hist/cloud"
 check "copies are clones and skip iCloud-only files, put back saves what was there first, pruning keeps the right ones and never before-move, the locked copy opens with its key" bash -c "ONE_SUPPORT_DIR=$T/hist/support ONE_CLOUD_DIR=$T/hist/cloud $TBIN --test-history | tee $T/hist/out.txt | grep -q '^history ok'"

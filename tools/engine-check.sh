@@ -35,11 +35,14 @@ set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 ENGINE_LINK=0        # 1 = copy the installed engine into the test One folder
-ENGINE_TEST_ENGINE=0 # 1 = set ONE_TEST_ENGINE to the installed Hermes binary
+ENGINE_TEST_ENGINE=0 # 1 = set ONE_TEST_ENGINE to a copy of the installed Hermes (never the real launcher)
 ENGINE_EXTRA_ENV=()  # extra K=V for the clean environment
 # The person's real One folder. Never written: the engine PROGRAM is read from here, and everything a
 # test writes goes to "$S/sup".
 ENGINE_REAL="$HOME/Library/Application Support/One"
+# A candidate engine instead (moving the Hermes pin): ONE_ENGINE_FROM=<a One folder with engine/ and hermes/ the
+# new pin's installer filled>. Only the program comes from it; nothing is ever written there either.
+[ -n "${ONE_ENGINE_FROM:-}" ] && ENGINE_REAL="$ONE_ENGINE_FROM"
 
 # Bake settings into a test copy's Info.plist, for a check that has to start One through Launch
 # Services (inside One's folder lock a child's `open` loses its arguments, so the window would be a
@@ -73,18 +76,42 @@ engine_world() {
   trap 'engine_cleanup; [ "${KEEP:-0}" = 1 ] || rm -rf "$S"' EXIT INT TERM
   defaults delete "$ID" >/dev/null 2>&1
   mkdir -p "$S/sup"
-  # The installed engine program only — the throwaway home, brain and settings all stay in $S.
-  # COPIED, not symlinked: a symlink made "$S/sup/engine" a door into the person's real One folder,
-  # and TestWorld.isProduction() can't see through it (it resolves "$S/sup", which really is scratch),
-  # so anything the engine wrote under its own engine dir landed in their real folder and the
-  # refusal never fired. `cp -c` clones on APFS, so this costs almost nothing and no byte of it can
-  # travel back. A failure here is fatal: a check that silently ran without the engine proves nothing.
-  if [ "$ENGINE_LINK" = 1 ]; then
+  engine_copy
+}
+
+# The installed engine program only — the throwaway home, brain and settings all stay in $S.
+# COPIED, not symlinked: a symlink made "$S/sup/engine" a door into the person's real One folder,
+# and TestWorld.isProduction() can't see through it (it resolves "$S/sup", which really is scratch),
+# so anything the engine wrote under its own engine dir landed in their real folder and the
+# refusal never fired. `cp -c` clones on APFS, so this costs almost nothing and no byte of it can
+# travel back. A failure here is fatal: a check that silently ran without the engine proves nothing.
+engine_copy() {
+  if [ "$ENGINE_LINK" = 1 ] || [ "$ENGINE_TEST_ENGINE" = 1 ]; then
     cp -Rc "$ENGINE_REAL/engine" "$S/sup/engine" 2>/dev/null ||
       cp -R "$ENGINE_REAL/engine" "$S/sup/engine" ||
       { echo "FAIL no installed engine at $ENGINE_REAL/engine (open One once to install it)"; exit 1; }
+    engine_repoint "$S/sup/engine"
   fi
   return 0
+}
+
+# A copied engine's launchers still name the real engine folder. Hermes 1.0 repairs a launcher in place when it
+# starts in a home with no dependency environment (a test's selftest-hermes), so a test that ran the REAL launcher
+# rewrote Omar's own engine to start from a temp folder that is deleted after the run (Dec 8 2026). Point the
+# copy's launchers at the copy, the way One Demo does (DemoSetup.cloneEngine), so every repair lands in scratch.
+engine_repoint() {
+  local dir="$1" f
+  for f in .hermes/bin/hermes .hermes/bin/hermes-acp; do
+    [ -f "$dir/$f" ] || continue
+    /usr/bin/python3 - "$dir/$f" "$ENGINE_REAL/engine" "$dir" <<'PY' || { echo "FAIL couldn't point $f at the copy"; exit 1; }
+import os, sys
+p, real, mine = sys.argv[1:]
+t = open(p).read().replace(real, mine)
+os.remove(p)  # a clone shares nothing once rewritten, but write a new file to be sure
+open(p, "w").write(t)
+os.chmod(p, 0o755)
+PY
+  done
 }
 
 # One run of the test copy in a clean environment, like opening One from the Finder: Hermes variables from
@@ -97,7 +124,7 @@ engine_run() {
     PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}"
     HERMES_RUNTIME_DIR="$ENGINE_REAL/hermes/tools"
   )
-  [ "$ENGINE_TEST_ENGINE" = 1 ] && e+=(ONE_TEST_ENGINE="$ENGINE_REAL/engine/.hermes/bin/hermes")
+  [ "$ENGINE_TEST_ENGINE" = 1 ] && e+=(ONE_TEST_ENGINE="$S/sup/engine/.hermes/bin/hermes")  # the copy, never the real one
   [ ${#ENGINE_EXTRA_ENV[@]} -gt 0 ] && e+=("${ENGINE_EXTRA_ENV[@]}")
   env -i "${e[@]}" perl -e 'alarm shift; exec @ARGV' "$timeout" "$S/One.app/Contents/MacOS/One" "$@"
 }

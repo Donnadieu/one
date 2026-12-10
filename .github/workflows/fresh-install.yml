@@ -101,6 +101,9 @@ jobs:
       - name: "Hermes approves everything, started the way One starts it: a helper's git reset --hard runs with nobody asked, routines too, the hardline floor still blocks"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/ask-first-engine-check.sh
+      - name: "Hermes's own app and Webapp never start for One: none built, Webapp off, no start-at-login service, hermes acp opens no port"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/hermes-ui-off-engine-check.sh
       - name: "Watch it and tell me: One's /loop sets Hermes's recurring check on a conversation over ACP, and /loop stop clears it (real engine)"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/loop-engine-check.sh
@@ -149,7 +152,7 @@ jobs:
     timeout-minutes: 40
     env:
       # The pin of the last released One. Bump it with every HERMES_COMMIT change in build.sh.
-      HERMES_PREVIOUS: bf0203a794a07aac3ff764972ab9087baa4e4f4e
+      HERMES_PREVIOUS: a6d60eda2aa6d0bf59189a79647ca8e35600a141
     steps:
       - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner
@@ -196,3 +199,17 @@ jobs:
           cd "$RUNNER_TEMP/up"
           ONE_SUPPORT_DIR="$RUNNER_TEMP/up" perl -e 'alarm 1500; exec @ARGV' "$APP/Contents/MacOS/One" --engine-upgrade-test | tee up.txt
           grep -q "^engine upgrade ok" up.txt
+      # The move's own lines show only the installer's steps; its full log says why a step failed (Dec 8 2026: 1.0's
+      # move ended on "app products or command publication failed" with nothing else to go on).
+      - name: Why the move failed (Hermes's installer log)
+        if: failure()
+        # The failing step's own error sits far above the tail (a long command line), so its lines come first.
+        run: |
+          L="$RUNNER_TEMP/up/install.log"
+          [ -f "$L" ] || { echo "no installer log"; exit 0; }
+          grep -n -A12 -E "⚠|✗|failed|Error|exited [0-9]+" "$L" | cut -c1-400 | tail -150
+          echo "--- last lines"
+          tail -30 "$L"
+      - name: A move whose code landed on the pin but whose installer failed a finishing step is finished (a fake engine)
+        if: ${{ !cancelled() }}
+        run: tools/engine-move-retry-check.sh

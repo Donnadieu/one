@@ -22,10 +22,18 @@ extension Model {
             if isChief(a.to) {
                 status.append(handoffToChief(from: h, job: a.job, due: Handoffs.due(a.due), now: now))
             } else if let to = handoffReceiver(a.to, not: id) {
-                if let n = Handoffs.backAndForth(Handoffs.load(), h.title, to.title, now: now) {
-                    let why = "\(h.title) and \(to.title) handed work back and forth \(n) times in half an hour; held so it can't go round in a loop"
-                    status.append(notDelivered(from: h, to: a.to, job: a.job, due: a.due, why: why, now: now))
+                // Held only when nothing moved, a reviewer's tug of war, or the hourly ceiling (HandoffLoops.swift).
+                let all = Handoffs.load()
+                switch HandoffLoops.hold(
+                    all, from: h.title, to: to.title, job: a.job, now: now, changed: { workChanged(h, to, all, job: a.job, since: $0) })
+                {
+                case .tug(let t)?:
+                    status.append(raiseTug(t, from: h, to: to, job: a.job, now: now))
                     continue
+                case let held?:
+                    status.append(notDelivered(from: h, to: a.to, job: a.job, due: a.due, why: HandoffLoops.why(held, h.title, to.title), now: now))
+                    continue
+                case nil: break
                 }
                 let ho = fileHandoff(from: h, name: h.title, to: to, job: a.job, due: Handoffs.due(a.due), via: "line", now: now)
                 status.append(Handoffs.receipt(ho))
@@ -55,6 +63,43 @@ extension Model {
         Helpers.log("\(h.title): a line for \(to) not delivered (\(why))")
         wakeChief()
         return "Not delivered: \(why). \(assistantName) will see it and can pass it on."
+    }
+
+    /// Whether a file the two bots work in changed after `since`: their folders, and the paths and work repos named in
+    /// this note and their notes to each other in the last hour.
+    func workChanged(_ a: Helper, _ b: Helper, _ all: [Handoff], job: String, since: Date) -> Bool {
+        let pair = Set([a.title.lowercased(), b.title.lowercased()])
+        let jobs =
+            [job] + all.filter { Set([$0.from.lowercased(), $0.to.lowercased()]) == pair && since.timeIntervalSince($0.made) < 3600 }.map(\.job)
+        let places = HandoffLoops.places(
+            botFolders: [a, b].compactMap { $0.bot.map(Bots.folder) }, jobs: jobs, work: Env.support.appendingPathComponent("work", isDirectory: true)
+        )
+        return HandoffLoops.changed(places, since: since)
+    }
+
+    /// A reviewer sent the same item back twice for the same reason: not passed back, and not Iris's to pass on. The
+    /// owner gets it as a decision in the main chat and on the phone, both sides in one line each. A private room's
+    /// bot: a headline only. Returns the reviewer's line.
+    func raiseTug(_ t: HandoffLoops.Tug, from h: Helper, to: Helper, job: String, now: Date) -> String {
+        let priv = [h, to].contains { $0.bot.map(Bots.isPrivate) ?? false }
+        var ho = Handoff(
+            id: Handoffs.newID(), from: h.title, fromHelper: h.id.uuidString, fromRoom: h.bot?.room, fromPrivate: priv, to: to.title,
+            toHelper: to.id.uuidString, job: job, made: now)
+        ho.failed = HandoffLoops.why(.tug(t), h.title, to.title)
+        ho.flagged = now
+        ho.decision = now
+        var all = Handoffs.load()
+        all.append(ho)
+        Handoffs.save(all, now: now)
+        let text =
+            priv
+            ? "Two bots disagree and need your call; it's in \(h.title)'s chat on the left (a private room: not shown here)."
+            : HandoffLoops.decision(t, user: userName)
+        enqueue(.line(bubble: "**⚑ Your call**\n\n" + text, spoken: "\(h.title) and \(to.title) disagree. They need your call."))
+        if !Env.selfTest { Task.detached { Messenger.send("⚑ Your call: " + text, to: Messenger.botChat) } }
+        Helpers.log("handoff \(ho.id): \(h.title) → \(to.title) held as a tug of war; raised to the owner")
+        return
+            "Not passed back: you sent \"\(t.item)\" back twice for the same reason, so it went to \(userName.isEmpty ? "the owner" : userName) as a decision. Wait for the answer."
     }
 
     /// Her own turn, with nothing typed, for what was just handed to her (SayQueue.swift `.handoffs`): now when she's

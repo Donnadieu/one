@@ -19,8 +19,9 @@ import Foundation
 // at once with nothing typed (Omar, Dec 3 2026: VP Andela's job sat in the chat until he asked her to look). It goes in
 // the one line everything she says goes through (SayQueue.swift, `.handoffs`): right away when she's free, right after
 // her turn when she's in one, and every one waiting goes in that same turn. Loops are held: her own [handoff: …] lines
-// are never acted on; a sender past three in half an hour is raised once, then left flagged for her next turn; two bots
-// handing work back and forth more than four times in half an hour are not delivered, and she's told.
+// are never acted on; a sender past three in half an hour is raised once, then left flagged for her next turn. Two bots'
+// notes to each other are held only when nothing moved, a reviewer's tug of war goes to the owner, and twenty in an
+// hour is the ceiling (HandoffLoops.swift; Omar, Dec 10 2026: busy is not a loop).
 // Hermes's own wake paths (a background job's result "re-entering" as a new turn, cron delivery, process notify) drain
 // only in its messaging and terminal gateways, never in the ACP adapter One runs, and only for jobs Hermes itself
 // started; a bot's handoff is a line One reads from the bot's reply. So this is One's line, with the same rule: a new
@@ -43,6 +44,7 @@ struct Handoff: Codable, Equatable, Identifiable {
     var flagged: Date?
     var failed: String? = nil  // not delivered, and why (kept whole, like every handoff)
     var acted: Date? = nil  // for the main assistant: when her own turn took it (Handoffs.forChief)
+    var decision: Date? = nil  // a reviewer's tug of war, raised to the owner as a decision (HandoffLoops.swift); not hers
 }
 
 enum Handoffs {
@@ -287,14 +289,12 @@ enum Handoffs {
 
     /// One sender's handoffs to her acted on in this window before the next is held (raised once, then quiet).
     static let chiefCap = 3
-    /// Two bots' handoffs to each other, both ways, in this window before the next one is held.
-    static let pairCap = 4
     static let loopWindow: TimeInterval = 1800
 
     /// What her turn does with each: act on it, raise it as a likely loop, or leave it flagged (no turn).
     enum ChiefTake: Equatable { case act, raise, quiet }
     /// Hers to act on: handed to her, or a line nobody could take ("<her name> will see it and can pass it on").
-    static func isForChief(_ h: Handoff) -> Bool { h.toHelper == "main" || h.failed != nil }
+    static func isForChief(_ h: Handoff) -> Bool { (h.toHelper == "main" || h.failed != nil) && h.decision == nil }
     /// Not taken by her turn yet and recent (an older one is in her notes already), oldest first, each with what to do.
     static func forChief(_ all: [Handoff], now: Date) -> [(id: String, take: ChiefTake)] {
         func key(_ h: Handoff) -> String { h.fromHelper ?? h.from.lowercased() }
@@ -344,18 +344,6 @@ enum Handoffs {
             + "ask, never do it. Don't hand it back to whoever sent it unless there's something new. Say in one short line what you did; don't repeat the job.\n"
             + lines.joined(separator: "\n") + ")"
     }
-    /// Two bots handing work back and forth: how many handoffs went between them (both ways) in the window, when it's
-    /// at least `pairCap` and both ways; else nil.
-    static func backAndForth(_ all: [Handoff], _ a: String, _ b: String, now: Date) -> Int? {
-        let (x, y) = (a.lowercased(), b.lowercased())
-        let between = all.filter { h in
-            h.failed == nil && now.timeIntervalSince(h.made) < loopWindow
-                && Set([h.from.lowercased(), h.to.lowercased()]) == Set([x, y])
-        }
-        let ways = Set(between.map { $0.from.lowercased() })
-        return between.count >= pairCap && ways.count == 2 ? between.count : nil
-    }
-
     /// Told to every bot on every turn (Bots.rules).
     static let rule =
         " To hand work to another bot or a president, even in another room, end your reply with a line exactly like [handoff: <its exact name> | the whole job, with every detail they need | due: YYYY-MM-DD HH:MM]; only that job text goes to them, so never paste your room's notes into it. A row on a request board reaches only the bot in its Owner (or For) column, or the one named after \"Owner:\" in it; with neither, the president of that board's room. To pass something to the chief of staff (the main assistant), hand it off to the main assistant by name or to \"chief of staff\". Never say you handed, gave or passed work to someone until One shows \"picked up\" in your chat; until then it's \"filed, not picked up yet\"."

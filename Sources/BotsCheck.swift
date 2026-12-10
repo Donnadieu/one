@@ -67,6 +67,7 @@ enum BotsCheck {
         BotYesCheck.run(check)  // and the person's yes for it, or a flag (BotYes.swift)
         SoulsCheck.run(check)  // every bot and room AI has a soul (Souls.swift)
         HandoffsCheck.run(check)  // a bot hands work to another bot and it arrives (Handoffs.swift)
+        HandoffLoopsCheck.run(check)  // two bots' notes are held only when nothing moved (HandoffLoops.swift)
         PresidentsCheck.run(check)  // each room's president has its own chat (Presidents.swift)
     }
 }

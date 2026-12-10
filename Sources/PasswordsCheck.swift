@@ -126,7 +126,16 @@ enum OPInstall {
     static var dir: URL { Env.support.appendingPathComponent("bin", isDirectory: true) }
     static let team = "2BUA8C4S2C"
     static let versionURL = URL(string: "https://app-updates.agilebits.com/check/1/0/CLI2/en/2.0.0/N")!
-    static func zipURL(_ v: String) -> URL? { URL(string: "https://cache.agilebits.com/dist/1P/op2/pkg/v\(v)/op_darwin_arm64_v\(v).zip") }
+    static var chip: String { "arm64" }
+    static func zipURL(_ v: String, chip: String = OPInstall.chip) -> URL? {
+        URL(string: "https://cache.agilebits.com/dist/1P/op2/pkg/v\(v)/op_darwin_arm64_v\(v).zip")
+    }
+    enum Check: String { case signature, team, notarization, runs }
+    static var run: (String, [String]) -> (Int32, String) = { sh($0, $1) }
+    static func verify(_ path: String) -> (check: Check, said: String)? { genuine(path) ? nil : (.signature, "") }
+    static func failed(_ c: Check, _ said: String) -> String {
+        "The download didn't check out as 1Password's own tool, so I didn't keep it. Nothing was installed."
+    }
     /// Where `op` is on this Mac, if anywhere (One's own copy first).
     static var found: String? {
         [dir.appendingPathComponent("op").path, "/opt/homebrew/bin/op", "/usr/local/bin/op"].first {
@@ -135,9 +144,9 @@ enum OPInstall {
     }
     /// Is this file 1Password's own, notarized `op`? (codesign + Gatekeeper, as macOS sees it.)
     static func genuine(_ path: String) -> Bool {
-        let v = sh("/usr/bin/codesign", ["--verify", "--strict", path])
-        let d = sh("/usr/bin/codesign", ["-dv", path])
-        let g = sh("/usr/sbin/spctl", ["-a", "-t", "install", path])
+        let v = run("/usr/bin/codesign", ["--verify", "--strict", path])
+        let d = run("/usr/bin/codesign", ["-dv", path])
+        let g = run("/usr/sbin/spctl", ["-a", "-t", "install", path])
         return v.0 == 0 && d.1.contains("TeamIdentifier=\(team)") && g.0 == 0 && g.1.contains("accepted")
     }
     /// nil when it's installed, else the plain reason.

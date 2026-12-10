@@ -59,13 +59,28 @@ enum HumanCheck {
 
     static func log(_ s: String) { BrowserKeeper.log("human check: " + s) }
 
+    /// The hidden browser on `port` a window can stand in for: its saved profile, and the switches to start it again
+    /// with after the window (nil: One's kept browser, which `BrowserKeeper` starts again by itself).
+    struct WindowBrowser: Equatable {
+        let profile: String
+        let relaunch: [String]?
+    }
+
+    /// `running`: One's hidden browsers now (`HiddenBrowser.ourPorts`), each with its switches.
+    static func windowBrowser(port: Int, keeper: BrowserKeeper.Plan?, running: [(port: Int, args: [String])]) -> WindowBrowser? {
+        guard let keeper, keeper.port == port else { return nil }
+        return WindowBrowser(profile: keeper.profile, relaunch: nil)
+    }
+
     /// Their tap on Show the window. False when this browser can't be swapped (then the live view is used).
     @MainActor static func begin(_ a: HumanStepAsk, finished: @escaping @MainActor (String) -> Void) -> Bool {
         if active?.id == a.id { return true }
-        guard active == nil, let p = BrowserKeeper.plan, p.port == a.port, let app = BrowserKeeper.chromeApp else { return false }
+        let running = HiddenBrowser.ourPorts().map { (port: $0.port, args: HiddenBrowser.args($0.pid)) }
+        guard active == nil, let p = windowBrowser(port: a.port, keeper: BrowserKeeper.plan, running: running), let app = BrowserKeeper.chromeApp
+        else { return false }
         let url = a.url.hasPrefix("http") ? a.url : "https://\(a.site)/"
         active = Session(
-            id: a.id, site: a.site, url: url, profile: p.profile, port: p.port, kind: a.kind, target: a.target, started: Date(), pid: nil)
+            id: a.id, site: a.site, url: url, profile: p.profile, port: a.port, kind: a.kind, target: a.target, started: Date(), pid: nil)
         requested = nil
         Task.detached {
             let answer = await run(app: app)

@@ -197,8 +197,7 @@ extension RoutineCare {
         var mine: [String: String] = [:]
         for c in all {
             guard let name = c["name"] as? String, let domain = (c["domain"] as? String)?.lowercased() else { continue }
-            let d = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
-            guard d == n.site || d.hasSuffix("." + n.site) else { continue }
+            guard counts(cookieDomain: domain, for: n.site) else { continue }
             if let exp = c["expires"] as? Double, exp > 0, exp < now { continue }
             mine[name] = c["value"] as? String ?? ""
         }
@@ -206,6 +205,16 @@ extension RoutineCare {
     }
 
     nonisolated(unsafe) static var standIn: ((Need) -> Bool?)?
+
+    /// A cookie of `cookieDomain` (as Storage.getCookies names it) counts for a need on `site`.
+    static func counts(cookieDomain: String, for site: String) -> Bool {
+        let domain = cookieDomain.lowercased()
+        let d = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
+        return d == site || d.hasSuffix("." + site)
+    }
+
+    /// What `One --routine-care need` says when a need names the wrong part of a site. Nil: nothing to say.
+    static func needWarning(site: String) -> String? { nil }
 
     /// Helpers put away since `since`, from their trail files (`Support/One/helpers/<id>.md`, HelperTrail.swift): title,
     /// job and start time. The ones still on screen (`skip`) come from the helpers list instead. Call off the main thread.

@@ -3,6 +3,22 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## 1Password's command-line tool: each check by its exit status, and the build for the Mac's chip (0.9.179, Dec 9 2026)
+
+Bug #267 (EK, macOS 15.6.1): Connections › Passwords › 1Password › Install it always said the download "didn't check
+out". It failed on every Mac: `spctl -a -t install` prints nothing when it accepts unless given `-v`, and One looked
+for the word "accepted". Reproduced on Omar's macOS 26.6.2 Apple-chip Mac with One 0.9.178; a throwaway probe on
+GitHub's macos-15 (15.8.3), macos-15-intel (15.7.9), macos-26-intel and macos-26 runners showed the same silence on all
+four, and every check passing on 1Password's real op 2.43.0. One also always fetched the arm64 build ("Bad CPU type in
+executable" on Intel).
+
+**Picked:** four named checks, none looser than before (`OPInstall.verify`): signature (`codesign --verify --strict`),
+team (a code requirement: Apple-issued Developer ID Application, leaf team 2BUA8C4S2C, plus `TeamIdentifier`),
+notarization (`spctl -a -v -t install`: exit 0 and "accepted"), runs (the op prints its version here). The download
+matches `hw.optional.arm64`. A failed check is logged by name to errors.log (the bug button sends it) and the person is
+pointed to 1Password's own installer page. **Rejected:** dropping spctl to a soft check (the triage's idea; notarization
+would then go unchecked) and switching to the universal .pkg (needs `installer`, an admin password and /usr/local/bin).
+
 ## Waiting for a program: noticed at once, not on the next run-loop wake (0.9.178, Dec 8 2026)
 
 Dec 8: check part 2 ran past its 3 minutes (3 min 1 s, then 3 min 10 s on main), and the GitHub backup check took 140 to

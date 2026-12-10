@@ -107,6 +107,7 @@ extension RoutineCare {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             guard let d = try? enc.encode(all), (try? d.write(to: needsFile, options: .atomic)) != nil else { return 1 }
             print("ok: \(rest[1]) needs \(n.site) on \(n.port) (\(n.cookies.joined(separator: ", ")))")
+            if let w = needWarning(site: n.site) { print(w) }
             return 0
         case "block", "clear":
             inbox(rest)
@@ -206,15 +207,27 @@ extension RoutineCare {
 
     nonisolated(unsafe) static var standIn: ((Need) -> Bool?)?
 
-    /// A cookie of `cookieDomain` (as Storage.getCookies names it) counts for a need on `site`.
+    /// A cookie of `cookieDomain` (as Storage.getCookies names it) counts for a need on `site`: the site's own or a
+    /// subdomain's, or a domain cookie (".youtube.com") of a site `site` sits under, which the browser sends there
+    /// too. Dec 10 2026: a need on studio.youtube.com never saw .youtube.com's SID and read YouTube as signed out.
     static func counts(cookieDomain: String, for site: String) -> Bool {
         let domain = cookieDomain.lowercased()
         let d = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
-        return d == site || d.hasSuffix("." + site)
+        return d == site || d.hasSuffix("." + site) || (domain.hasPrefix(".") && site.hasSuffix("." + d))
     }
 
-    /// What `One --routine-care need` says when a need names the wrong part of a site. Nil: nothing to say.
-    static func needWarning(site: String) -> String? { nil }
+    /// Sites whose sign-in lives on the main site, with the need every routine uses for it.
+    static let mainSites: [(site: String, cookies: String, login: String)] = [
+        ("youtube.com", "SID,__Secure-1PSID,LOGIN_INFO", "https://accounts.google.com/ServiceLogin?service=youtube"),
+        ("google.com", "SID,__Secure-1PSID", "https://accounts.google.com/ServiceLogin"),
+    ]
+
+    /// What `One --routine-care need` says when a need names a subdomain of one of `mainSites`. Nil: nothing to say.
+    static func needWarning(site: String) -> String? {
+        guard let m = mainSites.first(where: { site != $0.site && site.hasSuffix("." + $0.site) }) else { return nil }
+        return "warning: \(site) signs in on \(m.site), so a need on \(site) reads it as a separate sign-in. Every other routine uses: "
+            + "One --routine-care need <job id> \(m.site) <port> \(m.cookies) \"\(m.login)\""
+    }
 
     /// Helpers put away since `since`, from their trail files (`Support/One/helpers/<id>.md`, HelperTrail.swift): title,
     /// job and start time. The ones still on screen (`skip`) come from the helpers list instead. Call off the main thread.

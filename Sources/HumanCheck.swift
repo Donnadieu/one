@@ -28,6 +28,8 @@ enum HumanCheck {
         let target: String
         let started: Date
         var pid: pid_t?
+        /// Switches to start it again with after the window; nil for the kept browser (`WindowBrowser`).
+        var relaunch: [String]? = nil
     }
 
     nonisolated(unsafe) static var active: Session?
@@ -66,10 +68,23 @@ enum HumanCheck {
         let relaunch: [String]?
     }
 
-    /// `running`: One's hidden browsers now (`HiddenBrowser.ourPorts`), each with its switches.
+    /// `running`: One's hidden browsers now (`HiddenBrowser.ourPorts`), each with its switches. Any of them, not only the
+    /// kept one: Show me the window did nothing for Project Ledger's 9333 (Dec 10 2026). Another hidden browser comes
+    /// back with the switches a start request would give it (`HiddenBrowser.requestArguments`), its own allowed ones kept.
     static func windowBrowser(port: Int, keeper: BrowserKeeper.Plan?, running: [(port: Int, args: [String])]) -> WindowBrowser? {
-        guard let keeper, keeper.port == port else { return nil }
-        return WindowBrowser(profile: keeper.profile, relaunch: nil)
+        if let keeper, keeper.port == port { return WindowBrowser(profile: keeper.profile, relaunch: nil) }
+        guard let args = running.first(where: { $0.port == port })?.args, let profile = HiddenBrowser.value(args, "--user-data-dir"),
+            !profile.isEmpty
+        else { return nil }
+        return WindowBrowser(profile: profile, relaunch: args.filter { HiddenBrowser.allowedFlags.contains($0) })
+    }
+
+    /// After the window: a hidden browser the keeper doesn't keep starts again on its own port, same profile, hidden.
+    static func relaunch(port: Int, profile: String, flags: [String], app: String) {
+        guard !BrowserKeeper.alive(port), BrowserRestarts.claim(profile) else { return }
+        defer { BrowserRestarts.release(profile) }
+        let a = HiddenBrowser.requestArguments(port: port, profile: profile, url: nil, flags: flags, app: app)
+        log(HiddenBrowser.launch(app: app, arguments: a).map { "couldn't start port \(port) again: \($0)" } ?? "port \(port) started again, hidden")
     }
 
     /// Their tap on Show the window. False when this browser can't be swapped (then the live view is used).
@@ -80,7 +95,8 @@ enum HumanCheck {
         else { return false }
         let url = a.url.hasPrefix("http") ? a.url : "https://\(a.site)/"
         active = Session(
-            id: a.id, site: a.site, url: url, profile: p.profile, port: a.port, kind: a.kind, target: a.target, started: Date(), pid: nil)
+            id: a.id, site: a.site, url: url, profile: p.profile, port: a.port, kind: a.kind, target: a.target, started: Date(), pid: nil,
+            relaunch: p.relaunch)
         requested = nil
         Task.detached {
             let answer = await run(app: app)
@@ -198,8 +214,12 @@ enum HumanCheck {
         // Their Chrome's copy must not be refreshed now: that would replace the cookie they just earned.
         if MyChrome.isCopy(BrowserKeeper.plan) { MyChrome.lastSync = Date() }
         BrowserRestarts.closing(port: s.port, why: "robot check window")  // the window may have been open for minutes
-        BrowserKeeper.lastStart = nil
-        BrowserKeeper.tend()
+        if let flags = s.relaunch {
+            relaunch(port: s.port, profile: s.profile, flags: flags, app: app)
+        } else {
+            BrowserKeeper.lastStart = nil
+            BrowserKeeper.tend()
+        }
         var target = ""
         for _ in 0..<30 where target.isEmpty {
             try? await Task.sleep(for: .seconds(1))

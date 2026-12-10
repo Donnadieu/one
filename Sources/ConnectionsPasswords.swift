@@ -63,6 +63,8 @@ extension ConnectionsWorld {
 
     func runFix() {
         switch fix {
+        case ConnectionCheck.Fix.installOP where OPInstall.found != nil:
+            connectPasswords("1Password")  // installed from 1Password's own page since (bug #267's way forward)
         case ConnectionCheck.Fix.installOP:
             note = "Installing 1Password's command-line tool from 1Password\u{2026}"
             fix = nil

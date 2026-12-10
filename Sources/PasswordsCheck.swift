@@ -121,24 +121,89 @@ enum PasswordsCheck {
 // MARK: - 1Password's command-line tool, installed by One after the person's yes
 
 /// The official, notarized `op` from 1Password (no Homebrew), into One's own folder, which the engine's PATH
-/// includes (Env.swift). Kept only when macOS says it's signed by 1Password (AgileBits, team 2BUA8C4S2C) and notarized.
+/// includes (Env.swift). Kept only when it passes every check in `verify`: signed, by 1Password's team as Apple issued
+/// it, notarized (Gatekeeper accepts it), and it runs on this Mac.
 enum OPInstall {
     static var dir: URL { Env.support.appendingPathComponent("bin", isDirectory: true) }
     static let team = "2BUA8C4S2C"
     static let versionURL = URL(string: "https://app-updates.agilebits.com/check/1/0/CLI2/en/2.0.0/N")!
-    static func zipURL(_ v: String) -> URL? { URL(string: "https://cache.agilebits.com/dist/1P/op2/pkg/v\(v)/op_darwin_arm64_v\(v).zip") }
-    /// Where `op` is on this Mac, if anywhere (One's own copy first).
+    /// 1Password's own page with its signed installer, for when One's download can't be kept.
+    static let page = "1password.com/downloads/command-line"
+    /// The Mac's chip as 1Password names its builds. Read from the hardware, so a copy of One running under Rosetta
+    /// still fetches the build the Mac runs natively (bug #267: One always fetched arm64; an Intel Mac can't run it).
+    static var chip: String {
+        var v: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        return sysctlbyname("hw.optional.arm64", &v, &size, nil, 0) == 0 && v == 1 ? "arm64" : "amd64"
+    }
+    static func zipURL(_ v: String, chip: String = OPInstall.chip) -> URL? {
+        URL(string: "https://cache.agilebits.com/dist/1P/op2/pkg/v\(v)/op_darwin_\(chip)_v\(v).zip")
+    }
+    /// Apple-issued Developer ID Application certificate, leaf issued to 1Password's team: the signature itself has to
+    /// say who made it, not just a line of `codesign -dv` text.
+    static let requirement =
+        #"anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "2BUA8C4S2C""#
+    /// The checks, in order. The first that fails is named in the log and in what the person reads.
+    enum Check: String { case signature, team, notarization, runs }
+    /// How a check runs a program (a test replays what a Mac printed).
+    static var run: (String, [String]) -> (Int32, String) = { sh($0, $1) }
+    /// nil when this file is 1Password's own, notarized `op` that runs here; else the first check that failed and what
+    /// macOS said. Bug #267: `spctl` prints "accepted" only with -v (silent on every macOS 15 and 26 Mac), and One
+    /// looked for the word without asking for it, so every download failed. Its exit status decides; -v gives the words.
+    static func verify(_ path: String) -> (check: Check, said: String)? {
+        let s = run("/usr/bin/codesign", ["--verify", "--strict", path])
+        if s.0 != 0 { return (.signature, s.1) }
+        let r = run("/usr/bin/codesign", ["--verify", "--strict", "-R", "=" + requirement, path])
+        let d = run("/usr/bin/codesign", ["-dv", path])
+        if r.0 != 0 || !d.1.contains("TeamIdentifier=\(team)\n") { return (.team, r.1 + d.1) }
+        let g = run("/usr/sbin/spctl", ["-a", "-v", "-t", "install", path])
+        if g.0 != 0 || !g.1.contains("accepted") { return (.notarization, g.1) }
+        let v = run(path, ["--version"])
+        if v.0 != 0 || v.1.first?.isNumber != true { return (.runs, v.0 == -1 ? "couldn't start (wrong chip?)" : v.1) }
+        return nil
+    }
+    static func genuine(_ path: String) -> Bool { verify(path) == nil }
+    /// What the person reads when a check fails, with a way forward, and the check's name in the logs (the bug
+    /// button sends the newest ERROR lines of errors.log, BugFacts).
+    static func failed(_ c: Check, _ said: String) -> String {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let mac = "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(chip)"
+        let what = said.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces).prefix(160)
+        log("1Password's command-line tool failed its \(c.rawValue) check (\(mac)): \(what)")
+        let then = "Nothing was installed. You can get it from 1Password's own page instead (\(page)), then tap Install it again."
+        switch c {
+        case .notarization:
+            return
+                "Apple couldn't confirm this download is 1Password's own (macOS asks Apple over the internet), so I didn't keep it. Check the internet and tap Install it again. \(then)"
+        case .runs:
+            return "The download is 1Password's, but it wouldn't run on this Mac, so I didn't keep it. \(then)"
+        case .signature, .team:
+            return "The download didn't check out as 1Password's own tool (its \(c.rawValue) check failed), so I didn't keep it. \(then)"
+        }
+    }
+    static func log(_ line: String) {
+        let stamp = DateFormatter()
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        stamp.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let logs = Env.hermesHome.appendingPathComponent("logs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let text = "\(stamp.string(from: Date())),000 ERROR one.op_install: \(line)\n"
+        for name in ["errors.log", "one-passwords.log"] {
+            let u = logs.appendingPathComponent(name)
+            if let h = try? FileHandle(forWritingTo: u) {
+                h.seekToEndOfFile()
+                h.write(Data(text.utf8))
+                try? h.close()
+            } else {
+                try? text.write(to: u, atomically: true, encoding: .utf8)
+            }
+        }
+    }
+    /// Where `op` is on this Mac, if anywhere (One's own copy first; 1Password's installer puts it in /usr/local/bin).
     static var found: String? {
         [dir.appendingPathComponent("op").path, "/opt/homebrew/bin/op", "/usr/local/bin/op"].first {
             FileManager.default.isExecutableFile(atPath: $0)
         }
-    }
-    /// Is this file 1Password's own, notarized `op`? (codesign + Gatekeeper, as macOS sees it.)
-    static func genuine(_ path: String) -> Bool {
-        let v = sh("/usr/bin/codesign", ["--verify", "--strict", path])
-        let d = sh("/usr/bin/codesign", ["-dv", path])
-        let g = sh("/usr/sbin/spctl", ["-a", "-t", "install", path])
-        return v.0 == 0 && d.1.contains("TeamIdentifier=\(team)") && g.0 == 0 && g.1.contains("accepted")
     }
     /// nil when it's installed, else the plain reason.
     static func install() async -> String? {
@@ -147,7 +212,10 @@ enum OPInstall {
             let v = (try? JSONSerialization.jsonObject(with: vd) as? [String: Any])?["version"] as? String,
             v.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression) != nil, let url = zipURL(v),
             let (zip, _) = try? await URLSession.shared.download(from: url)
-        else { return fail }
+        else {
+            log("1Password's command-line tool: couldn't fetch the version or the \(chip) download")
+            return fail
+        }
         let fm = FileManager.default
         let tmp = Env.support.appendingPathComponent("op-download", isDirectory: true)
         try? fm.removeItem(at: tmp)
@@ -155,9 +223,7 @@ enum OPInstall {
         try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
         guard sh("/usr/bin/ditto", ["-x", "-k", zip.path, tmp.path]).0 == 0 else { return fail }
         let op = tmp.appendingPathComponent("op")
-        guard genuine(op.path) else {
-            return "The download didn't check out as 1Password's own tool, so I didn't keep it. Nothing was installed."
-        }
+        if let bad = verify(op.path) { return failed(bad.check, bad.said) }
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let dst = dir.appendingPathComponent("op")
         try? fm.removeItem(at: dst)

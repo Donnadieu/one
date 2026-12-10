@@ -129,7 +129,8 @@ enum ConnectionCheckCheck {
         try? "#!/bin/sh\necho 2.0\n".write(to: fake, atomically: true, encoding: .utf8)
         expect(!OPInstall.genuine(fake.path), "an op not signed and notarized by 1Password is never kept")
         expect(
-            OPInstall.zipURL("2.43.0")?.absoluteString == "https://cache.agilebits.com/dist/1P/op2/pkg/v2.43.0/op_darwin_arm64_v2.43.0.zip",
+            OPInstall.zipURL("2.43.0", chip: "arm64")?.absoluteString
+                == "https://cache.agilebits.com/dist/1P/op2/pkg/v2.43.0/op_darwin_arm64_v2.43.0.zip",
             "the install comes from 1Password's own download")
     }
 }

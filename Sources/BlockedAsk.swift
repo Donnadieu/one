@@ -189,7 +189,7 @@ extension Model {
             }
             saveHelpers()
             if let sid = h.sid { Task { _ = await Engine.shared.steer(Helpers.forHelper(BlockedAsk.stopNote), session: sid) } }
-            if !NSApp.isActive { Floater.shared.note("\(h.title) needs your yes.") }
+            if !NSApp.isActive { Floater.shared.tell("\(h.title) needs your yes.") }
         } else if thinking {
             Task { _ = await Engine.shared.steer(BlockedAsk.stopNote) }
         }

@@ -112,8 +112,14 @@ final class OrbHost: NSView {
         }
         return true
     }
+    /// Right-click: Open One, Hide the orb (OrbHide.swift).
+    override func menu(for event: NSEvent) -> NSMenu? { OrbHide.orbMenu() }
     override func mouseDown(with e: NSEvent) {
         holdTimer?.invalidate()
+        if e.modifierFlags.contains(.control), let m = menu(for: e) {  // control-click is a right-click
+            NSMenu.popUpContextMenu(m, with: e, for: self)
+            return
+        }
         if e.clickCount >= 2 {
             Floater.shared.openMain()
             return
@@ -273,7 +279,7 @@ final class OrbHost: NSView {
     var orbShown: Bool { orb?.isVisible == true }
 
     func show() {
-        guard Model.shared.onboarded else { return }
+        guard Model.shared.onboarded, !OrbHide.on else { return }  // hidden by them: never, by any path (OrbHide.swift)
         build()
         placeCard()
         orb?.orderFrontRegardless()
@@ -303,6 +309,8 @@ final class OrbHost: NSView {
                 keyTalk = false
                 hide()
             }
+        } else if OrbHide.on {
+            if !keyTalk && !Listener.shared.listening { hide() }  // only the push-to-talk key brings a hidden orb out
         } else {
             show()
         }
@@ -312,9 +320,12 @@ final class OrbHost: NSView {
     func watchOrb() {
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             Task { @MainActor in
-                guard Model.shared.onboarded, self.orb?.isVisible == true, self.windowOnScreen, NSApp.isActive,
-                    !Listener.shared.listening
-                else { return }
+                guard Model.shared.onboarded, self.orb?.isVisible == true, !Listener.shared.listening else { return }
+                if OrbHide.on && !self.keyTalk {  // hidden by them: out of sight unless the talk key is at work
+                    self.hide()
+                    return
+                }
+                guard self.windowOnScreen, NSApp.isActive else { return }
                 self.keyTalk = false
                 self.hide()
             }
@@ -328,6 +339,20 @@ final class OrbHost: NSView {
         }
         mainWindow?.orderOut(nil)
         show()  // and Pace.update(): the home screen stops drawing
+    }
+
+    @objc func openFromMenu(_ sender: Any?) { openMain() }
+    /// The orb's right-click menu or the Dock menu: the orb and its card go and stay gone, saved across restarts.
+    @objc func hideOrb(_ sender: Any?) {
+        OrbHide.on = true
+        keyTalk = false
+        hide()
+        OrbHide.post(OrbHide.hiddenLine)  // the only place left to say how to bring it back
+    }
+    /// The Dock menu's Show the orb: the setting off, and the orb out now if One's window is away.
+    @objc func showOrb(_ sender: Any?) {
+        OrbHide.on = false
+        syncOrb()
     }
 
     func openMain() {
@@ -435,14 +460,22 @@ final class OrbHost: NSView {
                 // Busy: it goes straight into what's running (or next up). Never waits here, never stops anything.
                 let busy = Model.shared.thinking
                 if busy { self.note("Got it. I'm passing that on.") }
+                if OrbHide.on { self.tuckIfOneInFront(after: busy ? 4 : 0) }  // a hidden orb doesn't wait for the reply
                 await Model.shared.send(heard, toNova: true)
-                if NSApp.isActive { self.tuckIfOneInFront(after: busy ? 4 : 0) } else if !busy { self.showReply() }
+                if OrbHide.on {
+                    if !busy && !NSApp.isActive { self.showReply() }  // as a Mac notification (showReply)
+                } else if NSApp.isActive {
+                    self.tuckIfOneInFront(after: busy ? 4 : 0)
+                } else if !busy {
+                    self.showReply()
+                }
             }
         }
     }
     private func tuckIfOneInFront(after s: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + s) {
-            if NSApp.isActive && !Listener.shared.listening && !Model.shared.thinking {
+            // A hidden orb goes back out of sight after a push to talk wherever you are; otherwise only with One in front.
+            if !Listener.shared.listening && (OrbHide.on || (NSApp.isActive && !Model.shared.thinking)) {
                 self.keyTalk = false
                 self.hide()
             }
@@ -471,6 +504,12 @@ final class OrbHost: NSView {
         }
     }
 
+    /// A line that matters with the orb hidden too (a yes waiting, a held quit): the card, or a Mac notification.
+    func tell(_ s: String) {
+        note(s)
+        OrbHide.tell(s, windowOnScreen: windowOnScreen)
+    }
+
     func note(_ s: String) {
         FloatUI.shared.note = s
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if FloatUI.shared.note == s { FloatUI.shared.note = nil } }
@@ -482,6 +521,10 @@ final class OrbHost: NSView {
         for mark in ["**", "__", "`", "#"] { t = t.replacingOccurrences(of: mark, with: "") }
         t = t.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
         if t.count > 220 { t = String(t.prefix(217)) + "…" }
+        if OrbHide.on {
+            OrbHide.tell(t, windowOnScreen: windowOnScreen)
+            return
+        }
         replyToken += 1
         let tk = replyToken
         FloatUI.shared.reply = t

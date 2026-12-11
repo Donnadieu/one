@@ -326,7 +326,7 @@ extension Model {
         }
         if away, let h = helpers.first(where: { $0.id == id }) {
             let line = h.state == "needsYes" ? "\(h.title) needs your yes." : "\(h.title) is done."
-            Floater.shared.note(line)
+            if h.state == "needsYes" { Floater.shared.tell(line) } else { Floater.shared.note(line) }
             // Heard even with One in the background. Regular helpers get the assistant's own "by the way" line instead.
             if routine != nil || stop.hasPrefix("error") { enqueue(.line(bubble: nil, spoken: line)) }
         }

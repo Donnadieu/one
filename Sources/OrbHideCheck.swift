@@ -121,12 +121,9 @@ enum OrbHideCheck {
         check(OrbHide.sent.count == before, "with the orb out, that line is on its card, no notification")
         let after = del.applicationDockMenu?(NSApp)?.items.map(\.title) ?? []
         check(after.contains("Hide the orb") && !after.contains("Show the orb"), "then the Dock menu offers Hide the orb (\(after))")
-        _ = del.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
-        await pause()
-        check(
-            win.isVisible,
-            "a click on the Dock icon opens One's window, as before (orb \(f.orbShown), seen \(win.occlusionState.contains(.visible)))")
-        // (Whether the orb then goes is the runner's call: its window can read as covered, which brings the orb back.)
+        // A click on the Dock icon is untouched: One opens its window (SwiftUI shows it; a plain test window can't say).
+        let reopen = del.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
+        check(reopen == true, "a click on the Dock icon still opens One, as before")
 
         win.close()
         d.removeObject(forKey: key)

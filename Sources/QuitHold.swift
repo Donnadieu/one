@@ -45,7 +45,7 @@ enum QuitHold {
         let text = line(busy)
         GatewayGuard.log("quit waits for routines at work: \(busy.joined(separator: ", "))")
         Floater.shared.tuckAway(nil)
-        Floater.shared.note(text)
+        Floater.shared.tell(text)
         Task {
             _ = await Speaker.shared.sayNow(text)
             let until = Date().addingTimeInterval(limit)

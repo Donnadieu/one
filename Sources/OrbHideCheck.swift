@@ -101,6 +101,11 @@ enum OrbHideCheck {
         nc.post(name: NSWindow.didMiniaturizeNotification, object: win)
         await pause()
         check(!shown(), "and they stay gone after it (minimized)")
+        check(OrbHide.sent.contains(OrbHide.hiddenLine), "hiding it says once, as a Mac notification, how to bring it back")
+        // A line only the orb's card used to show still reaches them: a Mac notification while it's hidden.
+        f.tell("Research needs your yes.")
+        check(OrbHide.sent.last == "Research needs your yes.", "a helper's yes waiting, with the orb hidden: a Mac notification")
+        check(!shown(), "and the card stays hidden")
 
         // The Dock icon's menu brings it back; a click on the Dock icon still opens One.
         let del: NSApplicationDelegate = OneDelegate()
@@ -111,6 +116,9 @@ enum OrbHideCheck {
         await pause()
         check(!d.bool(forKey: key), "Show the orb clears the setting")
         check(f.orbShown, "Show the orb with One's window away: the orb is back")
+        let before = OrbHide.sent.count
+        f.tell("Research needs your yes.")
+        check(OrbHide.sent.count == before, "with the orb out, that line is on its card, no notification")
         let after = del.applicationDockMenu?(NSApp)?.items.map(\.title) ?? []
         check(after.contains("Hide the orb") && !after.contains("Show the orb"), "then the Dock menu offers Hide the orb (\(after))")
         _ = del.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)

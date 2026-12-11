@@ -291,6 +291,7 @@ the same change as the file.
 | RoomMap.swift | UI | `RoomMap`: reads the brain's notes and lays out the map |
 | SharedRooms.swift | service | `Shared`: rooms kept in iCloud Drive, invites, clashes |
 | Floater.swift | UI | the floating orb window (`Floater`, `OrbHost`, card panel) |
+| OrbHide.swift | UI | Hide the orb (Omar, Dec 10 2026): the saved `orbHidden` setting, the orb's right-click menu (Open One, Hide the orb), the Dock menu (`applicationDockMenu`: Show the orb / Hide the orb), and the Mac notification for a line only the orb's card would have shown (a yes waiting, a held quit, a push-to-talk reply) |
 | FloatViews.swift | UI | the orb's SwiftUI views (`Orb`, `FloatingOrb`, hint, transcript, scene) |
 | TalkKey.swift | UI | push-to-talk key: `TalkKey`, `TalkKeys` hotkeys, `TalkKeySheet` |
 | Previews.swift | dev only | scenes for `--render-world` |

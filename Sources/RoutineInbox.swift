@@ -235,6 +235,10 @@ extension Model {
 
     /// A Ready for you notification was clicked: open One on that card. False: not one of these.
     func openReadyAlert(_ identifier: String) -> Bool {
+        if OrbHide.opens(identifier) {  // a line the hidden orb's card would have shown (OrbHide.swift): just One
+            Floater.shared.openMain()
+            return true
+        }
         guard let id = ReadyAlerts.item(identifier) else { return false }
         Floater.shared.openMain()
         openShelf(id)

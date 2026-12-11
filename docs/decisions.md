@@ -3,6 +3,18 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Hide the orb: a saved setting, shown again from the Dock (0.9.182, Dec 10 2026)
+
+Omar, Dec 10: the floating orb came out whenever One's window was closed, minimized, hidden or covered, with no way
+to turn it off.
+
+**Picked:** right-click the orb › Hide the orb saves `orbHidden` (UserDefaults). `Floater.show()` refuses while it's
+on, so every path that called it stays dark; `syncOrb` and the 1-second watch put a leftover orb away. Right-click
+One's Dock icon › Show the orb clears it; a Dock click still only opens One. The push-to-talk key still brings the
+orb while held (an explicit ask). Lines only the card carried (a yes waiting, a held quit, a push-to-talk reply) go
+to a Mac notification while it's hidden. **Rejected:** a setting in a screen (One has none; the orb and the Dock are
+where he'd look) and hiding only until the next launch (he asked for it to stay off).
+
 ## Two bots' notes are held only when nothing moved (0.9.181, Dec 10 2026)
 
 Dec 10: "handed work back and forth 4 times in half an hour" held GM VCFG, CTO VCFG and VCFG Critic many times, and

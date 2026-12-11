@@ -443,6 +443,7 @@ the same change as the file.
 | ResetCheck.swift | check | `One --test-reset` (preflight, `tools/reset-check.sh`): `--reset` clears onboarding only, never helpers, bubbles or the shelf (the 0.9.74 incident) |
 | ShelfSearchCheck.swift | check | `One --test-shelf-search`: searching made-up Ready for you cards; no real files, no UI |
 | SwitchAICheck.swift | check | `One --test-switch-ai`: the exact decisions that used to restart a working engine; no network, no real switch |
+| OrbHideCheck.swift | check | `One --test-orb-hide` (preflight part 5): with Hide the orb on, the orb and its card stay away through every path that showed them; push to talk still shows it; the orb's right-click menu and the Dock menu turn it on and off |
 | WindowGuardCheck.swift | check | `One --test-window-guard` (`tools/window-guard-check.sh`, preflight): the top row stays reachable after a bad restored frame |
 | HelperTagsRender.swift | dev only | `One --render-helper-tags <prefix>`: what a reply with helper tags shows a person |
 | JobTreeRender.swift | dev only | `--render-world <prefix>` (test copy): a helper's own programs and sub-helpers as a tree |

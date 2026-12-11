@@ -160,7 +160,7 @@ check "the hooked connection still loads" /usr/bin/python3 -c "import ast,sys; a
 check "goals keep going while they make progress: more turns while the count moves, the ceiling, a stall pauses, waiting for you, no count (the judge), its own helpers at work" /usr/bin/python3 tools/goal-progress-check.py "$T/goalovl/engine"
 check "typed /goal commands, Goal: helper jobs, the engine's goal row in plain words, the goal line, Stop" bash -c "ONE_SUPPORT_DIR=$T/goals $TBIN --test-goals | tee $T/goals-out.txt | grep -q '^goals ok'"
 # The real engine with a stand-in model: .github/workflows/fresh-install.yml (tools/goal-engine-check.sh).
-
+part 5 "Hide the orb (Omar, Dec 10 2026)"; mkdir -p "$T/oh"; check "hidden through launch, the red button, minimize, close, ⌘H, another app, covered and the watch; push to talk still shows it, then it goes; right-click hides it, the Dock menu brings it back" bash -c "ONE_SUPPORT_DIR=$T/oh $TBIN --test-orb-hide | tee $T/oh/out.txt | grep -q '^orb hide ok'"; grep "✗" "$T/oh/out.txt" 2>/dev/null | sed 's/^/    /'
 part 3 "Skill folders: a link back up never loops the engine"
 mkdir -p "$T/sw/engine/agent"
 cp tests/fixtures/skill_walk/skill_utils.py tests/fixtures/skill_walk/prompt_builder.py "$T/sw/engine/agent/"

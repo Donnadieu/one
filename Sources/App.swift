@@ -232,6 +232,7 @@ struct Entry {
         SelectCheck.main(args)  // `--test-select`: a test copy only
         FolderSheetCheck.main(args)  // `--test-folders-fit`: a test copy only
         StatusFitCheck.main(args)  // `--test-status-fit`: a test copy only
+        OrbHideCheck.main(args)  // `--test-orb-hide`: a test copy only (OrbHideCheck.swift)
         Diagnostics.main(args)  // `--test-glass`, `--test-voice-stress`, `--crash-line <pid>` (Diagnostics.swift)
         if let k = args.firstIndex(of: "--test-connections-open") {
             TestWorld.enter()  // a test copy only: one window, the Connections sheet opened in it

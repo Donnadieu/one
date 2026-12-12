@@ -168,7 +168,8 @@ enum RememberCheck {
         let pmem = Brain.root.appendingPathComponent("personal-room/memory/\(today).md")
         let wmem = Brain.root.appendingPathComponent("work-room/memory/\(today).md")
         check(!fm.fileExists(atPath: pmem.path), "nothing is written before he answers")
-        check(RememberRun.answer(esp.id, .save(nil)) == pmem.path, "Save writes to the Personal Room's notes for today")
+        let saved = RememberRun.answer(esp.id, .save(nil)).map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+        check(saved == pmem.resolvingSymlinksInPath().path, "Save writes to the Personal Room's notes for today (\(saved ?? "nothing"))")
         let p = (try? String(contentsOf: pmem, encoding: .utf8)) ?? ""
         check(
             p.contains("- Learned: Omar's espresso grinder is set to 14 on the Niche. (Omar, \(today), confirmed from a chat)"), "as one dated line")

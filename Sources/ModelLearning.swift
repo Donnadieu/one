@@ -101,6 +101,7 @@ extension Model {
             Task.detached(priority: .background) { ImproveNightRun.tendShelf() }
         }
         tendNightAsk()  // last night's one question, in the chat and on the phone (ModelNightAsk.swift)
+        tendRemember()  // "worth remembering?" after a chat went quiet (RememberModel.swift)
         var changed = false
         if !learning.started, !FileManager.default.fileExists(atPath: Learning.ledger.path) {
             learning.started = true  // no log yet: nothing old to skip, so the very first line counts

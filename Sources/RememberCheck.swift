@@ -8,6 +8,10 @@ import AppKit
 /// a made-up chat and a stand-in AI (a shell script); no window, no real engine.
 enum RememberCheck {
     nonisolated static func main(_ args: [String]) {
+        if let k = args.firstIndex(of: "--render-remember"), k + 1 < args.count {
+            guard TestWorld.enterRender() else { exit(2) }
+            MainActor.assumeIsolated { exit(render(args[k + 1])) }
+        }
         guard args.contains("--test-remember") else { return }
         TestWorld.enter()
         guard ProcessInfo.processInfo.environment["ONE_SUPPORT_DIR"] != nil else {
@@ -84,6 +88,29 @@ enum RememberCheck {
         try? script.write(to: s, atomically: true, encoding: .utf8)
         try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: s.path)
         setenv("ONE_TEST_ENGINE", s.path, 1)
+    }
+
+    /// `One --render-remember <out.png>` (a test copy, ONE_SUPPORT_DIR a scratch folder): the opened card with three facts.
+    @MainActor static func render(_ out: String) -> Int32 {
+        brain()
+        try? fm.removeItem(at: Remember.dir)
+        let found = [
+            FoundFact(kind: "Learned", room: "personal-room", text: "Omar's espresso grinder is set to 14 on the Niche.", words: ""),
+            FoundFact(kind: "Decided", room: "work-room", text: "Omar moves his Andela standup to 10am on Mondays.", words: ""),
+            FoundFact(kind: "Decided", room: "assistant", text: "Omar wants replies under three lines on his phone.", words: ""),
+        ]
+        Remember.update { Remember.add(found, source: "window", batch: "window-1", now: Date().timeIntervalSince1970, to: &$0) }
+        RememberRun.writeOut()
+        HomeView.still = true
+        ChatText.still = true
+        let it = ShelfItem(title: "Worth remembering?", detail: "3 things", from: "From your chat", path: RememberRun.cardFile("window-1").path)
+        let v = RememberSheet(m: Model.shared, item: it).frame(width: 820, height: 600).background(WorldLook.bg).environment(\.colorScheme, .dark)
+        guard BugSheetCheck.png(v, URL(fileURLWithPath: out)) != nil else {
+            print("render failed")
+            return 1
+        }
+        print("rendered \(out)")
+        return 0
     }
 
     @MainActor static func run() async -> Int32 {

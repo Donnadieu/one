@@ -247,7 +247,7 @@ enum RememberRun {
         try? brief(waiting).write(to: Remember.briefFile, atomically: true, encoding: .utf8)
     }
     static func title(_ key: String) -> String {
-        if key == "assistant" { return "how I work with you" }
+        if key == "assistant" { return "How I work with you" }
         return rooms().first { $0.key == key }?.title ?? key
     }
     /// The morning brief's one short section ("" when nothing waits).

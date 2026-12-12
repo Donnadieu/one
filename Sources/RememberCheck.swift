@@ -98,6 +98,7 @@ enum RememberCheck {
         m.bubbles = []  // only the made-up chat below
         brain()
         fakeAI()
+        try? fm.removeItem(at: Remember.dir)
         chat(
             [
                 (true, "Remember that my espresso grinder is on 14 now, the Niche. Also my Andela standup moves to 10am on Mondays."),
@@ -114,6 +115,64 @@ enum RememberCheck {
             card = m.shelf.first { $0.title == "Worth remembering?" }
         }
         check(card != nil, "a \"Worth remembering?\" card is on Ready for you")
+        guard let card else { return 1 }
+        let w = Remember.waiting(Remember.load())
+        check(w.count == 3, "3 facts kept of 6 (\(w.map(\.text)))")
+        check(!w.contains { $0.text.contains("password") }, "the secret never made it")
+        check(!w.contains { $0.room.contains("nyx") || $0.text.contains("private") }, "nothing for Nyx")
+        check(!w.contains { $0.text.contains("Everleigh") }, "what the room already has isn't proposed again")
+        check(w.first { $0.text.contains("Andela") }?.room == "work-room", "work went to the work room, not the personal one")
+        check(w.first { $0.text.contains("espresso") }?.room == "personal-room", "the grinder setting is labelled Personal Room")
+        check(w.first { $0.text.contains("three lines") }?.room == "assistant", "how he wants replies goes to the assistant's notes")
+        check(aiCalls() == 1, "one AI call for the chat")
+        let card2 = (try? String(contentsOf: card.url, encoding: .utf8)) ?? ""
+        check(card2.contains("espresso grinder") && card2.contains("(Personal Room)"), "the card lists each fact with its room")
+        let brief = (try? String(contentsOf: Remember.briefFile, encoding: .utf8)) ?? ""
+        check(brief.contains("espresso") && brief.contains("save 1"), "the morning brief's section is written, with how to answer")
+        check(m.rememberReport("good morning").contains("Worth remembering?"), "a good morning gets the waiting facts as one section")
+        check(m.rememberReport("draft an email to Ek").isEmpty, "any other message doesn't")
+        check(Remember.phoneNote.contains("--remember save"), "the phone chat knows how to save one")
+
+        print("2. Save, Edit, Skip")
+        let today = ChatArchive.day.string(from: Date())
+        let esp = w.first { $0.text.contains("espresso") }!
+        let work = w.first { $0.text.contains("Andela") }!
+        let rule = w.first { $0.text.contains("three lines") }!
+        let pmem = Brain.root.appendingPathComponent("personal-room/memory/\(today).md")
+        let wmem = Brain.root.appendingPathComponent("work-room/memory/\(today).md")
+        check(!fm.fileExists(atPath: pmem.path), "nothing is written before he answers")
+        check(RememberRun.answer(esp.id, .save(nil)) == pmem.path, "Save writes to the Personal Room's notes for today")
+        let p = (try? String(contentsOf: pmem, encoding: .utf8)) ?? ""
+        check(
+            p.contains("- Learned: Omar's espresso grinder is set to 14 on the Niche. (Omar, \(today), confirmed from a chat)"), "as one dated line")
+        check(RememberRun.answer(esp.id, .save(nil)) == nil, "a fact is saved once")
+        RememberRun.answer(work.id, .skip)
+        check(!fm.fileExists(atPath: wmem.path), "Skip writes nothing")
+        RememberRun.answer(rule.id, .save("Omar wants phone replies in two lines at most."))
+        let a = (try? String(contentsOf: Brain.root.appendingPathComponent("assistant/how-to-work-with-me.md"), encoding: .utf8)) ?? ""
+        check(a.contains("- Omar wants phone replies in two lines at most. (Omar, \(today)"), "Edit saves his words, not the AI's")
+        m.syncRememberCards()
+        check(!m.shelf.contains { $0.title == "Worth remembering?" }, "the card goes once every fact is answered")
+        check(((try? String(contentsOf: Remember.briefFile, encoding: .utf8)) ?? "").isEmpty, "and the morning brief has nothing left to say")
+        check(m.rememberReport("good morning").isEmpty, "nor the good morning")
+
+        print("3. what never costs an AI call, and what never comes back")
+        let before = aiCalls()
+        chat([(true, "ok thanks"), (false, "Anytime."), (true, "cool")], ago: 30 * 60)
+        await RememberRun.scan()
+        check(aiCalls() == before, "chit-chat: no AI call, no card")
+        chat([(true, "talk to Nyx, I want to tell her about my espresso grinder"), (false, "(Nyx) I'm here.")], ago: 25 * 60)
+        await RememberRun.scan()
+        check(aiCalls() == before, "a chat with Nyx: never read")
+        chat([(true, "My espresso grinder is on 14 now, the Niche. Remember that please."), (false, "Noted.")], ago: 21 * 60)
+        await RememberRun.scan()
+        check(aiCalls() == before + 1, "a new chat is read once it's quiet")
+        check(Remember.waiting(Remember.load()).isEmpty, "a fact already proposed (saved or skipped) never comes back")
+        chat([(true, "Please remember my espresso grinder is on 15 now, not 14, the beans changed.")], ago: 60)
+        await RememberRun.scan()
+        check(aiCalls() == before + 1, "a chat still going (said a minute ago) waits")
+        m.syncRememberCards()
+        check(!m.shelf.contains { $0.title == "Worth remembering?" }, "nothing worth saving: nothing appears")
 
         print(ok ? "remember ok" : "remember FAILED")
         return ok ? 0 : 1

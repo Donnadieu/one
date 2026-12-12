@@ -8,6 +8,7 @@ enum StorageCLI {
     static func run(_ args: [String]) -> Int32? {
         FirstLaunchCheck.main(args)  // `--test-first-launch` (fresh-install workflow, CI only)
         RememberCheck.main(args)  // `--test-remember` (preflight part 5, CI only)
+        if let c = RememberRun.cli(args) { return c }  // --remember list|save|skip|edit|try (RememberCLI.swift)
         _ = ListenerCheck.launch()  // `--test-listener` (preflight, CI only): App.swift is at its line limit
         if let c = FrontPage.cli(args) ?? SkillFiler.cli(args) { return c }  // --front-page, --file-skills
         if let c = History.cli(args) ?? Offsite.cli(args) ?? HistoryRender.cli(args) ?? HistoryCheck.cli(args) { return c }  // copies, restore

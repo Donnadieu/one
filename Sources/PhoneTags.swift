@@ -159,7 +159,7 @@ extension Model {
         // The review's open question first (the plugin keeps only the first 3000 characters), then the helpers.
         let text = [
             ImproveAsk.phoneNote.trimmingCharacters(in: .whitespacesAndNewlines), PhoneTags.news(helpers) { self.progressLine($0, now: Date()) },
-            Activity.phoneNote(),
+            Activity.phoneNote(), Remember.phoneNote,
         ]
         .filter { !$0.isEmpty }.joined(separator: "\n")
         let old = (try? String(contentsOf: PhoneTags.newsFile, encoding: .utf8)) ?? ""

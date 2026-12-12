@@ -309,7 +309,11 @@ struct HomeView: View {
         .animation(.spring(response: 0.6, dampingFraction: 0.85), value: m.shelf.isEmpty)
         .overlay {
             if let id = m.openedShelf, let it = m.shelf.first(where: { $0.id == id }) {
-                ShelfOpened(m: m, item: it).transition(.opacity)
+                if it.path.hasPrefix(Remember.dir.path) {
+                    RememberSheet(m: m, item: it).transition(.opacity)  // Save, Edit or Skip (RememberModel.swift)
+                } else {
+                    ShelfOpened(m: m, item: it).transition(.opacity)
+                }
             }
         }
         .overlay {

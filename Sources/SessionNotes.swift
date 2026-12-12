@@ -34,7 +34,7 @@ enum SessionNotes {
             + History.note + RoomPrivacy.crossRoomNote + ImproveNightRun.note + RoutineLabels.note + RoutineCare.note
     }
     /// Every main-assistant prompt: the same notes, plus the browser rule.
-    static var main: String { helper + BrowserGuard.note + Goals.note + ImproveAsk.mainNote }
+    static var main: String { helper + BrowserGuard.note + Goals.note + ImproveAsk.mainNote + Remember.mainNote }
 
     // MARK: Notes the system prompt already carries (bloat fix, Dec 8 2026)
     //

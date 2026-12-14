@@ -9,7 +9,7 @@ working (partial words, like a real helper mid-job), waits n seconds and only th
 ` edit=1` for a file edit, ` flagged=1` for a command Hermes flags in its own words), `STRESSPRICE <id> spent=<n>` asks the way Hermes's MCP spend
 gate does past a chat's limit; `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
 One said it takes one); both log One's answer. A job with `failon=<model>` fails its turn while its conversation is on that
-model (`session/set_model` is logged as set-model; a `claude-nope…` id is refused). `STRESSWAKE <id> after=<n>` ends its turn after starting a "background build", then n seconds later
+model (`session/set_model` is logged as set-model; claude-haiku-4-5-20251001 is refused). `STRESSWAKE <id> after=<n>` ends its turn after starting a "background build", then n seconds later
 runs a turn of its own on that conversation (a process exit, as Hermes 0.23 does). A `/loop` prompt is Hermes's recurring check: for a STRESSWATCH job it runs two checks of its own (the second ends
 with LOOP_COMPLETE). `STRESSCLOSE <title>` answers with
 a [close-helper: <title>] line, `STRESSDONE <title>` with a [done-helper: <title>] line. `STRESSQUOTED <a> <b>` answers with three helper lines quoting
@@ -401,7 +401,7 @@ def main():
             threading.Thread(target=prompt, args=(rid, p.get("sessionId"), text), daemon=True).start()
         elif method == "session/set_model":  # One picks a conversation's brain (look-only helpers, smart routing)
             sid, model = p.get("sessionId"), str(p.get("modelId") or "")
-            if model.startswith("claude-nope"):  # a model no provider serves: refused, like the real engine's ModelRejected
+            if model == "claude-haiku-4-5-20251001":  # an older model this stand-in's plan lacks: refused (ModelRejected)
                 log(ev="set-model-refused", sid=sid, text=model)
                 send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32602, "message": "Invalid params: Cannot switch to %s" % model}})
             else:

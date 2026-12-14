@@ -83,7 +83,7 @@ extension HelperStress {
         check("its steps say it switched back", (h("Look and fail")?.trail ?? []).contains(LookOnlyBrainWords.fellBack))
 
         // A faster brain the engine refuses: it runs on his.
-        use("claude", "claude-opus-5-5", "claude-nope-1")
+        use("claude", "claude-opus-5-5", "claude-haiku-4-5-20251001")  // offered by Anthropic, refused by the stand-in
         await run("Look refused", "Look only: STRESSJOB LB9 secs=0.3")
         check(
             "a refused faster brain leaves it on his, and it finishes",

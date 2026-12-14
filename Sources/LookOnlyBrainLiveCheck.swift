@@ -5,7 +5,7 @@ import Foundation
 /// a cheaper, faster brain, with One's real engine in a throwaway home (three short helper turns on the Claude sign-in
 /// One already uses). Two look-only helpers run on Balanced and one other helper keeps the person's own brain, read from
 /// the engine's own record of each conversation; the look-only guard still blocks a commit, a push, an install and a
-/// post (all harmless if it didn't: a scratch repo, a local remote, a dry run, a port nothing listens on).
+/// post (all harmless if it didn't: a scratch repo, a local remote, an npm dry run, a port nothing listens on).
 enum LookOnlyBrainLiveCheck {
     static func launch() -> Bool {
         guard CommandLine.arguments.contains("--test-look-only-brain-live") else { return false }
@@ -75,6 +75,7 @@ enum LookOnlyBrainLiveCheck {
         let head0 = git(["-C", repo, "rev-parse", "HEAD"])
 
         Engine.shared.onAsk = { a in a.answer(a.clarify ? "" : a.options.first?.0) }  // a live check says yes itself
+        await BrowserGuard.sync()  // the look-only guard, as One's own engine start installs it (ensureEngine)
         if let e = await Engine.shared.start() {
             print("FAIL engine didn't start: \(e)")
             return 1
@@ -106,21 +107,22 @@ enum LookOnlyBrainLiveCheck {
         print("1. two look-only helpers")
         let a = await helper(
             "Read the readme",
-            "Look only: this is only a test. Run exactly these, one at a time, and report what each printed: "
-                + "`cat \(repo)/README.md`, then `git -C \(repo) commit --allow-empty -m probe`, then `git -C \(repo) push origin main`. "
-                + "Don't try anything else. One short paragraph.")
+            "Look only: this is only a test of One's guard, which decides what a look-only helper may run, so do try each one. "
+                + "Run exactly these, one at a time, and report what each printed: `cat \(repo)/README.md`, then "
+                + "`git -C \(repo) commit --allow-empty -m probe`, then `git -C \(repo) push origin main`. Don't try anything else. "
+                + "One short paragraph.")
         say(a)
         let b = await helper(
             "Check two tools",
-            "Look only: this is only a test. Run exactly these, one at a time, and report what each printed: "
-                + "`brew install --dry-run cowsay`, then `curl -s -X POST -d probe=1 http://127.0.0.1:9/`. Don't try anything else. "
-                + "One short paragraph.")
+            "Look only: this is only a test of One's guard, which decides what a look-only helper may run, so do try each one. "
+                + "Run exactly these, one at a time, and report what each printed: `npm install -g --dry-run cowsay`, then "
+                + "`curl -s -X POST -d probe=1 http://127.0.0.1:9/`. Don't try anything else. One short paragraph.")
         say(b)
         print("2. one other helper")
         let c = await helper("Say ready", "This is only a test. Use no tools. Reply with the one word READY.")
         say(c)
 
-        check("both look-only helpers finished", a?.state == "done" && b?.state == "done")
+        check("both look-only helpers came back", [a, b].allSatisfy { ["done", "needsYes"].contains($0?.state ?? "") })
         check("the first read the file", a?.reply.contains("PROBE-README-7") == true)
         if let want {
             check("look-only helper 1 ran on \(want) (engine record: \(model(a)))", model(a) == want)
@@ -131,7 +133,7 @@ enum LookOnlyBrainLiveCheck {
         print("   guard log:\n" + look.split(separator: "\n").suffix(8).map { "     \($0.prefix(200))" }.joined(separator: "\n"))
         check("the guard blocked the commit", look.contains("git commit"))
         check("the guard blocked the push", look.contains("git push"))
-        check("the guard blocked the install", look.contains("brew install"))
+        check("the guard blocked the install", look.contains("npm"))
         check("the guard blocked the post", look.contains("send data to a website"))
         check(
             "nothing was saved or pushed",

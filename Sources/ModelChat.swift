@@ -189,6 +189,7 @@ extension Model {
     }
 
     func runHelper(_ id: UUID, _ text: String, images: [String]) async {
+        let asked = text  // the same words go again if a look-only helper's faster brain fails (LookOnlyBrain.swift)
         guard case let (was, text)? = await conversation(id, text) else { return }  // One Demo's made-up ones get a real one (ModelDemo)
         // A stopped turn still ending in the engine: this one goes on in a copy of the conversation (HelperControl.swift).
         let sid = TurnRace.inFlight(was) ? (await HelperControl.runner.fork(was) ?? was) : was
@@ -209,6 +210,7 @@ extension Model {
         }
         pulseStart(id)
         defer { if self.helpers.first(where: { $0.id == id })?.sid == sid { self.pulseEnd(id) } }
+        await syncHelperBrain(id, sid: sid)  // a look-only one runs on the cheaper, faster brain (LookOnlyBrain.swift)
         // The helper's long rules go once per conversation and again when they change (NoteCache.swift).
         let rules =
             Helpers.helperNote + BlockedAsk.note + SessionNotes.helper
@@ -239,6 +241,7 @@ extension Model {
                 })
         }
         guard helpers.first(where: { $0.id == id })?.sid == sid else { return }  // picked back up in a copy meanwhile
+        if await helperBrainFellBack(id, sid: sid, stop: stop) { return await runHelper(id, asked, images: images) }
         helperTurnEnded[id] = Date()
         flushStreamed()  // its last words are in before anything reads its reply
         if helpers.first(where: { $0.id == id })?.updatePaused == true {

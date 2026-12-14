@@ -55,6 +55,7 @@ struct BrainSection: View {
             if open {
                 if !more.isEmpty { moreModels }
                 thinking
+                if let p = builtIn, !tiers.isEmpty { LookOnlyBrainRow(provider: p) }  // MeCardHelperBrain.swift
             }
         }
         .disabled(busy)

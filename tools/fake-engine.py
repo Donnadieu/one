@@ -8,7 +8,8 @@ working (partial words, like a real helper mid-job), waits n seconds and only th
 `Go STRESSJOB <id> secs=30`, so a tap starts a long job). `STRESSASK <id> what=<words>` asks One's yes the way Hermes 0.23's approval gate does (`session/request_permission`,
 ` edit=1` for a file edit, ` flagged=1` for a command Hermes flags in its own words), `STRESSPRICE <id> spent=<n>` asks the way Hermes's MCP spend
 gate does past a chat's limit; `STRESSCLARIFY <id> choices=A|B` asks a clarify question (an `elicitation/create` form when
-One said it takes one); both log One's answer. `STRESSWAKE <id> after=<n>` ends its turn after starting a "background build", then n seconds later
+One said it takes one); both log One's answer. A job with `failon=<model>` fails its turn while its conversation is on that
+model (`session/set_model` is logged as set-model; claude-haiku-4-5-20251001 is refused). `STRESSWAKE <id> after=<n>` ends its turn after starting a "background build", then n seconds later
 runs a turn of its own on that conversation (a process exit, as Hermes 0.23 does). A `/loop` prompt is Hermes's recurring check: for a STRESSWATCH job it runs two checks of its own (the second ends
 with LOOP_COMPLETE). `STRESSCLOSE <title>` answers with
 a [close-helper: <title>] line, `STRESSDONE <title>` with a [done-helper: <title>] line. `STRESSQUOTED <a> <b>` answers with three helper lines quoting
@@ -42,6 +43,7 @@ HANDED = "something was handed to you just now"
 
 
 client_caps = {}
+models = {}  # session -> the model One picked for it (session/set_model)
 asked = {}  # our request id -> [Event, the client's answer]
 ask_lock = threading.Lock()
 ask_ids = [9000]
@@ -109,6 +111,11 @@ def is_cancelled(sid):
 def prompt(rid, sid, text):
     with c_lock:
         cancelled.discard(sid)
+    bad = re.search(r"failon=(\S+)", text)  # a model this job's turn fails on (look-only-brain: back on theirs)
+    if bad and models.get(sid) == bad.group(1):
+        log(ev="failed-model", sid=sid, text=models.get(sid))
+        send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": "model %s not found (404)" % models.get(sid)}})
+        return
     if text.startswith("/steer "):
         log(ev="steer", sid=sid, text=text[7:87])  # the check looks for messages held while One was getting ready
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
@@ -392,6 +399,15 @@ def main():
         elif method == "session/prompt":
             text = "".join(b.get("text", "") for b in p.get("prompt", []) if b.get("type") == "text")
             threading.Thread(target=prompt, args=(rid, p.get("sessionId"), text), daemon=True).start()
+        elif method == "session/set_model":  # One picks a conversation's brain (look-only helpers, smart routing)
+            sid, model = p.get("sessionId"), str(p.get("modelId") or "")
+            if model == "claude-haiku-4-5-20251001":  # an older model this stand-in's plan lacks: refused (ModelRejected)
+                log(ev="set-model-refused", sid=sid, text=model)
+                send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32602, "message": "Invalid params: Cannot switch to %s" % model}})
+            else:
+                models[sid] = model
+                log(ev="set-model", sid=sid, text=model)
+                send({"jsonrpc": "2.0", "id": rid, "result": {}})
         elif method == "session/cancel":
             with c_lock:
                 cancelled.add(p.get("sessionId"))

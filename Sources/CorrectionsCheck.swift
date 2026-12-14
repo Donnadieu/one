@@ -36,6 +36,10 @@ import Foundation
 ///                                 permission); Disconnect stays off; Google for Calendar and Gmail never go to the Mac
 ///                                 apps; a revoked token or expired browser cookies say so once (HonestConnectCheck.swift).
 ///                                 Red on 0.9.160.
+///   2026-12-13 look-only-brain    A look-only helper runs on Balanced (or the Fastest the card sets) of his own AI, after
+///                                 Switch AI too; any other helper keeps his brain; never a step up; a refused or failing
+///                                 faster brain goes back to his and the turn runs again (LookOnlyBrainCheck.swift).
+///                                 Red on 0.9.183 (every helper ran on his top brain).
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -131,6 +135,9 @@ extension HelperStress {
         // 2026-12-08 relayed-yes
         print("2026-12-08 relayed-yes: his yes from the phone, passed on by Iris, lets the action happen")
         await relayedYesCheck(m)
+        // 2026-12-13 look-only-brain
+        print("2026-12-13 look-only-brain: a look-only helper runs on a cheaper, faster brain of his own AI; the rest keep his")
+        await lookOnlyBrainCheck(m)
         // 2026-12-03 process-exit-wake
         print("2026-12-03 process-exit-wake: a helper woken by Hermes when its background build exits")
         await helperWakeCheck(m)

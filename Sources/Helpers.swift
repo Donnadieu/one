@@ -40,6 +40,9 @@ struct Helper: Identifiable, Codable {
     var routine: UUID?  // sent for a good morning / status report: the assistant gives one combined report when the batch is done
     var watching: String?  // a "Watch (every 10m):" job with Hermes's loop set on its conversation (HelperWatch.swift)
     var lookOnly: Bool?  // its job said "Look only:": the engine blocks saving, pushing, releasing, installing, posting (LookOnly.swift)
+    var fastBrain: String?  // a look-only helper's conversation `fastSid` runs on this cheaper, faster model (LookOnlyBrain.swift)
+    var fastSid: String?
+    var brainFellBack: Bool?  // the faster model failed once: it stays on the person's own
     var repos: [String]?  // git repos it works in directly (HelperRepos.swift); nil = from before this existed
     var stopping: Bool?  // stopped, its tree still closing: "Stopping… N programs left" (JobTree.swift)
     var leftovers: [String]?  // still alive a minute after Stop: "<name> won't close" + Force stop

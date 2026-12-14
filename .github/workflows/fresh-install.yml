@@ -152,7 +152,7 @@ jobs:
     timeout-minutes: 40
     env:
       # The pin of the last released One. Bump it with every HERMES_COMMIT change in build.sh.
-      HERMES_PREVIOUS: a6d60eda2aa6d0bf59189a79647ca8e35600a141
+      HERMES_PREVIOUS: 2e0157dd930767521e3f9ed1a7f61a7b59a0576d
     steps:
       - uses: actions/checkout@v7
       - name: Use the newest Xcode on the runner

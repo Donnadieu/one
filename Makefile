@@ -74,6 +74,8 @@ helperstop:       ## stop a helper (button, by asking), it stays stopped; an upd
 	$(call live,helper-stop-check.sh)
 helpercut:        ## helpers cut off by an engine restart show stopped, pick back up, are done only with their answer (real engine)
 	$(call live,helper-cut-check.sh)
+lookonlylive:     ## look-only helpers on a cheaper brain, the guard still blocking, with the real engine (three short Claude turns, a throwaway home)
+	$(call live,look-only-brain-live-check.sh)
 routinglive:      ## smart routing with the real engine: the fitting recipe in hand, a lookup steps down, off adds nothing (real engine, a throwaway home)
 	$(call live,routing-live-check.sh)
 humanwindow:      ## the human-check window on a real robot-check page (opens a real Chrome window; a copy of your own browser profile)

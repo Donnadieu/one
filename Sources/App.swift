@@ -62,6 +62,7 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if RoutingLiveCheck.launch() || RoutingCheck.launch() || HelperNotesCheck.launch() { return }  // --test-routing(-live), --test-helper-notes
+        if LookOnlyBrainLiveCheck.launch() { return }  // --test-look-only-brain-live
         if CommandLine.arguments.contains("--test-human-step") {
             TestWorld.enter()  // throwaway folder and a test Chrome (tools/handoff-check.sh); never the shared browser
             Task { @MainActor in exit(await HumanStepCheck.run()) }

@@ -1,13 +1,14 @@
 """Checks One's "keep going while it makes progress" overlay (tools/overlay/hermes_cli/one_goal_progress.py) on the
-engine's REAL goal loop (the pinned Hermes's hermes_cli/goals.py, hooked by `One --apply-overlay`), with a stand-in
-judge and an in-memory state store.
+engine's REAL goal loop (the pinned Hermes's hermes_cli/goals/manager.py, or hermes_cli/goals.py before Hermes 1.0.3,
+hooked by `One --apply-overlay`), with a stand-in judge and an in-memory state store.
 
-Run: python3 tools/goal-progress-check.py <engine folder whose hermes_cli/goals.py One hooked>
+Run: python3 tools/goal-progress-check.py <engine folder whose goal loop One hooked>
      (prints "goal progress ok" when every case passes; CI runs it in preflight)
 Cases: more turns while the count moves, the ceiling, a stall pauses with the count, a question to them pauses as
 "waiting for you" (a send's yes too), a goal that can't be done stays so, no count (the judge's own verdict), no
 signal at all (the old turn limit), its own helpers still at work park the goal instead of ending it, a file or a
-command the goal names is counted (and beats the reply's own number), the judge is asked for the two extra fields.
+command the goal names is counted (and beats the reply's own number), the judge is asked for the two extra fields,
+a question the judge waves on still waits for them (Dec 15 2026: 100 turns of "still waiting on you, Progress: 20/174").
 """
 
 import datetime
@@ -75,7 +76,9 @@ def call_llm(task=None, messages=None, **kw):
 
 module("agent.auxiliary_client", call_llm=call_llm)
 
-goals = importlib.import_module("hermes_cli.goals")
+# Hermes 1.0.3 made /goal the hermes_cli/goals/ package; the loop (and One's hook) is in its manager module.
+PACKAGE = os.path.isfile(os.path.join(ENGINE, "hermes_cli", "goals", "manager.py"))
+goals = importlib.import_module("hermes_cli.goals.manager" if PACKAGE else "hermes_cli.goals")
 check("the engine's goal loop has One's progress overlay hooked in", getattr(goals, "_one_goal_progress", False) is True)
 if not getattr(goals, "_one_goal_progress", False):
     print("goal progress: overlay not installed")
@@ -84,14 +87,25 @@ import hermes_cli.one_goal_progress as gp
 
 
 class DB:
+    """The engine's store, both ways it has been reached: get_meta/set_meta (0.22) and state_meta.get/set/replace."""
+
     def __init__(self):
         self.rows = {}
+        self.state_meta = self
 
     def get_meta(self, k):
         return self.rows.get(k)
 
     def set_meta(self, k, v):
         self.rows[k] = v
+
+    get, set = get_meta, set_meta
+
+    def replace(self, k, expected, v):
+        if self.rows.get(k) != expected:
+            return False
+        self.rows[k] = v
+        return True
 
 
 db = DB()
@@ -176,6 +190,32 @@ JUDGE["reply"] = lambda last: {"verdict": "blocked", "reason": "there is no such
 s = new_goal("Use the Acme API.")
 d, st = turn(s, "Acme has no public API, so this can't be done.")
 check("a goal that truly can't be done still says so", (st.paused_reason or "").startswith("judged unachievable"), st.paused_reason)
+
+print("A question the judge waves on still waits for them (Dec 15 2026, NotArc Arc parity sweep)", flush=True)
+# The judge said "continue" (it thought his earlier yes covered the question) while the helper asked him and stopped,
+# so the loop asked again every turn: 100 turns of the same question, the same count, until the budget ran out.
+JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "the agent's question is unnecessary: Omar already said yes",
+                               "progress": False}
+s = new_goal("NotArc matches Arc one to one. Each turn, report \"Progress: N/M\".", max_turns=100)
+ask = ("All the online checks for pull request #244 now pass. I'll only merge it when you say so.\n\nEverything left "
+       "needs the real Arc open on your screen. Can I open it?\n\nProgress: 20/174\n\n"
+       "[choices: Yes, open it | Merge #244 first | No, stay hidden]")
+t, d, st = run(s, [ask] * 100)
+check("a reply that asks them ([choices: ...]) pauses as waiting for you after that one turn", t == 1 and st.status == "paused"
+      and (st.paused_reason or "").startswith("waiting for you"), f"{t} turns, {st.status}, {st.paused_reason}")
+check("and nothing carries on to ask again", not d.get("should_continue") and st.turns_used == 1, f"{st.turns_used} turns used")
+JUDGE["reply"] = lambda last: {"verdict": "needs_user", "reason": "Omar must say whether Arc can be opened"}
+s = new_goal("NotArc matches Arc one to one.", max_turns=100)
+d, st = turn(s, ask)
+check("the engine's own needs_user verdict waits for them the same way (their answer picks it up, no verify turns)",
+      (st.paused_reason or "").startswith("waiting for you") and not d.get("should_continue")
+      and not getattr(st, "next_blocker_check_at", 0), f"{st.paused_reason}, {getattr(st, 'next_blocker_check_at', None)}")
+JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more to do", "progress": False}
+s = new_goal("NotArc matches Arc one to one.", max_turns=100)
+t, d, st = run(s, ["Still paused, waiting on your yes to open Arc.\n\nProgress: 20/174"] * 100)
+check("the same words with no [choices: ...] line and a flat count stall (2 here), never the whole budget",
+      t == 3 and (st.paused_reason or "").startswith("stalled: no progress in the last 2 turns (20/174 done)"),
+      f"{t} turns, {st.paused_reason}")
 
 print("No count: the judge's own verdict", flush=True)
 s = new_goal("Write the essay.")

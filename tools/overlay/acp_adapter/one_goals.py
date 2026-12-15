@@ -1,7 +1,7 @@
 """One: a standing goal (/goal) keeps One's prompt open for all of the goal's turns.
 
 Added by One (copied into the engine's acp_adapter/ by Installer.applyGoals, hooked at the end of
-gateway_server.py). The goal loop is the engine's own (hermes_cli/goals.py, run by the gateway after every
+gateway_server.py). The goal loop is the engine's own (hermes_cli/goals/manager.py, run by the gateway after every
 turn: the judge, the turn budget, the auto-pause); this file only makes One's connection wait for it, so a
 goal looks like one long reply in One and every safety rule One has for a reply still applies:
 - a prompt whose conversation has an active goal returns only once the goal stops being active (done,

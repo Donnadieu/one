@@ -119,7 +119,7 @@ enum Installer {
             logger.warning("one_goals not installed: %s", _one_exc)
 
         """
-    /// Hook appended to the engine's `hermes_cli/goals.py`: a goal keeps going while it makes progress, stops when it
+    /// Hook appended to the engine's goal loop (`Installer.goalLoopFile()`): a goal keeps going while it makes progress, stops when it
     /// stalls, waits for them instead of giving up (`hermes_cli/one_goal_progress.py`, copied next to it).
     static let progressHook = """
 
@@ -132,6 +132,14 @@ enum Installer {
             logger.warning("one_goal_progress not installed: %s", _one_exc)
 
         """
+    /// The file that holds the engine's goal loop: `goals/manager.py` since Hermes 1.0.3 made /goal a package,
+    /// `goals.py` before. Dec 15 2026: hooking only `goals.py` left 0.9.184 to 0.9.186 with no progress overlay, so
+    /// a goal that asked Omar something asked again every turn until its 100 turns ran out.
+    static func goalLoopFile() -> String {
+        let pkg = "goals/manager.py"
+        let there = FileManager.default.fileExists(atPath: Env.engineDir.appendingPathComponent("hermes_cli/" + pkg).path)
+        return there ? pkg : "goals.py"
+    }
     /// Copies the goals modules into the engine and hooks them into One's ACP connection and the engine's goal loop
     /// (idempotent). False when either no longer has the pieces it wraps (a Hermes bump changed them): goals then run
     /// as before.
@@ -140,7 +148,7 @@ enum Installer {
             "acp_adapter", "one_goals", into: "gateway_server.py", mark: "_one_goals_install", text: goalsHook,
             needs: ["class GatewayACPAgent", "async def prompt(", "async def _run_slash(", "async def _project(", "async def cancel(", "logger = "])
         let loop = hook(
-            "hermes_cli", "one_goal_progress", into: "goals.py", mark: "_one_goal_progress_install", text: progressHook,
+            "hermes_cli", "one_goal_progress", into: goalLoopFile(), mark: "_one_goal_progress_install", text: progressHook,
             needs: [
                 "class GoalManager", "def evaluate_after_turn(", "def judge_goal(", "def _call_goal_judge_llm(", "def _budget_pause(", "logger = ",
             ])

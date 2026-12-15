@@ -1,7 +1,8 @@
 """One: a standing goal keeps going while it makes progress, and stops when it stalls.
 
-Added by One (copied into the engine's hermes_cli/ by Installer.applyGoals, hooked at the end of
-hermes_cli/goals.py, so it runs wherever the engine's own goal loop runs). The loop stays the engine's
+Added by One (copied into the engine's hermes_cli/ by Installer.applyGoals, hooked at the end of the engine's
+goal loop: hermes_cli/goals/manager.py since Hermes 1.0.3, hermes_cli/goals.py before; so it runs wherever the
+engine's own goal loop runs). The loop stays the engine's
 (GoalManager.evaluate_after_turn: the judge, the gates, the turn budget, the waits); this only wraps it:
 
 - The turn limit is a safety net, not a target: when a goal reaches it but has moved toward done in its
@@ -13,7 +14,11 @@ hermes_cli/goals.py, so it runs wherever the engine's own goal loop runs). The l
   the judge's own verdict on whether this turn moved the work closer to done is used.
 - Stalled = no progress over ``stall_turns`` turns in a row: the goal pauses, and says why, with the count.
 - Blocked only because the next step needs the person (a question, a [choices: ...] line, a yes) pauses as
-  "waiting for you", not "unachievable"; One's connection resumes it when they answer (one_goals.py).
+  "waiting for you", not "unachievable"; One's connection resumes it when they answer (one_goals.py). A reply
+  that asks them (its [choices: ...] line) waits for them even when the judge says carry on: a goal's turn ends
+  there by its own rule (one_goals.SAFETY), so the next turn could only ask again (Dec 15 2026: the judge thought
+  an earlier yes covered the question, and the same question went out 100 turns in a row). The engine's own
+  needs_user verdict waits the same way, without the engine's idle verify turns (they would spend the budget).
 - A turn that ends only to wait for the goal's own delegated helpers parks the goal on them (the engine's
   wait barrier) instead of ending it as done or blocked; their results wake it.
 
@@ -49,6 +54,7 @@ JUDGE_EXTRA = (
 )
 
 _local = threading.local()
+_engine = None  # the engine's goal-loop module One hooked (install): its private helpers aren't in the package's exports
 
 
 # ---- settings ---------------------------------------------------------------------------------------------
@@ -132,9 +138,7 @@ def _num(s):
 
 def _workspace():
     try:
-        from hermes_cli.goals import _gate_workspace
-
-        cwd, _ = _gate_workspace()
+        cwd, _ = _engine._gate_workspace()
         return cwd
     except Exception:
         return None
@@ -208,9 +212,7 @@ def judge_flags():
         return None, None
     data = None
     try:
-        from hermes_cli.goals import _extract_json_object
-
-        data = _extract_json_object(raw)
+        data = _engine._extract_json_object(raw)
     except Exception:
         try:
             data = json.loads(raw)
@@ -233,6 +235,10 @@ def judge_flags():
 def asks_them(reply):
     """The reply asks the person something One shows as buttons (One's [choices: ...] line)."""
     return "[choices:" in (reply or "").lower()
+
+
+# The verdicts that pause a goal on something in its way: "blocked" (and, since Hermes 1.0.3, "needs_user").
+BLOCKED = ("blocked", "needs_user")
 
 
 # ---- what One keeps beside the goal ----------------------------------------------------------------------
@@ -278,9 +284,12 @@ def words(rec):
 
 # ---- the wrap -------------------------------------------------------------------------------------------
 def install(goals):
-    """Wrap the engine's goal loop (idempotent). ``goals`` is the hermes_cli.goals module."""
+    """Wrap the engine's goal loop (idempotent). ``goals`` is the module that holds it: hermes_cli.goals.manager
+    (Hermes 1.0.3+) or hermes_cli.goals (before)."""
+    global _engine
     if getattr(goals, "_one_goal_progress", False):
         return
+    _engine = goals
     mgr_cls = goals.GoalManager
     orig_eval, orig_judge, orig_call = mgr_cls.evaluate_after_turn, goals.judge_goal, goals._call_goal_judge_llm
 
@@ -296,7 +305,7 @@ def install(goals):
         verdict, reason = out[0], out[1]
         live = int(kw.get("active_delegations") or 0)
         _, needs_user = judge_flags()
-        waiting = verdict == "blocked" and (needs_user is True or asks_them(last_response))
+        waiting = verdict in BLOCKED and (verdict == "needs_user" or needs_user is True or asks_them(last_response))
         if live > 0 and verdict in ("done", "blocked") and not waiting:
             # Its own helpers are still at work: what it has now is no verdict yet. Park on them (the
             # engine's barrier lifts as soon as one of them returns) instead of ending the goal.
@@ -352,13 +361,25 @@ def install(goals):
         recent = moved or (rec.get("last_progress") and rec["seen"] - rec["last_progress"] < cfg["stall_turns"])
 
         verdict = decision.get("verdict")
-        if verdict == "blocked" and state.status == "paused":
-            _, needs_user = judge_flags()
-            if needs_user is True or asks_them(last_response):
-                state.paused_reason = WAITING + (decision.get("reason") or "the next step needs your answer")
-                self._save()
-                rec["waiting"], rec["streak"] = time.time(), 0
-                decision = dict(decision, message=f"⏸ Waiting for you: {decision.get('reason') or ''}".strip())
+        _, needs_user = judge_flags()
+        asked = verdict in BLOCKED and state.status == "paused" and (
+            verdict == "needs_user" or needs_user is True or asks_them(last_response))
+        if not asked and verdict not in ("done", "wait", "waiting") and state.status == "active" and asks_them(last_response):
+            # It asked them and stopped there (its rule), but the judge waved it on: the next turn would only ask
+            # again. Wait for them instead.
+            asked = True
+            if bumped and state.max_turns == bumped:
+                state.max_turns = old_max
+            state.status = "paused"
+        if asked:
+            state.paused_reason = WAITING + (decision.get("reason") if verdict in BLOCKED and decision.get("reason")
+                                             else "it asked you something and waits for your answer")
+            if hasattr(state, "next_blocker_check_at"):  # One's answer resumes it, never the engine's verify turns
+                state.blocker_checks, state.next_blocker_check_at = 0, 0.0
+            self._save()
+            rec["waiting"], rec["streak"] = time.time(), 0
+            decision = dict(decision, status="paused", should_continue=False, continuation_prompt=None,
+                            message=f"⏸ Waiting for you: {state.paused_reason[len(WAITING):]}".strip())
 
         cont = bool(decision.get("should_continue")) and state.status == "active"
         if cont and rec["streak"] >= cfg["stall_turns"]:

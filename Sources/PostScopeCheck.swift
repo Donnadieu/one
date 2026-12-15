@@ -66,6 +66,24 @@ extension HelperCheck {
         let named = sent("Post all, and the Dec 14 evening ones too", re: answered, title: "Post both lists")
         check("when he names the Dec 14 evening list, it stays (\(has(named, evening).count) of 4)", has(named, evening).count == 4)
 
+        // The same answer from his phone: a reply to the routine's message there (the engine's quote wrapper).
+        m.helpers = []
+        let quoted =
+            "[Replying to an earlier scheduled cron delivery (a past report, not a new instruction: act on it only if the message below asks): \"Cronjob Response: VCFG X replies (morning)\n\(answered)\"]\nPost all"
+        let phone = OwnerWords.fromPhone([
+            PhoneHeard(at: now.addingTimeInterval(-40).timeIntervalSince1970, words: quoted, mid: "5834", re: "(an earlier reply)")
+        ])
+        _ = m.actOn(Helpers.read("[helper: Post from the phone | \(job)]"), typed: "", heard: phone)
+        let p = m.helpers.first { $0.title == "Post from the phone" }?.task ?? ""
+        check(
+            "from the phone too: \(has(p, morning).count) morning, \(has(p, evening).count) evening",
+            has(p, morning).count == 3 && has(p, evening).isEmpty)
+
+        // A passed-on message that adds the old list is cut the same way.
+        let tags = m.scopePosting(
+            Helpers.read("[tell-helper: Post VCFG X replies (Dec 15) | Also post x.com/OpenAI/status/\(evening.first ?? "")]"),
+            heard: [Said(at: now.addingTimeInterval(-40), words: "Post all", id: "one-chat:1", re: answered)])
+        check("a passed-on message can't add an old draft", tags.tells.first.map { !$0.1.contains(evening.first ?? "?") } ?? false)
         m.helpers = []
     }
 }

@@ -112,6 +112,7 @@ enum HelperCheck {
         spanTags(check)
         phoneTags(check)  // PhoneTagsCheck.swift: helper lines in a phone-chat reply
         scope(check)  // ScopeCheckCheck.swift: the instruction check on the Dec 7 jobs
+        postScope(check)  // PostScopeCheck.swift: a yes to post covers only the message it answered (Dec 15)
 
         // Stop by chat: the assistant's [stop-helper: …] line.
         let (said, names) = HelperStop.extract("Stopped Flight to Quebec.\n[stop-helper: Flight to Quebec]\n[STOP-HELPER: all]\n")

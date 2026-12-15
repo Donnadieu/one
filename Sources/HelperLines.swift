@@ -89,6 +89,7 @@ extension Model {
     /// recent words in that chat (OwnerWords.swift): a helper sent right after their yes carries it (BotYes.swift).
     func actOn(_ tags: Helpers.Tags, typed: String, phone: String? = nil, heard: [Said] = []) -> [String] {
         var misses: [String] = []
+        let tags = scopePosting(tags, heard: heard)  // a yes to post covers only what he answered (PostScope.swift)
         // "[stop-helper: …]": stopped first, so a helper sent in the same reply is never caught by "all".
         for s in tags.stops { if let miss = stopHelpers(named: s) { misses.append(miss) } }
         // Kills, resumes, deletes (behind their yes) and status lines (HelperControl.swift); every reply, so a
@@ -115,5 +116,27 @@ extension Model {
             }
         }
         return misses
+    }
+
+    /// Jobs and passed-on messages that post are cut to what his last yes covers (PostScope.swift), before any helper
+    /// sees them; each cut is logged.
+    func scopePosting(_ tags: Helpers.Tags, heard: [Said], now: Date = Date()) -> Helpers.Tags {
+        let recent = OwnerWords.recent(heard, now: now)
+        let posting = recent.last { YesLink.covers(words: $0.words, re: $0.re, about: nil).contains("posting") }
+        guard let last = posting ?? recent.last ?? heard.last else { return tags }
+        let yes = PostScope.Yes(words: last.words, answered: last.answered ?? last.re, at: last.at)
+        func cut(_ text: String, _ title: String) -> String {
+            guard PostScope.applies(text) else { return text }
+            let lists = PostScope.lists(for: text, dirs: PostScope.draftDirs())
+            guard let c = PostScope.cut(text, yes: yes, lists: lists, now: now), c.changed else { return text }
+            Helpers.appendLog(
+                "\(ISO8601DateFormatter().string(from: now)) post scope: \(title): his yes '\(Activity.quote(last.words, 80))' covers \(c.allowed.count) "
+                    + "post(s); took out \(c.outside.count) post(s) and \(c.files.joined(separator: ", "))\n")
+            return c.job
+        }
+        var t = tags
+        t.jobs = tags.jobs.map { ($0.0, cut($0.1, $0.0)) }
+        t.tells = tags.tells.map { ($0.0, cut($0.1, $0.0)) }
+        return t
     }
 }

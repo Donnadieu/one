@@ -18,6 +18,8 @@ struct Said: Codable, Equatable {
     var id: String? = nil
     /// The message he answered: a phone reply's quote, or the assistant's message right before his.
     var re: String? = nil
+    /// That whole message (`re` keeps only its last 600 characters): what a yes to post covers (PostScope.swift).
+    var answered: String? = nil
 }
 
 enum OwnerWords {
@@ -32,19 +34,20 @@ enum OwnerWords {
         for s in raw.sorted(by: { $0.at < $1.at }) where now.timeIntervalSince(s.at) < window && s.at <= now.addingTimeInterval(5) {
             guard let w = Corrections.clean(s.words), !w.isEmpty else { continue }
             if out.last?.words == w { continue }
-            out.append(Said(at: s.at, words: w, id: s.id, re: replyQuote(s.words) ?? s.re))
+            out.append(
+                Said(at: s.at, words: w, id: s.id, re: replyQuote(s.words) ?? s.re, answered: replyQuote(s.words, keep: 8000) ?? s.answered ?? s.re))
         }
         return Array(out.suffix(most))
     }
 
     /// The message a phone reply answers: the quote in "[Replying to: \"…\"]" (the engine's wrapper), else nil.
-    static func replyQuote(_ raw: String) -> String? {
+    static func replyQuote(_ raw: String, keep: Int = 600) -> String? {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.hasPrefix("[Replying to"), let a = t.range(of: ": \""), let b = t.range(of: "\"]\n", range: a.upperBound..<t.endIndex) else {
             return nil
         }
         let q = String(t[a.upperBound..<b.lowerBound])
-        return q.isEmpty ? nil : String(q.suffix(600))
+        return q.isEmpty ? nil : String(q.suffix(keep))
     }
 
     /// A phone chat's hand-over: `heard` as the plugin wrote it. Only a message with the phone's own message id is tied
@@ -53,7 +56,7 @@ enum OwnerWords {
         (h ?? []).map {
             Said(
                 at: Date(timeIntervalSince1970: $0.at), words: $0.words, id: $0.mid.flatMap { $0.isEmpty ? nil : "\(platform.lowercased()):\($0)" },
-                re: $0.re)
+                re: $0.re, answered: $0.answered ?? $0.re)
         }
     }
 }
@@ -65,6 +68,7 @@ struct PhoneHeard: Codable {
     var id: Int? = nil  // the engine's stored row
     var mid: String? = nil  // the phone's own message id
     var re: String? = nil  // the assistant's message right before it (what he answered)
+    var answered: String? = nil  // that whole message (PostScope.swift)
 }
 
 @MainActor
@@ -76,7 +80,9 @@ extension Model {
         for (k, b) in last.enumerated() where b.fromMe {
             let before = last[..<k].last { !$0.fromMe }?.text
             said.append(
-                Said(at: b.date, words: b.text, id: "one-chat:\(Int(b.date.timeIntervalSince1970))", re: before.map { String($0.suffix(600)) }))
+                Said(
+                    at: b.date, words: b.text, id: "one-chat:\(Int(b.date.timeIntervalSince1970))", re: before.map { String($0.suffix(600)) },
+                    answered: before.map { String($0.suffix(8000)) }))
         }
         return OwnerWords.recent(said, now: now)
     }

@@ -3,7 +3,7 @@ import SQLite3
 
 // MARK: - Standing goals (`/goal`): "keep at this until it's done"
 //
-// The loop is the engine's own (hermes_cli/goals.py, run by its gateway after every turn: a judge looks at the
+// The loop is the engine's own (hermes_cli/goals/manager.py, run by its gateway after every turn: a judge looks at the
 // reply, the turn budget, 20 by default, the auto-pause). One's engine overlay `tools/overlay/acp_adapter/one_goals.py`
 // (Installer.applyGoals) keeps One's prompt open for all of a goal's turns, so a goal is one long reply here and
 // every rule One has for a reply still holds: Stop ends it (the overlay pauses the goal), the Mac stays awake, a

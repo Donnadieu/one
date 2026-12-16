@@ -213,8 +213,8 @@ check("the engine's own needs_user verdict waits for them the same way (their an
 JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more to do", "progress": False}
 s = new_goal("NotArc matches Arc one to one.", max_turns=100)
 t, d, st = run(s, ["Still paused, waiting on your yes to open Arc.\n\nProgress: 20/174"] * 100)
-check("the same words with no [choices: ...] line and a flat count stall (2 here), never the whole budget",
-      t == 3 and (st.paused_reason or "").startswith("stalled: no progress in the last 2 turns (20/174 done)"),
+check("the same words with no [choices: ...] line and a flat count wait for them once the count is known (turn 2), never "
+      "the whole budget", t == 2 and (st.paused_reason or "").startswith("waiting for you: it is still waiting on your answer"),
       f"{t} turns, {st.paused_reason}")
 
 print("Its turns after the question, word for word (Dec 15 2026, 5:39 PM: 20 turns of \"I'm still paused\" in 2 minutes)",

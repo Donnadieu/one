@@ -32,8 +32,11 @@ struct GoalLive: Equatable, Sendable {
     var turn: Int { Swift.min(turns + 1, Swift.max(max, 1)) }
     /// Stopped because every turn of its budget was used.
     var budgetUsed: Bool { status == "paused" && (reason ?? "").contains("budget") }
-    /// Stopped because the next step needs them (a yes, a choice, an answer): it carries on when they answer.
-    var waitsOnThem: Bool { status == "paused" && (reason ?? "").hasPrefix("waiting for you") }
+    /// Stopped because the next step needs them (a yes, a choice, an answer): it carries on when they answer. One's
+    /// overlay writes "waiting for you: ", the engine's own needs_user pause "waiting on you: " (Dec 15 2026).
+    var waitsOnThem: Bool {
+        status == "paused" && ((reason ?? "").hasPrefix("waiting for you") || (reason ?? "").hasPrefix("waiting on you"))
+    }
     /// Stopped because nothing moved for several turns in a row (the reason says how many, with the count).
     var stalled: Bool { status == "paused" && (reason ?? "").hasPrefix("stalled") }
     /// Stopped because the check after its turn found it can't be done as asked.

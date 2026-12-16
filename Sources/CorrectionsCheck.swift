@@ -40,6 +40,11 @@ import Foundation
 ///                                 Switch AI too; any other helper keeps his brain; never a step up; a refused or failing
 ///                                 faster brain goes back to his and the turn runs again (LookOnlyBrainCheck.swift).
 ///                                 Red on 0.9.183 (every helper ran on his top brain).
+///   2026-12-15 bot-helpers        A bot's own [helper: …] line starts the helper at once, owned by that bot (its name and
+///                                 colour), no turn for Iris; its result goes back into the bot's chat and stays under an
+///                                 orb; a private room's is a headline only; a bot's helper can't start helpers; 3 at once
+///                                 and 10 a day, held and raised past that; the bot's word is never his yes; the activity
+///                                 log names the bot (BotHelpersCheck.swift). Red on 0.9.189 (a bot couldn't start one).
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -153,6 +158,9 @@ extension HelperStress {
         // 2026-12-03 handoff-wakes
         print("2026-12-03 handoff-wakes: a bot hands the main assistant a job, and nobody types anything")
         await handoffWakeCheck(m)
+        // 2026-12-15 bot-helpers
+        print("2026-12-15 bot-helpers: a bot starts its own helper, owned by it, with caps and the yes rule")
+        await botHelpersCheck(m)
         // 2026-11-30 gmail-connect
         print("2026-11-30 gmail-connect: each choice in Connections › Email goes its own way")
         await gmailConnectCheck(m)

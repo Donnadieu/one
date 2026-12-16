@@ -145,8 +145,9 @@ extension HelperStress {
             m.noteActivity(a.id)
         }
         let news = m.activityNews()
-        let flag = news.components(separatedBy: "\n").first { $0.contains("No yes from \(Activity.owner) found:") } ?? ""
-        check("the post is flagged: no yes from Omar (\(flag.prefix(140)))", flag.contains("posted a reply"))
+        let flag =
+            news.components(separatedBy: "\n").first { $0.contains("No yes from \(Activity.owner) found:") && $0.contains("posted a reply") } ?? ""
+        check("the post is flagged: no yes from Omar (\(news.suffix(300)))", !flag.isEmpty)
         check("and the flag names the bot it acted for", flag.contains("GM VCFG"))
 
         print("   g. the activity log names the bot that started each helper")

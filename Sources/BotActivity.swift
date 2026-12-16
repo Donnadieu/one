@@ -255,19 +255,22 @@ extension Model {
     /// A helper's or bot's turn ended: what One saw it do, then its own [did: …] lines (taken out of its reply).
     func noteActivity(_ id: UUID, now: Date = Date()) {
         takeSeen()
+        takeBotHelpers(id, now: now)  // a bot's own [helper: …] lines start its helpers, first (BotHelpers.swift)
         takeHandoffs(id, now: now)  // its [handoff: …] lines wake the other bot (HandoffsModel.swift)
         guard let h = helpers.first(where: { $0.id == id }) else { return }
         let (clean, did) = Activity.said(h.reply)
         guard !did.isEmpty else { return }
         update(id) { $0.reply = clean }
-        let priv = h.bot.map(Bots.isPrivate) ?? false
+        let priv = BotHelpers.who(h).priv  // a bot's own helper goes as its bot does (BotHelpers.swift)
         let lines = did.map { d in
             var l =
                 priv
                 ? Activity.Line(
-                    at: now, room: h.bot?.room, priv: true, from: "said", helper: id.uuidString, hash: Activity.digest(d.what + "|" + d.place))
+                    at: now, room: BotHelpers.who(h).room, priv: true, from: "said", helper: id.uuidString,
+                    hash: Activity.digest(d.what + "|" + d.place))
                 : Activity.Line(
-                    at: now, who: h.bot?.name ?? h.title, room: h.bot?.room, kind: Activity.kind(d.what), what: d.what, place: d.place, link: d.link,
+                    at: now, who: BotHelpers.who(h).who, room: BotHelpers.who(h).room, kind: Activity.kind(d.what), what: d.what, place: d.place,
+                    link: d.link,
                     from: "said", helper: id.uuidString)
             Activity.stamp(&l, kind: Activity.kind(d.what), helper: h)  // their yes in its chat, or the flag (BotYes.swift)
             return l
@@ -291,13 +294,13 @@ extension Model {
         var lines: [Activity.Line] = []
         for s in seen {
             guard let h = helpers.first(where: { $0.sid == s.session }) else { continue }  // the main chat, a routine, another app
-            let priv = h.bot.map(Bots.isPrivate) ?? false
+            let priv = BotHelpers.who(h).priv  // a bot's own helper goes as its bot does (BotHelpers.swift)
             var what = s.what
             var place = s.place
             if s.kind == "files" || s.kind == "delete" {
                 let p = URL(fileURLWithPath: s.place).standardizedFileURL.path
                 func under(_ dir: String) -> Bool { p.hasPrefix(URL(fileURLWithPath: dir).standardizedFileURL.path + "/") }
-                if let b = h.bot, under(b.roomPath) { continue }  // a bot's own room: its notes
+                if let b = h.bot ?? h.ownerBot, under(b.roomPath) { continue }  // a bot's own room (or its helper's): its notes
                 if h.bot == nil, p.contains("/memory/") { continue }  // a helper saving a room's memory: notes
                 let room = rooms.first { under($0.path) }
                 let name = room.map { $0.isPrivate ? "a private room (\($0.name))" : "the \($0.name) room" } ?? "the brain"
@@ -306,9 +309,10 @@ extension Model {
             }
             var l =
                 priv
-                ? Activity.Line(at: s.at, room: h.bot?.room, priv: true, from: "seen", helper: h.id.uuidString, hash: Activity.digest(what))
+                ? Activity.Line(
+                    at: s.at, room: BotHelpers.who(h).room, priv: true, from: "seen", helper: h.id.uuidString, hash: Activity.digest(what))
                 : Activity.Line(
-                    at: s.at, who: h.bot?.name ?? h.title, room: h.bot?.room, kind: s.kind, what: what, place: place, from: "seen",
+                    at: s.at, who: BotHelpers.who(h).who, room: BotHelpers.who(h).room, kind: s.kind, what: what, place: place, from: "seen",
                     helper: h.id.uuidString)
             Activity.stamp(&l, kind: s.kind, helper: h)  // their yes in its chat, or the flag (BotYes.swift)
             lines.append(l)

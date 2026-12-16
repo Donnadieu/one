@@ -162,9 +162,10 @@ extension Model {
         for k in helpers.indices where helpers[k].finishedAway { helpers[k].finishedAway = false }
     }
 
-    @discardableResult func spawnHelper(title: String, task: String, routine: UUID? = nil, phone: String? = nil) -> UUID {
+    @discardableResult func spawnHelper(title: String, task: String, routine: UUID? = nil, phone: String? = nil, owner: Helper? = nil) -> UUID {
         // No limit: every helper starts at once (the engine runs them all) and stays until they dismiss it. Returns its id.
         var h = Helper(title: title, task: task, sid: nil, state: "working", line: "Getting started…")
+        (h.owner, h.ownerBot) = (owner?.id.uuidString, owner?.bot)  // a bot's own, capped before it gets here (BotHelpers.swift)
         h.started = Date()
         h.routine = routine
         h.phone = phone  // sent from a phone chat: its result goes back there (PhoneTags.swift)
@@ -183,7 +184,7 @@ extension Model {
             self.update(id) { $0.sid = sid }
             let routed = await self.routeHelper(id, sid: sid, title: title, task: task)  // RoutingHelpers.swift; "" = as before
             let start = await self.helperStartNotes(id, title: title, task: task)  // look only, own repo copy, earlier results
-            await self.runHelper(id, Helpers.brief(assistant: self.assistantName, user: self.userName, task: task) + routed + start, images: [])
+            await self.runHelper(id, self.helperBrief(task, owner: owner?.bot, sid: sid) + routed + start, images: [])
         }
         return id
     }
@@ -300,7 +301,7 @@ extension Model {
                 update(id) { $0.log = Array((($0.log ?? []) + [entry]).suffix($0.bot == nil ? 10_000 : 40)) }  // a bot's chat is kept by the engine
                 if h.bot != nil { BotChat.add(h, entry: entry) }  // and all of it, with times, in its own file (BotChat.swift)
             }
-            if let h2 = helpers.first(where: { $0.id == id }), h2.state == "done", h2.bot == nil, let log = h2.log, !log.isEmpty {
+            if let h2 = helpers.first(where: { $0.id == id }), h2.state == "done", BotHelpers.shelved(h2), let log = h2.log, !log.isEmpty {
                 // The file keeps the whole report: the first full answer plus every follow-up, never just the last line.
                 let body = log.joined(separator: "\n\n---\n\n")
                 if let sid = h2.shelfID, let k = shelf.firstIndex(where: { $0.id == sid }) {
@@ -318,6 +319,7 @@ extension Model {
                 }
             }
         }
+        if !stop.hasPrefix("error") { botHelperFinished(id) }  // a bot's own helper: its result goes back to it (BotHelpers.swift)
         saveTrail(id)
         phoneDone(id)  // sent from a phone chat: the result goes back there (PhoneTags.swift)
         resumeInterrupted()  // pick up any helper a restart cut off that's still waiting
@@ -328,15 +330,11 @@ extension Model {
             queueDoneNote(id)
         }
         if away, let h = helpers.first(where: { $0.id == id }) {
-            let line = h.state == "needsYes" ? "\(h.title) needs your yes." : "\(h.title) is done."
+            let line = h.state == "needsYes" ? "\(BotHelpers.shown(h)) needs your yes." : "\(BotHelpers.shown(h)) is done."
             if h.state == "needsYes" { Floater.shared.tell(line) } else { Floater.shared.note(line) }
             // Heard even with One in the background. Regular helpers get the assistant's own "by the way" line instead.
             if routine != nil || stop.hasPrefix("error") { enqueue(.line(bubble: nil, spoken: line)) }
         }
-    }
-
-    func saveTrail(_ id: UUID, force: Bool = true) {
-        if let h = helpers.first(where: { $0.id == id }) { HelperTrail.flush(h, force: force) }
     }
 
     func markConnected(_ id: String) {

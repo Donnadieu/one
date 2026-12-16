@@ -218,7 +218,7 @@ enum Persona {
             \(HelperWatch.soul)
             \(Limit.soul)
             When a helper finishes, its orb turns orange and holds the result; they tap it to read it and can keep talking to that helper there. Don't repeat a helper's result or ask its question in this chat, and don't announce that a helper is done: One tells them itself, in one short line. Only for a good morning, good afternoon, good evening or a status report do you give the helpers' results yourself, in one combined report once they're all back.
-            These helper rules are for you, the main assistant, only, not for helpers. If your first message says you're one of the helpers, do the job yourself with your own tools and never write [helper: …] lines; they do nothing there.
+            These helper rules are for you, the main assistant, and for bots (a bot's own [helper: …] line starts a helper it owns, in its colour), not for helpers. If your first message says you're one of the helpers, do the job yourself with your own tools and never write [helper: …] lines; they do nothing there.
             \(HelperStop.soul)
 
             \(HelperTell.soul)

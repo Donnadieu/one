@@ -341,7 +341,7 @@ enum Handoffs {
         return "(One app note, not from the user: something was handed to you just now, and \(who) hasn't typed anything. "
             + "Act on each one in this turn: send the helper it asks for with a [helper: …] line, pass it on with a [tell-helper: …] line, "
             + "or raise it with \(who) in one line. Anything that sends, posts, spends, deletes, merges or installs still waits for \(who)'s yes: "
-            + "ask, never do it. Don't hand it back to whoever sent it unless there's something new. Say in one short line what you did; don't repeat the job.\n"
+            + "ask, never do it. Don't hand it back to whoever sent it unless there's something new. Bots start their own helpers now, so this is for what they want you to decide. Say in one short line what you did; don't repeat the job.\n"
             + lines.joined(separator: "\n") + ")"
     }
     /// Told to every bot on every turn (Bots.rules).

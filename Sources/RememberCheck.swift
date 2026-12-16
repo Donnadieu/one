@@ -75,6 +75,8 @@ enum RememberCheck {
             #!/bin/bash
             echo "$*" | head -c 80 | tr '\\n' ' ' >> "\(calls.path)"; echo >> "\(calls.path)"
             case "$2" in
+              *"Is this fact already written"*)
+                case "$2" in *monetize*) echo "SAME 1" ;; *) echo "NEW" ;; esac ;;
               *espresso*)
                 echo "FACT | personal-room | Learned | Omar's espresso grinder is set to 14 on the Niche. | grinder on 14"
                 echo "FACT | personal-room | Decided | Omar moves his Andela standup to 10am on Mondays. | standup at 10"
@@ -202,7 +204,97 @@ enum RememberCheck {
         m.syncRememberCards()
         check(!m.shelf.contains { $0.title == "Worth remembering?" }, "nothing worth saving: nothing appears")
 
+        await answered(m, check)
+
         print(ok ? "remember ok" : "remember FAILED")
         return ok ? 0 : 1
+    }
+
+    /// 4. Dec 16 2026: the morning brief asked Omar again about facts he'd answered and the brain already had. Every
+    /// answer (a card's Save or Skip, or `One --remember` from the phone or main chat) is in the state file at once and its
+    /// card goes; a fact the brain already has (said its own way) is never asked again; a number from an old list never
+    /// lands on a newer fact; the phone chat always gets the `--remember` how-to (its note is cut at 3,000 characters).
+    @MainActor static func answered(_ m: Model, _ check: (Bool, String) -> Void) async {
+        print("4. answers land at once; what the brain already has is never asked again")
+        let tech = Brain.root.appendingPathComponent("technology-room/memory", isDirectory: true)
+        try? fm.createDirectory(at: tech, withIntermediateDirectories: true)
+        try? "title: Technology Room\nprivate: true\n".write(
+            to: tech.deletingLastPathComponent().appendingPathComponent("room.yaml"), atomically: true, encoding: .utf8)
+        // What the nightly notes tidy-up already wrote, in its own words.
+        try? """
+        # 2026-12-16
+
+        - Learned: for dinners out, Omar and Sam will drive to Northtown or Midvale but not as far as Farport. (Omar, saved 2026-12-16)
+        - Decided: time with the kids, like weekend park trips, is never a prize on the chore chart ("I don't want to monetize time with them").
+
+        """.write(to: Brain.root.appendingPathComponent("personal-room/memory/2026-12-16.md"), atomically: true, encoding: .utf8)
+        let now = Date().timeIntervalSince1970
+        let dinners = FoundFact(
+            kind: "Learned", room: "personal-room",
+            text: "For dinners out, Omar and his wife will drive to Northtown or Midvale but not as far as Farport.",
+            words: "")
+        let kids = FoundFact(
+            kind: "Decided", room: "personal-room", text: "Omar doesn't want weekend park trips with the kids used as a reward on the chore chart.",
+            words: "")
+        let parity = FoundFact(
+            kind: "Decided", room: "technology-room", text: "Omar wants his browser app to match the old browser exactly, every button and icon.",
+            words: "")
+        let silent = FoundFact(
+            kind: "Decided", room: "technology-room",
+            text: "Omar wants every test of his browser app to run silently, with no sound in his headphones.",
+            words: "")
+        Remember.update {
+            Remember.add([dinners], source: "phone", batch: "phone-1797117974", now: now - 3 * 86400, to: &$0)
+            Remember.add([kids], source: "phone", batch: "phone-1797291303", now: now - 2 * 86400, to: &$0)
+            Remember.add([parity, silent], source: "window", batch: "window-1797351217", now: now - 86400, to: &$0)
+        }
+        RememberRun.writeOut()
+        m.syncRememberCards()
+        let all = Remember.load().facts
+        let id = { (t: String) in all.first { $0.text == t }!.id }
+        let oldNumber = all.first { $0.text == dinners.text }!.n
+
+        await RememberRun.scan()
+        let after = Remember.load()
+        check(Remember.waiting(after).map(\.text) == [parity.text, silent.text], "the two facts the brain already has aren't waiting any more")
+        check(after.facts.first { $0.id == id(dinners.text) }?.status != nil, "the one written nearly word for word is marked as in the brain")
+        check(after.facts.first { $0.id == id(kids.text) }?.status != nil, "the one the brain says its own way is too (one small AI check)")
+        let brief = (try? String(contentsOf: Remember.briefFile, encoding: .utf8)) ?? ""
+        check(
+            !brief.contains("Farport") && !brief.contains("park trips") && brief.contains("browser app"),
+            "the morning brief asks only what's still open")
+        check(!fm.fileExists(atPath: RememberRun.cardFile("phone-1797117974").path), "their cards are cleared")
+        m.syncRememberCards()
+        check(m.shelf.filter { $0.title == "Worth remembering?" }.count == 1, "one card left on Ready for you")
+
+        RememberRun.answer(id(parity.text), .save(nil))
+        check(Remember.load().facts.first { $0.id == id(parity.text) }?.status == "saved", "Save on the card is in the state file at once")
+        let n = Remember.waiting(Remember.load()).first { $0.text == silent.text }?.n ?? -1
+        check(RememberRun.cli(["One", "--remember", "skip", "\(n)"]) == 0, "the phone chat's \"skip \(n)\" runs")
+        check(Remember.load().facts.first { $0.id == id(silent.text) }?.status == "skipped", "and is in the state file at once")
+        check(!fm.fileExists(atPath: RememberRun.cardFile("window-1797351217").path), "the card file goes with its last answer")
+        check(((try? String(contentsOf: Remember.briefFile, encoding: .utf8)) ?? "").isEmpty, "the brief has nothing left to ask")
+        m.syncRememberCards()
+        check(!m.shelf.contains { $0.title == "Worth remembering?" }, "and Ready for you has no card left")
+
+        print("5. a number from an old list never lands on a newer fact; the phone always knows how to answer")
+        let next = FoundFact(kind: "Learned", room: "personal-room", text: "Omar's piano lesson moved to Thursdays at five.", words: "")
+        Remember.update { Remember.add([next], source: "window", batch: "window-9", now: now, to: &$0) }
+        let fresh = Remember.waiting(Remember.load()).first { $0.text == next.text }
+        check(
+            (fresh?.n ?? 0) > (Remember.load().facts.filter { $0.text != next.text }.map(\.n).max() ?? 0),
+            "a new fact gets a number never used before")
+        check(RememberRun.cli(["One", "--remember", "save", "\(oldNumber)"]) == 1, "\"save \(oldNumber)\" from an old list finds nothing waiting")
+        check(Remember.load().facts.first { $0.text == next.text }?.status == nil, "and the newer fact is left alone")
+        let before = m.helpers
+        m.helpers = (1...12).map { k in
+            var h = Helper(title: "Helper \(k) with a long title", task: "a job", sid: "local-\(k)", state: "needsYes", line: "")
+            h.reply = String(repeating: "It needs your yes before it goes on with the job you gave it. ", count: 4)
+            return h
+        }
+        m.writePhoneNews()
+        let news = (try? String(contentsOf: PhoneTags.newsFile, encoding: .utf8)) ?? ""
+        check(String(news.prefix(3000)).contains("--remember save"), "the phone chat's note keeps how to answer within the 3,000 characters it reads")
+        m.helpers = before
     }
 }

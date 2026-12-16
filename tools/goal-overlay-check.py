@@ -339,6 +339,14 @@ async def main():
     set_goal("s20", "paused", turns=20, reason="turn budget exhausted (20/20)", created=9.5)
     await a.prompt("ok", "s20")
     check("nor one that used its turns", row("s20").get("status") == "paused")
+    # Dec 15 2026: One's own restart note is no answer from them; the engine's own "waiting on you: " pause is waiting too
+    # (0.9.184 to 0.9.186 left the NotArc Arc parity sweep's goal paused that way).
+    set_goal("s23", "paused", turns=30, reason="waiting for you: pick one", created=12.0)
+    await a.prompt("You were interrupted by a restart. Here's what you already did:\n- Reading your files…", "s23")
+    check("One's restart note doesn't count as their answer", row("s23").get("status") == "paused")
+    set_goal("s24", "paused", turns=30, reason="waiting on you: Omar must answer its question about PR #245", created=13.0)
+    await a.prompt("From Omar, via Iris: merge #245 now.", "s24")
+    check("their answer picks up a goal the engine itself paused as waiting on them", row("s24").get("status") == "active")
 
     # 14. Held while the goal waits on its own helpers (async delegations), past the usual quiet time.
     db.execute("create table if not exists async_delegations (delegation_id text, parent_session_id text, state text, "

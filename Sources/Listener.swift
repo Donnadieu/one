@@ -19,6 +19,10 @@ import SwiftUI
     private var want = false
     private var state = TalkState()  // which press a callback belongs to (TalkState.swift)
     private let tape = TalkTape()  // this press's audio, for a second try on Apple's server
+    private let feed = TalkFeed()  // the recognizer the microphone feeds right now (it changes when one is restarted)
+    private var part = 0  // which recognizer of this press a callback belongs to
+    private var partStarted = Date()
+    private var restarts = 0
     private var onDevice = false
     private var onFinal: (() -> Void)?
     private let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -70,14 +74,11 @@ import SwiftUI
             fail("Talking isn't available right now. You can type instead.")
             return
         }
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.shouldReportPartialResults = true
-        req.addsPunctuation = true
         onDevice = r.supportsOnDeviceRecognition
-        if onDevice { req.requiresOnDeviceRecognition = true }
-        request = req
         let n = state.start()
+        restarts = 0
         tape.reset()
+        let req = newRequest()
         // A headset switching over, or no microphone at all, gives a format with no channels; Apple's installTap raises
         // on that instead of failing, which would end One. Check first, and catch what's left (AudioSafe.swift).
         var started = false
@@ -88,7 +89,7 @@ import SwiftUI
             guard f.channelCount > 0, f.sampleRate > 0 else { return }
             input.installTap(
                 onBus: 0, bufferSize: 1024, format: f,
-                block: Listener.tap(req, tape: tape) { lv in
+                block: Listener.tap(feed, tape: tape) { lv in
                     DispatchQueue.main.async {
                         self.state.level(n, lv)
                         if self.state.turn == n { self.level = lv }
@@ -106,20 +107,53 @@ import SwiftUI
             return
         }
         listening = true
+        recognize(r, req, n)
+    }
+
+    private func newRequest() -> SFSpeechAudioBufferRecognitionRequest {
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        req.addsPunctuation = true
+        if onDevice { req.requiresOnDeviceRecognition = true }
+        request = req
+        feed.set(req)
+        return req
+    }
+
+    /// One recognizer for press `n`. Words after a pause are added after the earlier ones (TalkState.heard, #280).
+    private func recognize(_ r: SFSpeechRecognizer, _ req: SFSpeechAudioBufferRecognitionRequest, _ n: Int) {
+        part += 1
+        let p = part
+        partStarted = Date()
         task = r.recognitionTask(
             with: req,
-            resultHandler: Listener.handler { text, final in
+            resultHandler: Listener.handler { text, final, ended in
                 DispatchQueue.main.async {
-                    // A late word (or the cancel) of an earlier press never lands on this one.
-                    guard self.state.heard(n, text, final: final) else { return }
-                    if let text { self.text = text }
-                    if final {
-                        let f = self.onFinal
-                        self.onFinal = nil
-                        f?()
+                    // A late word (or the cancel) of an earlier press, or of a recognizer already replaced, never lands.
+                    guard self.part == p, self.state.heard(n, text, final: final, ended: ended) else { return }
+                    self.text = self.state.text
+                    guard final else { return }
+                    if self.want && self.listening {
+                        self.restart(r, n)  // it stopped while he's still holding: its own time limit
+                        return
                     }
+                    let f = self.onFinal
+                    self.onFinal = nil
+                    f?()
                 }
             })
+    }
+
+    /// Apple's recognizer stops by itself (about a minute on its server, or on an error) while the key is still held:
+    /// start a new one on the same microphone, so what he says next is heard too. Not again and again on a recognizer
+    /// that keeps failing at once: then letting go sends what was heard.
+    private func restart(_ r: SFSpeechRecognizer, _ n: Int) {
+        guard r.isAvailable, restarts < 30, Date().timeIntervalSince(partStarted) > 1 else { return }
+        restarts += 1
+        VoiceLine.log("push to talk: the recognizer stopped while held, starting it again")
+        task?.cancel()
+        state.again(n)
+        recognize(r, newRequest(), n)
     }
 
     /// Bluetooth headsets take 1–2 s to switch into mic mode (and swallow the first words), so listen
@@ -159,11 +193,11 @@ import SwiftUI
     }
 
     /// Built outside the class's methods so the audio thread never touches main-thread-only state.
-    nonisolated private static func tap(_ req: SFSpeechAudioBufferRecognitionRequest, tape: TalkTape, level: @escaping (Double) -> Void)
+    nonisolated private static func tap(_ feed: TalkFeed, tape: TalkTape, level: @escaping (Double) -> Void)
         -> AVAudioNodeTapBlock
     {
         return { buf, _ in
-            req.append(buf)
+            feed.append(buf)
             tape.add(buf)
             guard let ch = buf.floatChannelData?[0] else { return }
             let n = Int(buf.frameLength)
@@ -172,8 +206,11 @@ import SwiftUI
             level(min(1, Double(sqrt(sum / Float(max(n, 1)))) * 14))
         }
     }
-    nonisolated private static func handler(_ cb: @escaping (String?, Bool) -> Void) -> (SFSpeechRecognitionResult?, Error?) -> Void {
-        return { res, err in cb(res?.bestTranscription.formattedString, err != nil || res?.isFinal == true) }
+    /// (words, the recognizer stopped, it closed a segment after a pause: the result carries speech metadata)
+    nonisolated private static func handler(_ cb: @escaping (String?, Bool, Bool) -> Void) -> (SFSpeechRecognitionResult?, Error?) -> Void {
+        return { res, err in
+            cb(res?.bestTranscription.formattedString, err != nil || res?.isFinal == true, res?.speechRecognitionMetadata != nil)
+        }
     }
 
     /// Stop listening; `done` gets what was heard (empty if nothing).
@@ -254,7 +291,7 @@ import SwiftUI
         req.shouldReportPartialResults = false
         req.addsPunctuation = true
         req.requiresOnDeviceRecognition = false
-        var best = ""
+        var heard = HeardWords()  // its pauses too (#280)
         var finished = false
         let end = { (t: String) in
             guard !finished else { return }
@@ -263,17 +300,26 @@ import SwiftUI
         }
         let t = r.recognitionTask(
             with: req,
-            resultHandler: Listener.handler { text, final in
+            resultHandler: Listener.handler { text, final, ended in
                 DispatchQueue.main.async {
-                    if let text { best = text }
-                    if final { end(best) }
+                    heard.add(text ?? "", ended: ended || final)
+                    if final { end(heard.text) }
                 }
             })
         for b in buffers { req.append(b) }
         req.endAudio()
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
             t.cancel()
-            end(best)
+            end(heard.text)
         }
     }
+}
+
+/// The recognizer request the microphone feeds right now. The audio thread appends; the main thread swaps it when the
+/// recognizer is started again during one press (Listener.restart).
+final class TalkFeed: @unchecked Sendable {
+    private let lock = NSLock()
+    private var req: SFSpeechAudioBufferRecognitionRequest?
+    func set(_ r: SFSpeechAudioBufferRecognitionRequest?) { lock.withLock { req = r } }
+    func append(_ b: AVAudioPCMBuffer) { lock.withLock { req }?.append(b) }
 }

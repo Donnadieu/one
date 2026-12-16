@@ -16,28 +16,101 @@ import Foundation
 /// One press of push to talk at a time. A callback from an older press is dropped.
 struct TalkState {
     private(set) var turn = 0
-    private(set) var text = ""
+    private(set) var words = HeardWords()
     private(set) var gotFinal = false
     private(set) var peak = 0.0  // loudest the mic was during this press (0…1, as the level meter shows it)
+    var text: String { words.text }
 
     /// A new press: returns its number.
     mutating func start() -> Int {
         turn += 1
-        text = ""
+        words = HeardWords()
         gotFinal = false
         peak = 0
         return turn
     }
     /// A recognizer callback for press `n`. False when it belongs to an older press (and nothing changes).
-    @discardableResult mutating func heard(_ n: Int, _ t: String?, final: Bool) -> Bool {
+    /// `ended`: the recognizer closed this segment after a pause (its result carries speech metadata); `final`: it
+    /// stopped. Words that come after either are added after the ones before (#280), never in their place.
+    @discardableResult mutating func heard(_ n: Int, _ t: String?, final: Bool, ended: Bool = false) -> Bool {
         guard n == turn else { return false }
-        if let t { text = t }
-        if final { gotFinal = true }
+        words.add(t ?? "", ended: ended || final)
+        // A later result means One started the recognizer again while he was still holding (its own time limit):
+        // letting go then waits for that one's last word.
+        gotFinal = final
         return true
+    }
+    /// One started the recognizer again during press `n` (it stopped by itself while he held): wait for the new one.
+    mutating func again(_ n: Int) {
+        guard n == turn else { return }
+        gotFinal = false
     }
     mutating func level(_ n: Int, _ v: Double) {
         guard n == turn else { return }
         peak = max(peak, v)
+    }
+}
+
+/// Everything one press heard, across the recognizer's pauses and restarts (#280, EK: "when i pause speaking it acts as
+/// if it's starting over"). Apple's recognizer on the Mac (seen on macOS 26, Dec 15 2026) closes a segment after a pause
+/// with a result that carries speech metadata, then sends only the next segment's words, and after a silence its last
+/// result is empty. Apple's server recognizer sends everything so far each time instead. Both give every word once here.
+struct HeardWords {
+    private(set) var done: [String] = []  // closed segments, in order
+    private(set) var live = ""  // the open segment's latest words
+    var text: String { (done + [live]).filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// One result. `ended`: the recognizer closed this segment (a pause, or it stopped).
+    mutating func add(_ raw: String, ended: Bool) {
+        let t = Self.dropRepeat(of: done, from: raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        if t.isEmpty {
+            if ended { close() }
+            return
+        }
+        // The same closed segment sent once more (its end, then its last word): nothing new.
+        if ended, live.isEmpty, let last = done.last, Self.words(last) == Self.words(t) { return }
+        // New words with no sign from the recognizer: a fresh start keeps the old segment, a correction replaces it.
+        if !live.isEmpty, !Self.revises(live, with: t) { close() }
+        live = t
+        if ended { close() }
+    }
+    private mutating func close() {
+        if !live.isEmpty { done.append(live) }
+        live = ""
+    }
+
+    /// Lowercase letters and digits of each word, punctuation dropped ("Omar." and "omar" are the same word).
+    static func words(_ s: String) -> [String] { s.split(whereSeparator: \.isWhitespace).map(norm).filter { !$0.isEmpty } }
+    private static func norm(_ w: Substring) -> String {
+        String(String.UnicodeScalarView(w.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
+    }
+    /// True when `t` is the recognizer correcting `live`, false when it is a new segment. A one-word segment is always
+    /// corrected in place; otherwise the same first word (or one inside the other: "ok", "okay") or at least half of the
+    /// words in common.
+    static func revises(_ live: String, with t: String) -> Bool {
+        let a = words(live)
+        let b = words(t)
+        guard a.count >= 2, let fa = a.first, let fb = b.first else { return true }
+        if fa == fb || fa.hasPrefix(fb) || fb.hasPrefix(fa) { return true }
+        return Set(a).intersection(b).count * 2 >= a.count
+    }
+    /// A recognizer that repeats every closed segment at the start of its next result: keep only what follows them.
+    /// Three words at least, so a new segment that merely starts like a short earlier one keeps its words.
+    static func dropRepeat(of done: [String], from t: String) -> String {
+        let before = words(done.joined(separator: " "))
+        guard before.count >= 3 else { return t }
+        let toks = t.split(whereSeparator: \.isWhitespace)
+        var i = 0
+        var k = 0
+        while k < before.count, i < toks.count {
+            let w = norm(toks[i])
+            i += 1
+            if w.isEmpty { continue }
+            guard w == before[k] else { return t }
+            k += 1
+        }
+        guard k == before.count, i < toks.count else { return t }  // the same words alone: said again, keep them
+        return toks[i...].joined(separator: " ")
     }
 }
 

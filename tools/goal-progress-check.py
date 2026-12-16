@@ -213,9 +213,73 @@ check("the engine's own needs_user verdict waits for them the same way (their an
 JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more to do", "progress": False}
 s = new_goal("NotArc matches Arc one to one.", max_turns=100)
 t, d, st = run(s, ["Still paused, waiting on your yes to open Arc.\n\nProgress: 20/174"] * 100)
-check("the same words with no [choices: ...] line and a flat count stall (2 here), never the whole budget",
-      t == 3 and (st.paused_reason or "").startswith("stalled: no progress in the last 2 turns (20/174 done)"),
+check("the same words with no [choices: ...] line and a flat count wait for them once the count is known (turn 2), never "
+      "the whole budget", t == 2 and (st.paused_reason or "").startswith("waiting for you: it is still waiting on your answer"),
       f"{t} turns, {st.paused_reason}")
+
+print("Its turns after the question, word for word (Dec 15 2026, 5:39 PM: 20 turns of \"I'm still paused\" in 2 minutes)",
+      flush=True)
+# The same helper, set again: its count came from its checklist (20 of 174 boxes, flat), its question had gone out
+# turns before (once with a [choices: ...] line, then not), and the judge kept waving it on ("Omar already said yes").
+arc = os.path.join(tmp, "arc-parity.md")
+with open(arc, "w") as f:
+    f.write("".join(f"- [{'x' if i < 20 else ' '}] Arc item {i}\n" for i in range(174)))
+ARC_GOAL = f"NotArc matches Arc one to one on every item in the checklist. Progress: file `{arc}`"
+FIRST = ("Meanwhile I added two of Arc's menu commands, each with a test that failed before and passes now. NotArc now has "
+         "118 of Arc's 123 menu commands. I'm not ticking them until I can screenshot Arc side by side, which still needs "
+         "the Arc test window.\n\nProgress: 20/174")
+SECOND = ("I added one more Arc menu command: View › Developer › Network Inspector now opens Developer Tools on the Network "
+          "panel. Almost every box left needs a side-by-side screenshot of real Arc, so the count hasn't moved. That still "
+          "waits on your yes from earlier to open the Arc test window.\n\nProgress: 20/174")
+LATER = [
+    "I'm still paused. Nothing has changed since my last update, and I haven't had an answer on these three:\n- merge the "
+    "floating-video fix (#245)\n- merge batch 2 (#246) once its checks pass\n- open the Arc test window\n\nI won't ask again. "
+    "I'll carry on as soon as you answer one of them.\n\nProgress: 20/174",
+    "I'm still paused, waiting on your answers. Nothing has changed: #245 is ready to merge, #246 is still waiting for a "
+    "test machine, and the checklist needs the Arc test window.\n\nProgress: 20/174",
+    "I'm still paused until you answer; nothing has changed.\n\nProgress: 20/174",
+    "I'm still waiting on your answer, with nothing else I can do until then.\n\nProgress: 20/174",
+    "Still paused. I'm waiting on your answer before I can go further.\n\nProgress: 20/174",
+]
+JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "Still at 20/174, and the agent is asking again for "
+                               "permission Omar already gave", "progress": False}
+s = new_goal(ARC_GOAL, max_turns=100)
+turn(s, FIRST)
+t, d, st = run(s, LATER * 4)
+check("a turn that only says it is still waiting on them (no [choices: ...] line, the count flat) waits for them at once",
+      t == 1 and st.status == "paused" and (st.paused_reason or "").startswith("waiting for you"), f"{t} turns, {st.paused_reason}")
+check("and nothing carries on to say it again", not d.get("should_continue"), str(d.get("should_continue")))
+s = new_goal(ARC_GOAL, max_turns=100)
+t, d, st = run(s, [FIRST, SECOND] + LATER * 4)
+check("the transcript from its first turn waits for them at its first \"still waits on your yes\" turn (turn 2)",
+      t == 2 and (st.paused_reason or "").startswith("waiting for you"), f"{t} turns, {st.paused_reason}")
+s = new_goal(ARC_GOAL, max_turns=100)
+turn(s, FIRST)
+with open(arc, "w") as f:
+    f.write("".join(f"- [{'x' if i < 23 else ' '}] Arc item {i}\n" for i in range(174)))
+d, st = turn(s, "Ticked 3 more after the side-by-side check. #245 still needs your yes to merge.\n\nProgress: 23/174")
+check("a turn that moved the count keeps going, even when it names a yes it still needs",
+      st.status == "active" and d.get("should_continue"), f"{st.status}, {st.paused_reason}")
+JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more to do", "progress": False}
+s = new_goal("Fix the flaky tests.", max_turns=100)
+t, d, st = run(s, ["Fixed the clipboard bug and pushed it; GitHub is rerunning the checks."] * 6)
+check("a flat turn that doesn't say it waits on them still stalls, never waits (2 here)",
+      t == 2 and (st.paused_reason or "").startswith("stalled"), f"{t} turns, {st.paused_reason}")
+
+print("A goal the engine paused itself (\"waiting on you: \", as 0.9.184 to 0.9.186 left this helper's)", flush=True)
+JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more to do", "progress": False}
+s = new_goal(ARC_GOAL, max_turns=100)
+old = goals.load_goal(s)
+old.status, old.paused_reason = "paused", "waiting on you: Omar must answer its pending question about PR #245"
+old.turns_used, old.blocker_checks, old.next_blocker_check_at = 30, 1, 1.0  # its next idle check long due
+goals.save_goal(s, old)
+d = goals.GoalManager(session_id=s).start_blocker_verify()
+st = goals.load_goal(s)
+check("gets no idle verify turn (each one only says it is still waiting, on the goal's turns)",
+      not d.get("should_continue") and st.turns_used == 30, f"{d.get('should_continue')}, {st.turns_used} turns")
+check("and waits for them the way One's own pauses do, so their answer picks it up",
+      (st.paused_reason or "").startswith("waiting for you: Omar must answer") and not st.next_blocker_check_at,
+      f"{st.paused_reason}, {st.next_blocker_check_at}")
 
 print("No count: the judge's own verdict", flush=True)
 s = new_goal("Write the essay.")

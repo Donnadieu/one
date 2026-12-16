@@ -165,13 +165,23 @@ def prompt_text(prompt):
 
 
 def answers_them(text):
-    """A message from them: not a /command, not only One's own notes."""
+    """A message from them: not a /command, not only One's own notes, not a note One or the engine writes itself (a
+    restart's \"You were interrupted by a restart\" picked a waiting goal back up as if they had answered)."""
     t = (text or "").strip()
-    return bool(t) and not t.startswith("/") and not t.startswith("(One app note")
+    return bool(t) and not t.startswith("/") and not t.startswith(NOT_THEIRS)
+
+
+# Rows that are never the person's own words (the same list as Sources/ImproveSignals.swift `notTheirs`).
+NOT_THEIRS = ("(One app note", "You're one of", "You were interrupted by a restart", "[Continuing toward your standing goal",
+              "[Cron delivery", "[IMPORTANT:", "[ASYNC DELEGATION", "[CONTEXT COMPACTION", "[STILL IN PROGRESS", "[SYSTEM:",
+              "Gateway shutting down")
+# The engine's own needs_user pause (hermes_cli/goals/manager.py NEEDS_USER_PAUSE_PREFIX): the same wait for them.
+ENGINE_WAITING = "waiting on you: "
 
 
 def waits_on_them(state):
-    return bool(state) and state.get("status") == "paused" and str(state.get("paused_reason") or "").startswith(WAITING)
+    reason = str((state or {}).get("paused_reason") or "")
+    return bool(state) and state.get("status") == "paused" and reason.startswith((WAITING, ENGINE_WAITING))
 
 
 def resume_waiting(home, session_id):

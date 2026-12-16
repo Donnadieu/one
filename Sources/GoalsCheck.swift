@@ -107,6 +107,14 @@ enum GoalsCheck {
             "waiting on their yes reads as waiting for them, and says it carries on by itself",
             blocked.waitsOnThem && !blocked.cantBeDone && Goals.statusWords(blocked).hasPrefix("Waiting for you")
                 && Goals.statusWords(blocked).contains("I'll carry on") && !Goals.statusWords(blocked).contains("/goal resume"))
+        // Dec 15 2026: the engine's own needs_user pause says "waiting on you: " (0.9.184 to 0.9.186 left the NotArc
+        // Arc parity sweep's goal that way); it is the same wait for them, never "can't be done".
+        let engineWait = GoalLive(
+            goal: "NotArc", status: "paused", turns: 30, max: 100, verdict: "needs_user",
+            reason: "waiting on you: Omar must answer its question about PR #245")
+        check(
+            "the engine's own \"waiting on you\" pause reads as waiting for them too",
+            engineWait.waitsOnThem && !engineWait.cantBeDone && Goals.statusWords(engineWait).hasPrefix("Waiting for you"))
         let cant = GoalLive(goal: "x", status: "paused", turns: 1, max: 20, verdict: "blocked", reason: "judged unachievable: no such API")
         check(
             "a goal that can't be done isn't waiting on them",

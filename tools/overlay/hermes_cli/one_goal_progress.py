@@ -19,6 +19,10 @@ engine's own goal loop runs). The loop stays the engine's
   there by its own rule (one_goals.SAFETY), so the next turn could only ask again (Dec 15 2026: the judge thought
   an earlier yes covered the question, and the same question went out 100 turns in a row). The engine's own
   needs_user verdict waits the same way, without the engine's idle verify turns (they would spend the budget).
+- A turn where nothing moved and that only says it is still waiting on them ("I'm still paused, waiting on your
+  answer"), its question asked turns before with no [choices: ...] line now, waits for them the same way (Dec 15
+  2026: 20 such turns in 2 minutes). A goal the engine paused itself ("waiting on you: ", left by One 0.9.184 to
+  0.9.186) gets no idle verify turns either: it waits for them as One's own pauses do.
 - A turn that ends only to wait for the goal's own delegated helpers parks the goal on them (the engine's
   wait barrier) instead of ending it as done or blocked; their results wake it.
 
@@ -237,6 +241,20 @@ def asks_them(reply):
     return "[choices:" in (reply or "").lower()
 
 
+# "I'm still paused, waiting on your answer", "until you answer", "That still waits on your yes from earlier".
+_ANSWER = r"(?:yes|answers?|reply|replies|go-ahead|ok(?:ay)?|decision|choice|word|approval|input)"
+_STILL_WAITING = re.compile(
+    r"(?i)\b(?:wait(?:s|ing)?|paused|stopped|holding|on\s+hold)\b[^.\n]{0,40}?\b(?:on|for)\s+(?:your\s+" + _ANSWER
+    + r"|you\b)|\b(?:until|once|as\s+soon\s+as|when)\s+you\s+(?:answer|reply|say|decide|choose|pick|give)"
+    + r"|\b(?:needs?|awaits?)\s+your\s+" + _ANSWER + r"\b")
+
+
+def still_waits(reply):
+    """The reply says it is waiting on the person (an answer, a yes): Dec 15 2026, the NotArc Arc parity sweep's \"I'm
+    still paused, waiting on your answer\", 20 turns in 2 minutes after its question, with no [choices: ...] line."""
+    return bool(_STILL_WAITING.search(reply or ""))
+
+
 # The verdicts that pause a goal on something in its way: "blocked" (and, since Hermes 1.0.3, "needs_user").
 BLOCKED = ("blocked", "needs_user")
 
@@ -364,16 +382,22 @@ def install(goals):
         _, needs_user = judge_flags()
         asked = verdict in BLOCKED and state.status == "paused" and (
             verdict == "needs_user" or needs_user is True or asks_them(last_response))
-        if not asked and verdict not in ("done", "wait", "waiting") and state.status == "active" and asks_them(last_response):
+        why = decision.get("reason") if verdict in BLOCKED and decision.get("reason") else None
+        waved_on = not asked and verdict not in ("done", "wait", "waiting") and state.status == "active"
+        if waved_on and asks_them(last_response):
             # It asked them and stopped there (its rule), but the judge waved it on: the next turn would only ask
             # again. Wait for them instead.
-            asked = True
+            asked, why = True, why or "it asked you something and waits for your answer"
+        elif waved_on and not moved and (needs_user is True or still_waits(last_response)):
+            # Nothing moved and all it says is that it is still waiting on them (its question went out turns ago, with
+            # no [choices: ...] line now): another turn would only say so again. Wait for them.
+            asked, why = True, "it is still waiting on your answer, and nothing moved this turn"
+        if asked and state.status == "active":
             if bumped and state.max_turns == bumped:
                 state.max_turns = old_max
             state.status = "paused"
         if asked:
-            state.paused_reason = WAITING + (decision.get("reason") if verdict in BLOCKED and decision.get("reason")
-                                             else "it asked you something and waits for your answer")
+            state.paused_reason = WAITING + (why or "it asked you something and waits for your answer")
             if hasattr(state, "next_blocker_check_at"):  # One's answer resumes it, never the engine's verify turns
                 state.blocker_checks, state.next_blocker_check_at = 0, 0.0
             self._save()
@@ -416,6 +440,26 @@ def install(goals):
         return decision
 
     mgr_cls.evaluate_after_turn = evaluate_after_turn
+    if hasattr(mgr_cls, "start_blocker_verify"):  # Hermes 1.0.3+: idle verify turns after the engine's needs_user pause
+        orig_verify = mgr_cls.start_blocker_verify
+
+        def start_blocker_verify(self):
+            state = self._state
+            prefix = getattr(goals, "NEEDS_USER_PAUSE_PREFIX", "waiting on you: ")
+            if state is None or state.status != "paused" or not (state.paused_reason or "").startswith(prefix):
+                return orig_verify(self)
+            # A pause the engine wrote itself (One 0.9.184 to 0.9.186 ran with no overlay and left goals paused this
+            # way): each verify turn only says it is still waiting, on the goal's turns. Wait for them as One does.
+            state.paused_reason = WAITING + state.paused_reason[len(prefix):]
+            state.blocker_checks, state.next_blocker_check_at = 0, 0.0
+            if hasattr(state, "blocker_verify_pending"):
+                state.blocker_verify_pending = False
+            self._save()
+            logger.info("one goal progress: %s waits for them (no idle verify turns)", self.session_id)
+            return {"status": "paused", "should_continue": False, "continuation_prompt": None, "verdict": "needs_user",
+                    "reason": state.paused_reason[len(WAITING):], "message": ""}
+
+        mgr_cls.start_blocker_verify = start_blocker_verify
     goals.judge_goal = judge_goal
     goals._call_goal_judge_llm = _call_goal_judge_llm
     goals._one_goal_progress = True

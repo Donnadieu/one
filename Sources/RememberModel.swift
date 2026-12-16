@@ -67,33 +67,38 @@ extension Remember {
             "\n\n(One app note, not from the user: WORTH REMEMBERING? \(w.count) fact\(w.count == 1 ? "" : "s") from their chats wait on Ready for you "
             + "(numbers \(w.map { "\($0.n)" }.joined(separator: ", "))). If they say to save, skip or change one, run "
             + "`\"\(Bridge.exe)\" --remember save <n>` (or `skip <n>`, `edit <n> <their words>`, `save all`) and say in one line what it did. "
-            + "Never save one they didn't say yes to.)"
+            + "Never edit remember/state.json by hand: only that command clears the card and the morning brief. Never save one they didn't say yes to.)"
     }
-    /// The same for the phone chat (PhoneTags' news file), where the morning brief listed them.
+    /// The same for the phone chat (PhoneTags' news file), where the morning brief listed them. How to answer comes
+    /// first: the phone's plugin reads only the file's first 3,000 characters (Dec 16 2026: cut off, the phone chat
+    /// edited the state file by hand and the card and brief never heard).
     static var phoneNote: String {
         let w = waiting(load())
         guard !w.isEmpty else { return "" }
         return
-            "Worth remembering? (from their chats, waiting for a yes):\n\(RememberRun.brief(w))\nTo answer: run `\"\(Bridge.exe)\" --remember save <n>` "
-            + "(or skip <n>, edit <n> <their words>, save all) and say in one line what it did. Never save one they didn't say yes to."
+            "Worth remembering? To answer \"save 1\", \"skip 2\", \"edit 1: …\" or \"save all\": run `\"\(Bridge.exe)\" --remember save <n>` "
+            + "(or skip <n>, edit <n> <their words>, save all) and say in one line what it did. Never edit remember/state.json by hand. "
+            + "Never save one they didn't say yes to. Waiting for a yes:\n\(RememberRun.brief(w))"
     }
 }
 
-/// The card, opened: each fact with its room, and Save, Edit or Skip.
+/// The card, opened: each fact with its room, and Save, Edit or Skip. Its own chat's facts first, then every other one
+/// still waiting (Dec 16 2026: older cards sat lower on Ready for you, so their facts were never answered).
 struct RememberSheet: View {
     @ObservedObject var m: Model
     let item: ShelfItem
     @State private var editing: String?
     @State private var words = ""
     @State private var tick = 0
+    @State private var failed: String?
     var batch: String { URL(fileURLWithPath: item.path).deletingPathExtension().lastPathComponent }
     var facts: [RememberFact] {
         _ = tick
-        return Remember.waiting(Remember.load()).filter { $0.batch == batch }
+        return RememberRun.cardOrder(batch, Remember.waiting(Remember.load()))
     }
     func close() { m.openedShelf = nil }
     func answer(_ f: RememberFact, _ a: RememberRun.Answer) {
-        RememberRun.answer(f.id, a)
+        failed = RememberRun.answer(f.id, a, via: "card") == nil ? f.id : nil
         editing = nil
         tick += 1
         m.syncRememberCards()
@@ -106,8 +111,14 @@ struct RememberSheet: View {
                     Text("Worth remembering?").font(.system(size: 17, weight: .semibold))
                     Text("\(item.from) · \(item.when). Only Save writes it down.").font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(facts) { f in row(f) }
-                if facts.isEmpty { Text("All done.").foregroundStyle(.secondary) }
+                let all = facts
+                ForEach(all) { f in
+                    if f.batch != batch, f.id == all.first(where: { $0.batch != batch })?.id {
+                        Text("Also waiting, from other chats").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                    }
+                    row(f)
+                }
+                if all.isEmpty { Text("All done.").foregroundStyle(.secondary) }
             }
             .padding(22)
             .frame(width: min(560, g.width - 60), alignment: .leading)
@@ -134,6 +145,9 @@ struct RememberSheet: View {
                 }
                 .buttonStyle(.bordered)
                 Button("Skip") { answer(f, .skip) }.buttonStyle(.bordered)
+            }
+            if failed == f.id {
+                Text("Couldn't save this one: its room's notes didn't open. Nothing was written.").font(.caption).foregroundStyle(.orange)
             }
         }
         .padding(12)

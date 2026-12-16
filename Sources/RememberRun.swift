@@ -43,20 +43,19 @@ enum RememberRun {
         return files.compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n").replacingOccurrences(of: "§\n", with: "")
     }
 
+    /// The notes a fact could already be in: a room's recent memory and its hub notes, or the assistant's two notes.
+    static func noteFiles(_ room: RememberRoom) -> [URL] {
+        let fm = FileManager.default
+        if room.key == "assistant" { return ["how-to-work-with-me.md", "this-mac.md"].map { room.folder.appendingPathComponent($0) } }
+        let mem = room.folder.appendingPathComponent("memory", isDirectory: true)
+        let names = ((try? fm.contentsOfDirectory(atPath: mem.path)) ?? []).filter { $0.hasSuffix(".md") }.sorted().suffix(45)
+        let hub = room.folder.appendingPathComponent("brain", isDirectory: true)
+        return names.map { mem.appendingPathComponent($0) }
+            + ((try? fm.contentsOfDirectory(atPath: hub.path)) ?? []).filter { $0.hasSuffix(".md") }.map { hub.appendingPathComponent($0) }
+    }
     /// The fact is already in that room: one of its lines (recent memory, its hub notes) says the same.
     static func inBrain(_ fact: String, _ room: RememberRoom) -> Bool {
-        let fm = FileManager.default
-        var files: [URL] = []
-        if room.key == "assistant" {
-            files = ["how-to-work-with-me.md", "this-mac.md"].map { room.folder.appendingPathComponent($0) }
-        } else {
-            let mem = room.folder.appendingPathComponent("memory", isDirectory: true)
-            let names = ((try? fm.contentsOfDirectory(atPath: mem.path)) ?? []).filter { $0.hasSuffix(".md") }.sorted().suffix(45)
-            files = names.map { mem.appendingPathComponent($0) }
-            let hub = room.folder.appendingPathComponent("brain", isDirectory: true)
-            files += ((try? fm.contentsOfDirectory(atPath: hub.path)) ?? []).filter { $0.hasSuffix(".md") }.map { hub.appendingPathComponent($0) }
-        }
-        for f in files {
+        for f in noteFiles(room) {
             guard let t = try? String(contentsOf: f, encoding: .utf8) else { continue }
             for line in t.components(separatedBy: "\n") where line.count > 12 && Remember.similar(fact, line) { return true }
         }
@@ -146,6 +145,7 @@ enum RememberRun {
                 log("\(source) chat to \(day): \(found.count) worth remembering")
             }
         }
+        await RememberKnown.settle(now: now)  // what the brain already has is never asked (Dec 16 2026)
         writeOut()
         return added
     }
@@ -157,12 +157,14 @@ enum RememberRun {
         case skip
     }
 
-    /// Saves (one dated line in that room's notes) or skips a waiting fact. Returns where it went, or nil.
-    @discardableResult static func answer(_ id: String, _ a: Answer, now: Date = Date()) -> String? {
+    /// Saves (one dated line in that room's notes) or skips a waiting fact. Returns where it went, or nil. `via`: the
+    /// card on Ready for you ("card") or `One --remember` from the phone or main chat ("chat"); every answer is logged.
+    @discardableResult static func answer(_ id: String, _ a: Answer, via: String = "card", now: Date = Date()) -> String? {
         let rooms = rooms()
         let out: String? = Remember.update { s in
             guard let k = s.facts.firstIndex(where: { $0.id == id && $0.status == nil }) else { return nil }
             s.facts[k].decidedAt = now.timeIntervalSince1970
+            s.facts[k].via = via
             guard case .save(let edited) = a else {
                 s.facts[k].status = "skipped"
                 return "skipped"
@@ -173,14 +175,23 @@ enum RememberRun {
             }
             guard let room = rooms.first(where: { $0.key == s.facts[k].room }), let path = write(s.facts[k], to: room, now: now) else {
                 s.facts[k].decidedAt = nil
+                s.facts[k].via = nil
                 return nil
             }
             s.facts[k].status = "saved"
             s.facts[k].savedTo = path
             return path
         }
+        log(
+            out == nil
+                ? "\(id): \(a == .skip ? "skip" : "save") from the \(via) didn't land (not waiting, or its room's notes didn't open)"
+                : "\(id): \(out == "skipped" ? "skipped" : "saved to \(out ?? "")") from the \(via)")
         writeOut()
         return out
+    }
+    /// What a card shows: its own chat's facts first, then every other fact still waiting, so one card answers them all.
+    static func cardOrder(_ batch: String, _ waiting: [RememberFact]) -> [RememberFact] {
+        waiting.filter { $0.batch == batch } + waiting.filter { $0.batch != batch }
     }
 
     /// One dated line: a room's memory file for today, or the assistant's how-to-work-with-me notes.

@@ -166,7 +166,9 @@ struct HelperConstellation: View {
         let warm = (h.viewState == .needsYes || m.asking(h)) && !sleeping  // its yes, or an ask from the engine (EngineAsks.swift)
         let opened = h.state == "done" && !h.waiting
         let gap: CGFloat = spot.orb >= 40 ? 7 : 5
-        let tagH: CGFloat = look.title * 1.25 + look.line * 1.25 + 7
+        let owner = h.ownerBot  // a bot's own helper wears its colour and name (BotHelpers.swift)
+        let priv = BotHelpers.isPrivate(h)  // a private room's: a headline only, never its title or steps
+        let tagH: CGFloat = look.title * 1.25 + look.line * 1.25 + 7 + (owner != nil && !priv ? look.line * 1.25 : 0)
         let dy: CGFloat = p.y + (gap + tagH) / 2  // centre the orb (not orb + label) on its spot
         let dimmed: Bool = m.openHelper != nil && m.openHelper != h.id
         let alpha: Double = dimmed ? 0.5 : (on ? 1 : spot.fade) * (sleeping ? 0.62 : 1)
@@ -180,19 +182,24 @@ struct HelperConstellation: View {
             // Its words once a second: the real step, its time, or "No progress for 6 min" (HelperProgress.swift).
             PaceRest(ticker: .second) { date in
                 let now = HelperProgress.now(date)
+                let words =
+                    sleeping
+                    ? GateWords.helper
+                    : priv ? (h.state == "working" ? "Working" : warm ? "Needs your yes" : "Done") : m.progressLine(h, now: now, short: true)
                 let tag = HelperTag(
-                    title: h.title, line: sleeping ? GateWords.helper : m.progressLine(h, now: now, short: true), look: look, warm: warm,
-                    opened: opened, full: on, quiet: !sleeping && m.seemsStuck(h, now: now))
+                    title: priv ? "Private · \(owner.map(Bots.roomShown) ?? "")" : h.title, line: words, look: look, warm: warm,
+                    opened: opened, full: on, quiet: !sleeping && !priv && m.seemsStuck(h, now: now), by: priv ? nil : owner?.name,
+                    tint: owner.map { Bots.hex($0.color) })
                 HelperMotion(calm: calm, quick: h.state == "working", seed: Double(i)) { t in
                     HelperFace(
                         state: state, t: calm ? 0.9 : HelperRings.orbTime(t, i), orb: spot.orb, gap: gap, opened: opened, tag: tag,
-                        sleeping: sleeping, fill: fill)
+                        sleeping: sleeping, fill: fill, tint: owner.map { Bots.hex($0.color) })
                 }
             }
             .starCalm(pad: 8, feather: 16, floor: 0.15)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(h.title), \(line)")
+        .accessibilityLabel("\(BotHelpers.shown(h)), \(priv ? "" : line)")
         // Nothing on the orb takes it off the screen (Omar lost one to a stray click on an X here): no X, no
         // right-click item, no swipe, no key. Only "Got it" inside its thread, or asking the assistant.
         .onHover { inside in hover = inside ? h.id : (hover == h.id ? nil : hover) }
@@ -255,6 +262,7 @@ struct HelperFace: View {
     let tag: HelperTag
     var sleeping = false
     var fill: Double? = nil  // used ÷ budget: the thin arc (Budget.swift)
+    var tint: UInt32? = nil  // started by a bot: a ring in its colour (BotHelpers.swift)
     var body: some View {
         VStack(spacing: gap) {
             ZStack(alignment: .bottomTrailing) {
@@ -264,6 +272,9 @@ struct HelperFace: View {
                 } else {
                     HelperOrb(state: state, t: t, size: orb, check: false).frame(width: orb, height: orb)
                         .overlay { if let f = fill { BudgetArc(fill: f, size: orb * 1.32) } }  // its share of the week (Budget.swift)
+                        .overlay {
+                            if let c = tint { Circle().strokeBorder(Color(hex: c, 0.85), lineWidth: 2).frame(width: orb * 1.16, height: orb * 1.16) }
+                        }
                 }
                 if opened && !sleeping { HelperTick(size: orb >= 40 ? 15 : orb >= 34 ? 13 : 11).offset(x: 3, y: 3) }
             }
@@ -282,8 +293,11 @@ struct HelperTag: View {
     var opened = false
     var full = false
     var quiet = false  // no progress for a while: its line goes a calm amber
+    var by: String? = nil  // the bot that started it, in its colour (BotHelpers.swift)
+    var tint: UInt32? = nil
     var body: some View {
         VStack(spacing: 1) {
+            if let by { Text(by).font(.system(size: look.line, weight: .medium)).foregroundStyle(Color(hex: tint ?? 0xF6B46E)) }
             Text(title).font(.system(size: look.title, weight: .semibold))
                 .foregroundStyle(warm ? Color(hex: 0xF6B46E) : WorldLook.cream.opacity(opened ? 0.62 : 1))
             Text(RepoQueue.wraps(line) ? RepoQueue.keepTogether(line) : line).font(.system(size: look.line)).lineLimit(RepoQueue.wraps(line) ? 3 : 1)

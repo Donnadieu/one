@@ -46,6 +46,12 @@ extension Model {
         var lines: [String] = []
         for k in helpers.indices where helpers[k].bot == nil {  // bots get their own lines (Bots.swift)
             let h = helpers[k]
+            if BotHelpers.isPrivate(h) {  // a private room's bot's helper: a headline only (BotHelpers.swift)
+                lines.append(
+                    "- \(BotHelpers.shown(h)), started by a bot there: \(h.state == "working" ? "working" : h.waiting ? "has something new" : "resting") (headline only)."
+                )
+                continue
+            }
             switch h.state {
             case "working":
                 if let n = h.restartNews {
@@ -53,7 +59,7 @@ extension Model {
                     helpers[k].restartNews = nil
                 } else {
                     let quiet = seemsStuck(h, now: Date()) ? ", no progress for a while; \(userName) can nudge or stop it from its orb" : ""
-                    lines.append("- \(h.title): still working (\(progressLine(h, now: Date()))\(quiet)).")
+                    lines.append("- \(BotHelpers.shown(h)): still working (\(progressLine(h, now: Date()))\(quiet)).")
                 }
             case "stopped":
                 lines.append(
@@ -74,7 +80,7 @@ extension Model {
                         h.shelfID.flatMap { s in shelf.first { $0.id == s }?.path }.map { " If they ask about it, its full result is in \($0)." }
                         ?? ""
                     lines.append(
-                        "- \(h.title): \(what), "
+                        "- \(BotHelpers.shown(h)): \(what), "
                             + (h.seen == false ? "waiting for \(userName) to open it (its orb is orange)." : "and \(userName) has opened it.")
                             + " Don't repeat its result or ask its question.\(file)")
                 }

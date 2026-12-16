@@ -47,8 +47,9 @@ extension Activity {
     static let window: Double = 12 * 3600
 
     /// Notes in a room and One's own routines need no yes; sending, posting, buying, deleting, installing, pushing and
-    /// changing an outside site or account (anything else a [did: …] line says) do.
-    static func needsYes(_ kind: String) -> Bool { !["files", "routine"].contains(kind) }
+    /// changing an outside site or account (anything else a [did: …] line says) do. A bot starting (or being held from
+    /// starting) a helper of its own is neither: what that helper does is judged on its own lines (BotHelpers.swift).
+    static func needsYes(_ kind: String) -> Bool { !["files", "routine", "helper", "held"].contains(kind) }
 
     /// A no: his message opens with one. Dec 9 2026: "No you can delete 5 … so delete that" (a Look only helper's
     /// chat, 1:18 AM) opened with a correction, was read as a refusal, and the deletions he OK'd were flagged "No yes

@@ -169,3 +169,10 @@ enum HelperTrail {
         return await open()
     }
 }
+
+@MainActor
+extension Model {
+    func saveTrail(_ id: UUID, force: Bool = true) {
+        if let h = helpers.first(where: { $0.id == id }) { HelperTrail.flush(h, force: force) }
+    }
+}

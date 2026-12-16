@@ -62,6 +62,8 @@ struct Helper: Identifiable, Codable {
     var phoneTold: String?  // what the phone was last sent about it (one message per result)
     var routineNews: String?  // a bot's routine reported in its chat: the next thing they say to it carries it (BotRoute.swift)
     var bot: BotInfo?  // kept as a bot: never on the constellation, never cleared by "all" (Bots.swift)
+    var owner: String?  // started by a bot (its helper id): its result goes back there (BotHelpers.swift)
+    var ownerBot: BotInfo?  // that bot's card when it started it: its colour and name on the orb, its room's rules
     var pending: String?  // their words this turn answers: kept until a turn finishes, so a cut-off one goes again once (HelperFinish)
     var killed: Bool?  // hard-stopped ([kill-helper: …]): picked back up in a copy of its conversation (HelperControl.swift)
     /// Finished, but they haven't opened it yet.
@@ -125,9 +127,9 @@ enum Helpers {
                 let who = b.president == true && Bots.isPrivate(b) ? "Your \(b.job)" : h.title  // a private room's president: its role only
                 return "\(who) \(yes ? "needs your yes" : "has something new"). It's on the left."
             }
-            return "\(h.title) \(yes ? "needs your yes" : "is done"). Tap it to take a look."
+            return "\(BotHelpers.shown(h)) \(yes ? "needs your yes" : "is done"). Tap it to take a look."  // a bot's own: named with it
         }
-        return "\(hs.count) helpers \(yes ? "need you" : "are done"): \(list(hs.map(\.title))). Tap them to take a look."
+        return "\(hs.count) helpers \(yes ? "need you" : "are done"): \(list(hs.map(BotHelpers.shown))). Tap them to take a look."
     }
     static func list(_ v: [String]) -> String {
         v.count < 2 ? (v.first ?? "") : v.dropLast().joined(separator: ", ") + " and " + v.last!

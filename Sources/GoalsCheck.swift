@@ -34,13 +34,23 @@ enum GoalsCheck {
             "/goal turns 50 changes the limit of the goal here",
             Goals.command("/goal turns 50") == .turns(50) && Goals.command("/goal turns: 7") == .turns(7)
                 && Goals.command("/goal 30 turns") == .turns(30) && Goals.command("/goal turns") == .status)
-        check("numbers are kept between 1 and 200", Goals.clamp(500) == 200 && Goals.clamp(0) == 1 && Goals.clamp(50) == 50)
-        let at50 = GoalLive(goal: "x", status: "active", turns: 3, max: 50)
-        check("a new limit is said in plain words", Goals.turnsWords(asked: 50, after: at50) == "Done. This goal can take up to 50 turns now.")
         check(
-            "a capped number says so",
-            Goals.turnsWords(asked: 900, after: GoalLive(goal: "x", status: "active", turns: 3, max: 200)).contains("200 is the most a goal can have")
-        )
+            "2026-12-16 a goal's own limit goes up to the 500 ceiling (asking for 500 gives 500, 600 gives 500)",
+            Goals.clamp(500) == 500 && Goals.clamp(600) == 500 && Goals.clamp(0) == 1 && Goals.clamp(50) == 50)
+        check(
+            "the default, the growth and the stall pause are unchanged",
+            Goals.defaultTurns == 20 && Goals.extendTurns == 20 && Goals.stallTurns == 5 && Goals.ceilingTurns == 500)
+        let at50 = GoalLive(goal: "x", status: "active", turns: 3, max: 50)
+        check(
+            "a new limit is said in plain words, with how it grows",
+            Goals.turnsWords(asked: 50, after: at50)
+                == "Done. This goal has a limit of 50 turns now, and it gets 20 more at a time while it keeps making progress, up to 500.")
+        check(
+            "500 is said as the most",
+            Goals.turnsWords(asked: 500, after: GoalLive(goal: "x", status: "active", turns: 3, max: 500))
+                == "Done. This goal has a limit of 500 turns now, the most a goal can have.")
+        let over = Goals.turnsWords(asked: 900, after: GoalLive(goal: "x", status: "active", turns: 3, max: 500))
+        check("a capped number says 500 is the most", over.contains("500 is the most a goal can have") && !over.contains("200"))
         check(
             "a limit the goal already passed stops it after this turn",
             Goals.turnsWords(asked: 2, after: GoalLive(goal: "x", status: "active", turns: 3, max: 2)).contains("stops after the turn at work"))
@@ -73,11 +83,18 @@ enum GoalsCheck {
             lb.hasPrefix("/goal --turns 50 tidy Downloads\n\n(One app note") && lb.contains("starts with 50 turns"))
         check(
             "a helper asking for too many is told the most",
-            Helpers.brief(assistant: "Ava", user: "Omar", task: "Goal (900 turns): x").contains("starts with 200 turns"))
+            Helpers.brief(assistant: "Ava", user: "Omar", task: "Goal (900 turns): x").contains("has 500 turns, the most a goal can have"))
+        check(
+            "a helper asking for 500 gets 500",
+            Helpers.brief(assistant: "Ava", user: "Omar", task: "Goal (500 turns): x").hasPrefix("/goal --turns 500 x")
+                && Helpers.brief(assistant: "Ava", user: "Omar", task: "Goal (500 turns): x").contains("has 500 turns"))
         check(
             "a goal helper is told it keeps going while it makes progress, and to report its count",
-            lb.contains("gets more while it keeps making progress (up to 500)") && lb.contains("Progress: 15/282")
+            lb.contains("gets 20 more at a time while it keeps making progress, up to 500") && lb.contains("Progress: 15/282")
                 && lb.contains("nothing moves for 5 turns"))
+        check(
+            "the main chat's goal rules say a goal's own limit goes up to 500, never 200",
+            Goals.soul.contains("1 to 500 turns") && !Goals.soul.contains("200"))
         check("other jobs aren't", Goals.helperGoal("Look only: check the build") == nil && Goals.helperGoal("Goal:") == nil)
         let b = Helpers.brief(assistant: "Ava", user: "Omar", task: "Goal: tidy Downloads")
         check("a goal helper's first prompt sets the goal from its first line", b.hasPrefix("/goal tidy Downloads\n\n(One app note"))

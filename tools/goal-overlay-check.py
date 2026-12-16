@@ -265,7 +265,14 @@ async def main():
           and P("/goal 10 rounds of edits on the essay")[0] is None)
     check("\"/goal turns 50\" changes the limit", P("/goal turns 50")[:3] == ("change", "/goal turns 50", 50)
           and P("/goal 30 turns")[2] == 30 and P("/goal turns: 7")[2] == 7)
-    check("more than 200 is capped at 200", P("/goal 500 turns: x")[2:] == (200, 500) and P("/goal turns 9999")[2] == 200)
+    check("500 gives 500 (the ceiling)", P("/goal 500 turns: x")[2:] == (500, 500) and P("/goal turns 500")[2] == 500)
+    check("more than 500 is capped at 500", P("/goal 600 turns: x")[2:] == (500, 600) and P("/goal turns 9999")[2] == 500)
+    check("the overlay's bounds match the ceiling the goal grows to", g.MIN_TURNS == 1 and g.MAX_TURNS == 500 and g.EXTEND_TURNS == 20)
+    W = g.limit_words
+    check("a goal's start says its turns and how it grows", W(50, 50) == "This goal starts with 50 turns and gets 20 more at a time while it keeps making progress, up to 500.")
+    check("500 is said as the most", W(500, 500) == "This goal has 500 turns, the most a goal can have.")
+    check("more than 500 says 500 is the most", W(600, 500) == "500 turns is the most a goal can have, so this one has 500.")
+    check("and none says 200", not [w for w in (W(50, 50), W(500, 500), W(600, 500), W(0, 1)) if "200" in w])
     check("less than 1 becomes 1", P("/goal 0 turns: x")[2] == 1)
     check("controls and plain goals have no limit", P("/goal pause")[0] is None and P("/goal Tidy")[0] is None)
 
@@ -275,10 +282,13 @@ async def main():
     r10 = row("s10")
     check("the engine sets the goal without the number in it", a.slash_seen[-1].startswith("/goal Find a flight\nstop when:") and r10.get("goal") == "Find a flight")
     check("and it gets its own limit", r10.get("max_turns") == 50 and not answered and submit.startswith("KICKOFF"))
-    check("a limit asked for in range isn't remarked on", not [t for _, t in a._conn.sent if "at most" in t])
-    await a._run_slash("h11", "s11", "/goal 500 turns: Find a flight")
-    check("a capped number gets 200", row("s11").get("max_turns") == 200)
-    check("and the reply says so plainly, first", any(sid == "h11" and t.startswith("A goal can take at most 200 turns") for sid, t in a._conn.sent))
+    check("a limit asked for in range says how many it starts with and how it grows",
+          any(sid == "h10" and t.startswith("This goal starts with 50 turns and gets 20 more") for sid, t in a._conn.sent))
+    await a._run_slash("h11", "s11", "/goal 600 turns: Find a flight")
+    check("a capped number gets 500", row("s11").get("max_turns") == 500)
+    check("and the reply says so plainly, first", any(sid == "h11" and t.startswith("500 turns is the most a goal can have") for sid, t in a._conn.sent))
+    await a._run_slash("h14", "s14", "/goal 500 turns: Find a flight")
+    check("asking for 500 gives 500", row("s14").get("max_turns") == 500)
     await a._run_slash("h12", "s12", "/goal Find a flight")
     check("no number = the engine's default limit", row("s12").get("max_turns") == 20 and row("s12").get("goal") == "Find a flight")
 

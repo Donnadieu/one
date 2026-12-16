@@ -27,9 +27,9 @@ extension RememberRun {
             }
             for f in chosen {
                 if verb == "skip" {
-                    answer(f.id, .skip)
+                    answer(f.id, .skip, via: "chat")
                     print("Skipped \(f.n): \(f.text)")
-                } else if let path = answer(f.id, .save(nil)) {
+                } else if let path = answer(f.id, .save(nil), via: "chat") {
                     print("Saved \(f.n) to \(title(f.room)): \(path)")
                 } else {
                     print("Couldn't save \(f.n) (its room's folder didn't open).")
@@ -43,7 +43,7 @@ extension RememberRun {
                 return 1
             }
             let words = rest.dropFirst(2).joined(separator: " ")
-            guard let path = answer(f.id, .save(words)) else {
+            guard let path = answer(f.id, .save(words), via: "chat") else {
                 print("Couldn't save \(f.n).")
                 return 1
             }

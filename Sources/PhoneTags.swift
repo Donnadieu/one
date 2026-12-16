@@ -156,10 +156,11 @@ extension Model {
     }
 
     func writePhoneNews() {
-        // The review's open question first (the plugin keeps only the first 3000 characters), then the helpers.
+        // The review's open question first (the plugin keeps only the first 3000 characters), then how to answer the
+        // "worth remembering?" list (cut off at the end, the phone chat edited its file by hand: Dec 16 2026), then the helpers.
         let text = [
-            ImproveAsk.phoneNote.trimmingCharacters(in: .whitespacesAndNewlines), PhoneTags.news(helpers) { self.progressLine($0, now: Date()) },
-            Activity.phoneNote(), Remember.phoneNote,
+            ImproveAsk.phoneNote.trimmingCharacters(in: .whitespacesAndNewlines), Remember.phoneNote,
+            PhoneTags.news(helpers) { self.progressLine($0, now: Date()) }, Activity.phoneNote(),
         ]
         .filter { !$0.isEmpty }.joined(separator: "\n")
         let old = (try? String(contentsOf: PhoneTags.newsFile, encoding: .utf8)) ?? ""

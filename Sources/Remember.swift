@@ -34,10 +34,13 @@ struct RememberFact: Codable, Equatable, Identifiable {
     var source: String  // "window" (One's own chat) | "phone"
     var batch: String  // one chat = one card
     var at: Double
-    var status: String? = nil  // nil = waiting; "saved", "skipped", "lapsed"
+    var status: String? = nil  // nil = waiting; "saved", "skipped", "lapsed", "known" (already in the brain)
     var decidedAt: Double? = nil
     var savedTo: String? = nil
     var first: String? = nil  // the AI's own words, when he edited them (so it never comes back either way)
+    var via: String? = nil  // where the answer came from: "card" (Ready for you), "chat" (`One --remember`), "brain"
+    var checkedAt: Double? = nil  // last looked up in the brain (RememberKnown.swift)
+    var knownKey: String? = nil  // the lines the AI last judged it against, so it's asked once per set
 }
 
 struct RememberState: Codable, Equatable {
@@ -237,9 +240,10 @@ enum Remember {
         return out
     }
 
-    /// Adds a chat's facts as one batch, numbered after those still waiting.
+    /// Adds a chat's facts as one batch. A number is never used twice (Dec 16 2026): \"save 2\" from an old list or
+    /// brief finds nothing, instead of a newer fact that took the number.
     static func add(_ found: [FoundFact], source: String, batch: String, now: Double, to s: inout RememberState) {
-        var n = (waiting(s).map(\.n).max() ?? 0)
+        var n = (s.facts.map(\.n).max() ?? 0)
         for f in found {
             n += 1
             s.facts.append(

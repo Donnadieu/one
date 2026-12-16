@@ -227,7 +227,7 @@ enum RememberCheck {
         - Learned: for dinners out, Omar and Sam will drive to Northtown or Midvale but not as far as Farport. (Omar, saved 2026-12-16)
         - Decided: time with the kids, like weekend park trips, is never a prize on the chore chart ("I don't want to monetize time with them").
 
-        """.write(to: Brain.root.appendingPathComponent("personal-room/memory/2026-12-16.md"), atomically: true, encoding: .utf8)
+        """.write(to: Brain.root.appendingPathComponent("personal-room/memory/2026-12-15.md"), atomically: true, encoding: .utf8)
         let now = Date().timeIntervalSince1970
         let dinners = FoundFact(
             kind: "Learned", room: "personal-room",
@@ -266,12 +266,28 @@ enum RememberCheck {
         check(!fm.fileExists(atPath: RememberRun.cardFile("phone-1797117974").path), "their cards are cleared")
         m.syncRememberCards()
         check(m.shelf.filter { $0.title == "Worth remembering?" }.count == 1, "one card left on Ready for you")
+        check(
+            after.facts.first { $0.id == id(dinners.text) }?.savedTo?.hasSuffix("personal-room/memory/2026-12-15.md") == true
+                && after.facts.first { $0.id == id(kids.text) }?.via == "brain", "it says where the brain has it")
+        let next0 = FoundFact(kind: "Learned", room: "personal-room", text: "Omar's car is due for new tires in March.", words: "")
+        Remember.update { Remember.add([next0], source: "phone", batch: "phone-2", now: now, to: &$0) }
+        let order = RememberRun.cardOrder("window-1797351217", Remember.waiting(Remember.load())).map(\.text)
+        check(order == [parity.text, silent.text, next0.text], "a card shows its own facts first, then every other one still waiting")
+        RememberRun.answer(Remember.load().facts.first { $0.text == next0.text }!.id, .skip)
 
         RememberRun.answer(id(parity.text), .save(nil))
         check(Remember.load().facts.first { $0.id == id(parity.text) }?.status == "saved", "Save on the card is in the state file at once")
         let n = Remember.waiting(Remember.load()).first { $0.text == silent.text }?.n ?? -1
         check(RememberRun.cli(["One", "--remember", "skip", "\(n)"]) == 0, "the phone chat's \"skip \(n)\" runs")
         check(Remember.load().facts.first { $0.id == id(silent.text) }?.status == "skipped", "and is in the state file at once")
+        check(
+            Remember.load().facts.first { $0.id == id(silent.text) }?.via == "chat"
+                && Remember.load().facts.first { $0.id == id(parity.text) }?.via == "card",
+            "each answer says where it came from")
+        let log = (try? String(contentsOf: Remember.dir.appendingPathComponent("log.txt"), encoding: .utf8)) ?? ""
+        check(
+            log.contains("saved to") && log.contains("skipped from the chat") && log.contains("already in the brain"),
+            "and every answer is in the log")
         check(!fm.fileExists(atPath: RememberRun.cardFile("window-1797351217").path), "the card file goes with its last answer")
         check(((try? String(contentsOf: Remember.briefFile, encoding: .utf8)) ?? "").isEmpty, "the brief has nothing left to ask")
         m.syncRememberCards()

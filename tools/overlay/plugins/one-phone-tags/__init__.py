@@ -86,7 +86,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 # The tags, cut exactly like Sources/TagLines.swift (ACTED/HIDDEN kept in step with TagLines.acted/hidden).
-from .tags import ACTED, HIDDEN, RECEIPT, _title, heard_rows, hits, plain_line, receipts, shown  # noqa: F401
+from .tags import (  # noqa: F401
+    ACTED, HIDDEN, MAX_CHOICES, RECEIPT, _title, heard_rows, hits, plain_line, receipts, shown, split_choices)
 
 PHONE = {"telegram", "whatsapp", "signal", "imessage", "sms"}
 NEWS_FOR = 7 * 24 * 3600  # a status note older than this is One gone quiet: not passed on
@@ -564,7 +565,6 @@ def pre_llm_call(platform: Any = None, **_: Any) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 # [choices: …] as tap buttons in the Telegram chat
 
-MAX_CHOICES = 4  # Choices.split keeps 4
 LABEL_MAX = 60
 PROMPT = "Tap one, or type your own answer."
 OLD = "These buttons are old. Just type your answer."
@@ -576,23 +576,6 @@ _sources: dict[str, Any] = {}  # chat key -> the person's last message there (wh
 _offered: dict[str, list[str]] = {}  # chat key -> the buttons last sent there, told to the assistant once
 # The saved reply has no choices line (the person never saw it), so the next turn is told what the buttons were.
 OFFERED = "(One app note: your last reply here ended with [choices: {}], shown to them as tap buttons.)"
-
-
-def split_choices(text: str) -> tuple[str, list[str]]:
-    """Choices.split (Sources/Model.swift): a last line [choices: a | b] comes off, its options (at most 4) out."""
-    lines = text.split("\n")
-    while lines and not lines[-1].strip(" \t"):
-        lines.pop()
-    last = lines[-1].strip(" \t") if lines else ""
-    if not last.lower().startswith("[choice"):
-        return text, []
-    lines.pop()
-    body = "\n".join(lines)
-    inner = last.split(":", 1)[1] if ":" in last else ""
-    if not inner.endswith("]"):
-        return body, []
-    opts = [o.strip(" \t") for o in inner[:-1].split("|")]
-    return body, [o for o in opts if o][:MAX_CHOICES]
 
 
 def _chat_key(chat: Any, thread: Any) -> str:

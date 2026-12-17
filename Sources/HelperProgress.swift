@@ -197,6 +197,7 @@ extension Model {
     func pulseStart(_ id: UUID) {
         wirePulse()
         pulses[id] = HelperPulse(step: "", stepAt: Date(), lastAt: Date())
+        stepCuts[id] = nil  // a new turn: its steps start over (FinalAnswer, HelperStream.swift)
     }
     /// A step started: its plain words, and the line it said just before (what it's doing).
     func pulseStep(_ id: UUID, _ step: String) {

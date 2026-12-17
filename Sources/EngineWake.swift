@@ -99,6 +99,7 @@ extension Model {
         HelperWake.last[id] = at
         if let text { helperStreamed(id, text) }
         if let step {
+            helperStepBegan(id)  // what it said before this step isn't its answer
             update(id) {
                 $0.line = Plain.step(step)
                 $0.lastStepAt = Date()
@@ -120,6 +121,7 @@ extension Model {
         guard let h = helpers.first(where: { $0.id == id }), h.state == "working" || h.watching != nil else { return }
         if watchCheckEnded(id) { return }  // a watch's check that found nothing new: quiet (HelperWatch.swift)
         guard h.stoppedByYou != true else { return }
+        keepFinalAnswer(id)  // its answer, without what it said on the way
         update(id) { h in
             h.reply = Helpers.dropStrayLines(h.reply, helper: h.title)
             let parts = Choices.split(h.reply)

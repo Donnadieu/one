@@ -276,6 +276,18 @@ def prompt(rid, sid, text):
         log(ev="main-end", sid=sid, kind="slow", title=tag)
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
+    m = re.search(r"STRESSNOTES (\S+)", text)
+    if m:  # Dec 16 2026 (X label check): words before each step, as Hermes streams every assistant message of a turn
+        tag = m.group(1)
+        log(ev="start", job=tag, sid=sid, resumed=False)
+        chunk(sid, "Now the browser. Find the tabs, and open a new tab of my own for the settings pages.\n\n")
+        tool_done(sid, tool(sid, "browser: open x.com/settings"))
+        chunk(sid, "Quoting issue; redo.\n[did: opened a tab of my own | hidden browser]\n\n")
+        tool_done(sid, tool(sid, "terminal: python3 search.py"))
+        chunk(sid, "Same label, no answer yet. FINAL %s" % tag)
+        log(ev="end", job=tag, sid=sid)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
     m = re.search(r"STRESSJOB (\S+) secs=(\d+(?:\.\d+)?)( ask=1)?(?: askjob=(\S+))?", text)
     if m:
         job, secs, ask, askjob = m.group(1), float(m.group(2)) * SCALE, bool(m.group(3)), m.group(4)

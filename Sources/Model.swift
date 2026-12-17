@@ -321,6 +321,7 @@ final class Model: ObservableObject {
     @Published var helpers: [Helper] = Model.savedHelpers() { didSet { if streamingWords { helpersUnsaved = true } else { saveHelpers() } } }
     // Streamed words, gathered and shown a few times a second instead of on every piece (HelperStream.swift).
     var streamed: [UUID: String] = [:]
+    var stepCuts: [UUID: [Int]] = [:]  // where each step of a helper's turn began in its words (FinalAnswer, HelperStream.swift)
     var streamFlush: Task<Void, Never>?
     var streamingWords = false
     var helpersUnsaved = false

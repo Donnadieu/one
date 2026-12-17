@@ -45,6 +45,10 @@ import Foundation
 ///                                 orb; a private room's is a headline only; a bot's helper can't start helpers; 3 at once
 ///                                 and 10 a day, held and raised past that; the bot's word is never his yes; the activity
 ///                                 log names the bot (BotHelpersCheck.swift). Red on 0.9.189 (a bot couldn't start one).
+///   2026-12-16 final-answer-only  A helper whose turn says a few words before each step ("Now the browser…", "Quoting
+///                                 issue; redo.") ends with only its final answer as its reply, chat, report and phone
+///                                 result; a [did: …] said before a step is still recorded (FinalAnswerCheck.swift).
+///                                 Red on 0.9.191 (the X label check result opened with its working notes).
 extension HelperStress {
     @MainActor
     static func correctionsCheck(_ m: Model) async -> Int32 {
@@ -143,6 +147,9 @@ extension HelperStress {
         // 2026-12-13 look-only-brain
         print("2026-12-13 look-only-brain: a look-only helper runs on a cheaper, faster brain of his own AI; the rest keep his")
         await lookOnlyBrainCheck(m)
+        // 2026-12-16 final-answer-only
+        print("2026-12-16 final-answer-only: a helper's result is its final answer, never the notes it wrote before each step")
+        await finalAnswerCheck(m)
         // 2026-12-03 process-exit-wake
         print("2026-12-03 process-exit-wake: a helper woken by Hermes when its background build exits")
         await helperWakeCheck(m)

@@ -208,6 +208,33 @@ enum HelperControlCheck {
         check("and its last steps", facts.contains("Last steps: Searching the web; Reading kayak.com."))
         m.pulses[live.id] = nil
 
+        // 7. Dec 16 2026, Omar: a reply ending [status-helper: …], [choices: …], [job-kind: …] showed the choices as raw
+        // text. One adds the facts after the reply, so the choices line was no longer last. Read the way ModelChat does.
+        print("helper control: status, choices and job-kind lines in any order")
+        m.helpers = [helper("NotArc parity, one at a time", "stopped", sid: "s-parity")]
+        func shown(_ reply: String) -> (body: String, choices: [String]) {
+            let tags = Helpers.read(reply)
+            var full = tags.said
+            for miss in m.actOn(tags, typed: "what is it doing") { full += (full.isEmpty ? "" : "\n\n") + miss }
+            return Choices.split(Helpers.strip(Learning.tags(full).clean))
+        }
+        let lead = "My recommendation: pick it back up in the same orb, from where it stopped."
+        let ends = ["[status-helper: NotArc parity, one at a time]", "[choices: Pick it back up | Leave it]", "[job-kind: helper status check]"]
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let p = shown(([lead] + order.map { ends[$0] }).joined(separator: "\n\n"))
+            let name = order.map { ["status", "choices", "kind"][$0] }.joined(separator: ", ")
+            check("\(name): the choices are buttons", p.choices == ["Pick it back up", "Leave it"])
+            check("\(name): the facts show under the reply", p.body.hasPrefix(lead) && p.body.contains("NotArc parity, one at a time: stopped"))
+            check("\(name): no line shows raw", !p.body.contains("[choices") && !p.body.contains("[job-kind") && !p.body.contains("[status-helper"))
+        }
+        // A delete asked behind the gate adds its own choices: those are the buttons, the reply's own never show raw.
+        let both = shown("Sure.\n\n[delete-helper: NotArc parity, one at a time]\n\n[choices: Yes | No]")
+        check("two choices lines: the last are the buttons", both.choices == ["Delete it", "Keep it"] && !both.body.contains("[choices"))
+        // Words One adds after a reply that asks (a goal out of turns): the buttons stay.
+        let goal = Choices.split("Book it?\n\n[choices: Yes, book it | Not now]\n\nThis goal used its 20 turns.")
+        check("a note after the choices: still buttons", goal.choices == ["Yes, book it", "Not now"] && goal.body.hasSuffix("used its 20 turns."))
+        check("a choices line still being written shows nothing", Choices.split("Book it?\n\n[choices: Yes, bo").choices.isEmpty)
+
         m.helpers = keepHelpers
         HelperControl.runner = keepRunner
         (m.assistantName, m.userName) = keepName

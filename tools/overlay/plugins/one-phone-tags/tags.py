@@ -13,6 +13,7 @@ from typing import Optional
 ACTED = ["helper", "tell-helper", "stop-helper", "done-helper", "close-helper"]
 HIDDEN = ACTED + ["job-kind", "learned"]
 RECEIPT = "↳"
+MAX_CHOICES = 4  # Choices.split keeps 4
 
 def _opens(c: str, i: int, open_: str) -> bool:
     return c[i:i + len(open_)].lower() == open_
@@ -196,3 +197,44 @@ def heard_rows(rows: list, n: int, text_of) -> list[dict]:
         elif role == "assistant" and text.strip():
             before = text
     return out[-n:]
+
+
+def _is_choices(line: str) -> bool:
+    low = line.lower()
+    return low.startswith("[choices:") or low.startswith("[choice:")
+
+
+def split_choices(text: str) -> tuple[str, list[str]]:
+    """Choices.split (Sources/Model.swift): every whole [choices: a | b] line comes off, the last one's options (at most
+    4) out. Dec 16 2026: only a LAST line was read, so a [job-kind: …] or One's own lines after it left it raw. Never one
+    inside a hidden tag (a helper's job quoting it) or a code block; a line still being written comes off, no buttons."""
+    lines = text.split("\n")
+    while lines and not lines[-1].strip(" \t"):
+        lines.pop()
+    streaming = False
+    last = lines[-1].strip(" \t") if lines else ""
+    if last.lower().startswith("[choice") and not last.endswith("]"):
+        lines.pop()
+        streaming = True
+    spans = [(h["start"], h["end"]) for h in hits(text, HIDDEN)] if "[" in text else []
+    fenced, found, at = False, [], 0
+    for i, ln in enumerate(lines):
+        t = ln.strip(" \t")
+        if t.startswith("```"):
+            fenced = not fenced
+        if not fenced and _is_choices(t) and t.endswith("]") and not any(s <= at < e for s, e in spans):
+            found.append(i)
+        at += len(ln) + 1
+    if not found:
+        return ("\n".join(lines) if streaming else text), []
+    pick = lines[found[-1]].strip(" \t")
+    inner = pick.split(":", 1)[1][:-1]
+    opts = [o.strip(" \t") for o in inner.split("|")]
+    for i in reversed(found):
+        lines.pop(i)
+    while lines and not lines[-1].strip(" \t"):
+        lines.pop()
+    body = "\n".join(lines)
+    while "\n\n\n" in body:
+        body = body.replace("\n\n\n", "\n\n")
+    return body, [o for o in opts if o][:MAX_CHOICES]

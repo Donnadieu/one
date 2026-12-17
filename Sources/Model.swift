@@ -11,18 +11,43 @@ import UniformTypeIdentifiers
 
 // MARK: - App state
 
-/// Tap-to-answer choices the assistant puts on the last line: [choices: A | B | C]
+/// A "[choices: A | B]" line becomes tap buttons. Dec 16 2026, Omar: a reply ending [status-helper: …], [choices: …],
+/// [job-kind: …] showed the choices as raw text, because One adds its facts (status, "couldn't find", a goal's note, a
+/// saved recipe) after the reply, and only a LAST line was read. Now any whole choices line on its own line counts,
+/// wherever One's lines put it: the last one gives the buttons, none ever shows raw. Checked in HelperControlCheck (7).
 enum Choices {
     static func split(_ text: String) -> (body: String, choices: [String]) {
         var lines = text.components(separatedBy: "\n")
         while let l = lines.last, l.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
-        guard let last = lines.last?.trimmingCharacters(in: .whitespaces), last.lowercased().hasPrefix("[choice") else { return (text, []) }
-        lines.removeLast()
-        var inner = last.drop { $0 != ":" }.dropFirst()
-        guard inner.hasSuffix("]") else { return (lines.joined(separator: "\n"), []) }  // still streaming in
-        inner = inner.dropLast()
+        var streaming = false
+        if let last = lines.last?.trimmingCharacters(in: .whitespaces), last.lowercased().hasPrefix("[choice"), !last.hasSuffix("]") {
+            lines.removeLast()  // still streaming in: hidden, no buttons yet
+            streaming = true
+        }
+        // Never one inside a hidden tag (a helper's job quoting its own choices) or a code block.
+        let spans = text.contains("[") ? TagLines.hits(Array(text), tags: TagLines.hidden, streaming: false).map { $0.start..<$0.end } : []
+        var fenced = false
+        var found: [Int] = []
+        var at = 0
+        for (i, l) in lines.enumerated() {
+            let t = l.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("```") { fenced.toggle() }
+            if !fenced, isOpen(t), t.hasSuffix("]"), !spans.contains(where: { $0.contains(at) }) { found.append(i) }
+            at += l.count + 1
+        }
+        guard let pick = found.last else { return (streaming ? lines.joined(separator: "\n") : text, []) }
+        let inner = lines[pick].trimmingCharacters(in: .whitespaces).drop { $0 != ":" }.dropFirst().dropLast()
         let opts = inner.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        return (lines.joined(separator: "\n"), Array(opts.prefix(4)))
+        for i in found.reversed() { lines.remove(at: i) }
+        while let l = lines.last, l.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeLast() }
+        var body = lines.joined(separator: "\n")
+        while body.contains("\n\n\n") { body = body.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
+        return (body, Array(opts.prefix(4)))
+    }
+    /// "[choices:" or "[choice:" (any case) starting a trimmed line.
+    static func isOpen(_ line: String) -> Bool {
+        let l = line.lowercased()
+        return l.hasPrefix("[choices:") || l.hasPrefix("[choice:")
     }
 }
 

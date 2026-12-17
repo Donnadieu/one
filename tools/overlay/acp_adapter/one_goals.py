@@ -12,7 +12,8 @@ goal looks like one long reply in One and every safety rule One has for a reply 
 - One's Stop (session/cancel) pauses the goal and stops the turn running for it, also before the first turn
   ends (an active goal is always paused by Stop, so nothing carries on by itself);
 - a goal may carry its own turn limit ("/goal 50 turns: <goal>", "/goal --turns 50 <goal>"), passed to the
-  engine's own GoalManager.set(max_turns=...), kept between 1 and 200 (a capped number says so in the reply);
+  engine's own GoalManager.set(max_turns=...), kept between 1 and 500 (the ceiling
+  it can grow to); a new goal's reply starts with the turns it has and how it grows (500 is said as the most);
   "/goal turns 50" changes the limit of the goal here, without a turn. No number = the engine's default;
 - a goal paused "waiting for you" (it asked them something; hermes_cli/one_goal_progress.py tells that apart from
   a goal that can't be done) picks back up by itself when they answer in that conversation: no /goal resume;
@@ -101,7 +102,9 @@ def with_safety(command):
 
 
 # ---- a goal's own turn limit --------------------------------------------------------------------------------
-MIN_TURNS, MAX_TURNS = 1, 200
+# A goal's own limit goes up to the ceiling it can grow to (one_goal_progress.py DEFAULTS max_turns_ceiling, extend_by;
+# Goals.swift minTurns/maxTurns/extendTurns keep the same numbers).
+MIN_TURNS, MAX_TURNS, EXTEND_TURNS = 1, 500, 20
 # The answer to "/goal turns N": One keeps it off the screen (Goals.isNotice) and answers in its own words.
 LIMIT_NOTICE = "⊙ Goal limit"
 _SET_LIMIT = re.compile(r"^(?:up\s+to\s+)?(\d{1,12})\s*(?:turns?|tries|try|rounds?)\s*[:,]\s*(\S.*)$", re.I | re.S)
@@ -131,13 +134,17 @@ def parse_limit(command):
     return None, command, None, None
 
 
-def capped_words(asked, turns):
-    """The plain line a capped number gets at the start of the reply ("" when it wasn't capped)."""
-    if asked is None or asked == turns:
-        return ""
-    if turns == MAX_TURNS:
-        return f"A goal can take at most {MAX_TURNS} turns, so this one has {MAX_TURNS}."
-    return f"A goal needs at least {MIN_TURNS} turn, so this one has {MIN_TURNS}."
+def limit_words(asked, turns):
+    """The plain line a new goal's reply starts with: the turns it starts with and how it grows (asked = the number
+    they gave, None for the default; turns = what the goal got)."""
+    grows = f"gets {EXTEND_TURNS} more at a time while it keeps making progress, up to {MAX_TURNS}."
+    if asked is not None and asked > MAX_TURNS:
+        return f"{MAX_TURNS} turns is the most a goal can have, so this one has {MAX_TURNS}."
+    if turns >= MAX_TURNS:
+        return f"This goal has {MAX_TURNS} turns, the most a goal can have."
+    if asked is not None and asked < MIN_TURNS:
+        return f"A goal needs at least {MIN_TURNS} turn, so this one starts with {MIN_TURNS} and {grows}"
+    return f"This goal starts with {turns} {'turn' if turns == 1 else 'turns'} and {grows}"
 
 
 def write_row(home, session_id, state):
@@ -330,7 +337,11 @@ def install(cls):
             after = await asyncio.to_thread(set_limit, self._home, sid, turns, True)
             watch(self, sid).pin = ((after or {}).get("created_at"), turns)
             logger.info("one goals: %s goal set with its own limit of %s turns", sid, turns)
-            await say(self, held_id, (capped_words(asked, turns) + "\n\n") if capped_words(asked, turns) else "")
+            await say(self, held_id, limit_words(asked, turns) + "\n\n")
+        elif not answered and submit is not None and kind is None and command.strip().lower().startswith("/goal "):
+            st = await asyncio.to_thread(goal_state, self._home, sid)
+            if st and st.get("status") == "active" and st.get("max_turns"):  # a new goal on the default limit
+                await say(self, held_id, limit_words(None, int(st["max_turns"])) + "\n\n")
         if not answered and submit is not None:
             if safe != command:
                 submit += RULE  # the goal's first turn gets the same rule its judge and later turns get

@@ -54,9 +54,10 @@ enum Goals {
     static let ceilingTurns = 500
     static let extendTurns = 20
     static let stallTurns = 5
-    /// A goal's own limit stays in 1...200 (the engine overlay keeps the same bounds: one_goals.py MIN/MAX_TURNS).
+    /// A goal's own limit goes up to the ceiling it can grow to (the engine overlay keeps the same bounds:
+    /// one_goals.py MIN/MAX_TURNS).
     static let minTurns = 1
-    static let maxTurns = 200
+    static let maxTurns = ceilingTurns
     static func clamp(_ n: Int) -> Int { Swift.max(minTurns, Swift.min(maxTurns, n)) }
 
     // MARK: Reading the engine's state (read only, never written)
@@ -138,8 +139,8 @@ enum Goals {
     static func helperPrompt(goal: String, turns: Int? = nil, brief: String) -> String {
         "/goal " + (turns.map { "--turns \($0) " } ?? "") + goal
             + "\n\n(One app note, not from the user: you are working on this as a STANDING GOAL: after each turn "
-            + "One checks whether it's done and has you carry on until it is. It starts with \(turns.map(clamp) ?? defaultTurns) turns "
-            + "and gets more while it keeps making progress (up to \(ceilingTurns)); it pauses if nothing moves for \(stallTurns) turns. "
+            + "One checks whether it's done and has you carry on until it is. \(startWords(turns.map(clamp) ?? defaultTurns)) "
+            + "It pauses if nothing moves for \(stallTurns) turns. "
             + "Take one solid step per turn, end each turn with a line like \"Progress: 15/282\" when the work can be counted, "
             + "and say plainly when it's done. Your brief: " + brief + ")"
     }
@@ -200,13 +201,25 @@ enum Goals {
         return "\n\nI stopped after \(g.max) turns and it isn't done yet\(counted(g)). Say /goal resume to keep going."
     }
 
+    /// How many turns a goal starts with and how it grows, in one true sentence.
+    static func startWords(_ n: Int) -> String {
+        n >= maxTurns
+            ? "It has \(maxTurns) turns, the most a goal can have."
+            : "It starts with \(n) \(n == 1 ? "turn" : "turns") and gets \(extendTurns) more at a time while it keeps making progress, up to \(ceilingTurns)."
+    }
+
     /// The answer to "/goal turns N" once the engine has it (after = the goal's row read back).
     static func turnsWords(asked: Int, after g: GoalLive?) -> String {
         let n = clamp(asked)
         guard let g, g.status == "active" || g.status == "paused" else { return "No goal is running here. Say /goal and what you want done." }
         guard g.max == n else { return "I couldn't change the limit of this goal. It still has \(g.max) turns." }
-        var s = "Done. This goal can take up to \(n) \(n == 1 ? "turn" : "turns") now."
-        if asked > maxTurns { s += " \(maxTurns) is the most a goal can have." }
+        var s =
+            asked > maxTurns
+            ? "Done. \(maxTurns) is the most a goal can have, so this goal has a limit of \(maxTurns) turns now."
+            : n >= maxTurns
+                ? "Done. This goal has a limit of \(n) turns now, the most a goal can have."
+                : "Done. This goal has a limit of \(n) \(n == 1 ? "turn" : "turns") now, and it gets \(extendTurns) more at a time "
+                    + "while it keeps making progress, up to \(ceilingTurns)."
         if asked < minTurns { s += " A goal needs at least \(minTurns) turn." }
         if g.active && g.turns >= n { s += " It stops after the turn at work." }
         if !g.active { s += " Say /goal resume to keep going." }

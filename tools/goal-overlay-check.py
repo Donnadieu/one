@@ -287,10 +287,11 @@ async def main():
     await a._run_slash("h11", "s11", "/goal 600 turns: Find a flight")
     check("a capped number gets 500", row("s11").get("max_turns") == 500)
     check("and the reply says so plainly, first", any(sid == "h11" and t.startswith("500 turns is the most a goal can have") for sid, t in a._conn.sent))
-    await a._run_slash("h14", "s14", "/goal 500 turns: Find a flight")
-    check("asking for 500 gives 500", row("s14").get("max_turns") == 500)
+    await a._run_slash("h500", "s500", "/goal 500 turns: Find a flight")
+    check("asking for 500 gives 500", row("s500").get("max_turns") == 500)
     await a._run_slash("h12", "s12", "/goal Find a flight")
     check("no number = the engine's default limit", row("s12").get("max_turns") == 20 and row("s12").get("goal") == "Find a flight")
+    check("and its reply says it starts with 20 and grows to 500", any(sid == "h12" and t.startswith("This goal starts with 20 turns and gets 20 more at a time while it keeps making progress, up to 500.") for sid, t in a._conn.sent))
 
     # 11. Changing the limit of the goal here: answered at once, never a turn or a new goal.
     a = Agent()

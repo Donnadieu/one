@@ -227,6 +227,7 @@ extension Model {
                     Task { @MainActor in
                         // Stopped, paused, killed or gone on in a copy: keep its line.
                         guard self.helpers.first(where: { $0.id == id })?.state == "working", self.liveSid(id) == sid else { return }
+                        self.helperStepBegan(id)  // what it said before this step isn't its answer
                         self.helperUnderway(id)
                         BlockedAsk.saw(s, by: id.uuidString)
                         RestartWait.saw(s, by: id)  // asked One for a folder or a restart
@@ -252,6 +253,7 @@ extension Model {
         }
         try? await Task.sleep(for: .milliseconds(150))
         flushStreamed()
+        keepFinalAnswer(id, stop: stop)  // its answer, without what it said on the way (FinalAnswer, HelperStream.swift)
         noteActivity(id)  // its [did: …] lines and what One saw it do, for the main assistant (BotActivity.swift)
         await helperTurnOver(id)
         Task { @MainActor in await self.startWatchIfNeeded(id) }  // a watch: Hermes's loop after its first check (HelperWatch)

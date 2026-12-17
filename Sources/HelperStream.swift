@@ -28,6 +28,23 @@ extension Model {
         }
     }
 
+    /// A step of a helper's turn began: the words before it were said on the way, not its answer (FinalAnswer).
+    func helperStepBegan(_ id: UUID) {
+        guard let h = helpers.first(where: { $0.id == id }) else { return }
+        let at = h.reply.unicodeScalars.count + (streamed[id]?.unicodeScalars.count ?? 0)
+        if stepCuts[id]?.last != at { stepCuts[id, default: []].append(at) }
+    }
+
+    /// Its turn ended: if it finished (not stopped or cut off), only its final answer stays as its reply (what its
+    /// chat, Ready for you and the phone get). nil stop: a turn Hermes woke it for, which ends when it goes quiet.
+    func keepFinalAnswer(_ id: UUID, stop: String? = nil) {
+        flushStreamed()
+        let cuts = stepCuts.removeValue(forKey: id) ?? []
+        guard !cuts.isEmpty, let h = helpers.first(where: { $0.id == id }), h.stoppedByYou != true else { return }
+        if let stop, HelperEnd.of(stop: stop, reply: h.reply) != .finished { return }  // its words so far stay as they are
+        update(id) { $0.reply = FinalAnswer.of($0.reply, cuts: cuts) }
+    }
+
     /// Puts every gathered piece in now (also right before a helper's turn is wrapped up).
     func flushStreamed() {
         streamFlush?.cancel()
@@ -94,6 +111,29 @@ extension Model {
             self.helpersSaveLater = nil
             if self.helpersUnsaved { self.saveHelpers() }
         }
+    }
+}
+
+/// A helper's final answer out of everything it said in a turn. Hermes streams each assistant message of a turn,
+/// including the words a model writes before a step ("Now the browser. Find the tabs…", "Quoting issue; redo."), and
+/// keeps only the last one as the turn's answer (`final_response`; interim messages are separate, and its gateway and
+/// delegate_task deliver only the final one). One joined them all, so on Dec 16 2026 the "X label check" result on
+/// Omar's phone opened with its working notes. Same split as Hermes: the words after its last step are the answer.
+/// Tags One acts on ([did: …], [handoff: …], …) said earlier are kept; a step with no words after it (cut off, or it
+/// ended on a step) keeps the last words it did say, so nothing it reported is lost.
+enum FinalAnswer {
+    static func of(_ reply: String, cuts: [Int]) -> String {
+        let s = Array(reply.unicodeScalars)
+        let at = [0] + cuts.filter { $0 > 0 && $0 < s.count }.sorted() + [s.count]
+        let parts = zip(at, at.dropFirst()).map { a, b in String(String.UnicodeScalarView(s[a..<b])) }
+        guard let k = parts.lastIndex(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }), k > 0 else {
+            return reply
+        }
+        let before = Array(parts[..<k].joined())
+        let tags = TagLines.hits(before, tags: TagLines.hidden, streaming: false).filter { $0.body != nil && !$0.open }
+            .map { String(before[$0.start..<$0.end]) }
+        let answer = parts[k].trimmingCharacters(in: .whitespacesAndNewlines)
+        return tags.isEmpty ? answer : tags.joined(separator: "\n") + "\n\n" + answer
     }
 }
 

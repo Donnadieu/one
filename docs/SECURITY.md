@@ -122,7 +122,12 @@ boundaries today, not an aspirational version of them.
   installer, npm -g, copies into /Applications), posting (x-cli/xurl, curl or
   wget sending data except GraphQL reads) and `send_message`. The helper can't
   write the mark away; only the person's own message in that helper's thread
-  lifts it (`LookOnly.swift`, `tools/look-only-check.py` in preflight). It
+  lifts it (`LookOnly.swift`, `tools/look-only-check.py` in preflight). A
+  routine whose instructions start with "Look only:" (the two-week check One
+  sets after a bot's onboarding, `BotOnboarding.swift`) is held the same way,
+  found by its run's conversation id (`cron_<job>_…`) or the engine's current
+  run; that mark lives in the engine's own jobs.json, so it is a guard against
+  mistakes, not against a routine rewriting its own instructions. It
   reads command text, like the browser guard: a determined script could still
   get round it, so it's a strong guard against mistakes, not a sandbox.
 - The hidden Chrome instance `BrowserKeeper` manages pins its CDP listener

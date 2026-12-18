@@ -50,6 +50,7 @@ extension Model {
             }
             writeSoulRoutines()
         }
+        tendOnboarding(now: now)  // a bot that waited an hour for its onboarding starts without it
         guard soulAsk == nil else { return }
         var st = Souls.load()
         if let s = st.showing {

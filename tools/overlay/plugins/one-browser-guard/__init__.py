@@ -405,7 +405,8 @@ def block_message(browser: str, why: str) -> str:
 # The engine can read that folder but never write it, so a helper can't unmark itself. For those conversations (and the
 # ones they continue into after a context squeeze), commands that save or publish are blocked: git commit/push/tag/merge…,
 # gh release / pr / issue / repo changes, gh api writes, installs (brew, mas, installer, npm -g, copies into /Applications),
-# posting (x-cli, xurl, curl/wget sending data except GraphQL reads) and the send_message tool.
+# posting (x-cli, xurl, curl/wget sending data except GraphQL reads) and the send_message tool. A routine whose
+# instructions start with "Look only:" (One's two-week check on a new bot, BotOnboarding.swift) is held the same way.
 
 GIT_GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 GIT_CHANGES = {"commit", "push", "merge", "rebase", "cherry-pick", "revert", "am", "pull"}
@@ -461,6 +462,8 @@ def _parents(session_id: str) -> list[str]:
 def look_only(session_id: str) -> bool:
     if not session_id:
         return False
+    if ROUTINES is not None and ROUTINES.look_only(session_id, hermes_home()):
+        return True  # a "Look only:" routine (routines.py)
     d = look_dir()
     try:
         if not d.is_dir() or not any(d.iterdir()):
@@ -817,6 +820,7 @@ def _sibling(name: str, fallback: Any) -> Any:
 TABS = _sibling("tabs", type("NoTabs", (), {"safely": staticmethod(lambda fn, log=None: lambda **kw: None), "before": None, "after": None, "session_end": None}))
 WORDS = _sibling("words", None)  # words.py: One's own buttons in place of screens One doesn't have, in tool results
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
+ROUTINES = _sibling("routines", None)  # routines.py: a routine whose instructions start "Look only:" only looks
 
 
 def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):

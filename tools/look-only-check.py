@@ -117,7 +117,7 @@ import types  # noqa: E402
 ]}))
 running = {"job": "lookjob1"}
 cron_mod = types.ModuleType("gateway.session_cron")
-cron_mod.current_execution = lambda: ("platform", "chat", running["job"]) if running["job"] else None  # type: ignore[attr-defined]
+cron_mod.current_execution = lambda: ("authority", "local-routine", running["job"], "run-1") if running["job"] else None  # type: ignore[attr-defined]
 gw = types.ModuleType("gateway")
 gw.session_cron = cron_mod  # type: ignore[attr-defined]
 sys.modules["gateway"], sys.modules["gateway.session_cron"] = gw, cron_mod

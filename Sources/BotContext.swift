@@ -68,6 +68,9 @@ enum BotContext {
             - Files you make for them (drafts, lists, documents) go in this folder (a subfolder like drafts/ is fine), never in memory.md.
             - A routine you set up belongs to you: name it "\(b.name): …" and make it only check and draft, never send, buy or delete.
             """
+            + (onboarded(b)
+                ? "\n- Your jobs are in job-description.md and your limits in lock-down.md, in this folder; where they differ, lock-down.md wins."
+                : "")
         // What's left for the soul and the rules, soul first (it's who the bot is).
         let room = cap - head.count - how.count - Souls.gate.count - 260
         let soulPart: String
@@ -83,6 +86,11 @@ enum BotContext {
             rules.isEmpty
             ? "" : "## Your rules (memory.md, ## Rules)\n\n" + cut(rules, room - min(room, soulPart.count), rest: "memory.md under ## Rules")
         return [head, soulPart, rulesPart, how].filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n"
+    }
+
+    /// It has had its onboarding (BotOnboarding.swift): its brief points at its job description and lock-down.
+    static func onboarded(_ b: BotInfo) -> Bool {
+        FileManager.default.fileExists(atPath: Bots.folder(b).appendingPathComponent("lock-down.md").path)
     }
 
     static func digest(_ b: BotInfo) -> String { FrontPage.hash(text(b)) }

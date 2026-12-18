@@ -12,7 +12,18 @@ enum BotOnboardingCheck {
         let keep = m.helpers
         let work = Brain.root.appendingPathComponent("onboard-work-room", isDirectory: true)
         let home = Brain.root.appendingPathComponent("onboard-home-room", isDirectory: true)
+        var crons: [[String]] = []
+        var handed: [(UUID, String)] = []
+        BotOnboarding.cronRun = { args in
+            crons.append(args)
+            return (0, "Created job: onb\(crons.count)0a1b2c3\n")
+        }
+        BotOnboarding.handTo = { handed.append(($0, $1)) }
+        BotOnboarding.openChat = { _ in nil }  // never the engine
         defer {
+            BotOnboarding.cronRun = nil
+            BotOnboarding.handTo = nil
+            BotOnboarding.openChat = nil
             m.helpers = keep
             try? fm.removeItem(at: work)
             try? fm.removeItem(at: home)
@@ -47,6 +58,17 @@ enum BotOnboardingCheck {
         check("Skip on every step, and a skip still makes the bot", Bots.soul.contains("| skip]") && Bots.soul.contains("Skip"))
         check("an existing bot can be onboarded the same way", Bots.soul.contains("\"Onboard Growth bot\""))
 
+        m.helpers = []
+        _ = m.botLines(
+            """
+            [bot: Wait bot | sky | Onboard Work | Sort the inbox | Email drafts | asked]
+            [bot-soul: Wait bot | area: the inbox | goal: inbox zero every Friday | by: 2027-03-31]
+            """, typed: "Make the bot")
+        let waiting = m.helpers.first { $0.bot?.name == "Wait bot" }
+        check("a bot made with its soul waits for its onboarding", waiting?.heldUntil != nil && waiting?.state != "working")
+        m.tendOnboarding(now: Date().addingTimeInterval(2 * 3600))
+        check("and starts without it after an hour", m.helpers.first { $0.bot?.name == "Wait bot" }?.heldUntil == nil)
+
         print("2. Skip ends onboarding and still makes the bot")
         m.helpers = []
         let skipped = m.botLines(
@@ -60,6 +82,8 @@ enum BotOnboardingCheck {
         check("the bot is made, with its card", quick.map { fm.fileExists(atPath: Bots.card($0).path) } == true)
         check("and its soul", quick.map { fm.fileExists(atPath: Souls.bot($0).path) } == true)
         check("the skip line never shows in the chat", !skipped.contains("bot-onboarding") && skipped.contains("on the left"))
+        check("it starts at once, nothing held", m.helpers.first { $0.bot?.name == "Quick bot" }?.heldUntil == nil)
+        check("and no routine is set for it", crons.isEmpty)
         check(
             "and no onboarding files are written",
             quick.map { !fm.fileExists(atPath: Bots.folder($0).appendingPathComponent("job-description.md").path) } == true)
@@ -101,6 +125,15 @@ enum BotOnboardingCheck {
             jd.contains("Lead replies") && jd.contains("Weekly numbers") && jd.contains("Follow-ups"))
         check("and its onboarding guide", read(folder.appendingPathComponent("onboarding-guide.md")).contains("lock-down.md"))
         check("the onboarding line never shows in the chat", !said.contains("[bot-onboarding") && said.contains("first work"))
+        let first = handed.first { $0.0 == g.id }?.1 ?? ""
+        check(
+            "the bot is handed its onboarding as its first work",
+            first.contains("onboarding-guide.md") && first.contains("job-description.md") && first.contains("lock-down.md"))
+        let cron = crons.first ?? []
+        check(
+            "its two-week check runs once, 14 days on, and only looks",
+            cron.prefix(2) == ["cron", "create"] && cron.count > 3 && cron[2] == BotOnboarding.when(BotOnboarding.checkDate())
+                && cron[3].hasPrefix("Look only:") && cron[3].contains("job-description.md"))
         let home1 = BotInfo(name: "Diary", color: "rose", room: "Onboard Home", roomPath: home.path, job: "Keep my week's notes")
         Bots.writeCard(home1)
         var d = Helper(title: "Diary", task: home1.job, sid: "s-diary", state: "done", line: "")
@@ -128,7 +161,12 @@ enum BotOnboardingCheck {
             "its files are in its own folder, in its room",
             diaryFiles.allSatisfy { fm.fileExists(atPath: Bots.folder(home1).appendingPathComponent($0).path) })
         let diaryLabel = labels.values.first { $0.name == "Two-week check on Diary" }
-        check("its routine's line never says its job", diaryLabel != nil && diaryLabel?.line.contains("week") == false)
+        check("its routine's line never says its job", diaryLabel != nil && diaryLabel?.line.contains("week's notes") == false)
+        let diaryCron = crons.last ?? []
+        check(
+            "its check belongs to it, so the report stays in its own chat",
+            diaryCron.firstIndex(of: "--name").map { diaryCron[$0 + 1] } == "Diary: two-week check"
+                && diaryCron.joined().contains("stays in Diary's own chat"))
         let roomLines = ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent("memory").path)) ?? []).map {
             read(home.appendingPathComponent("memory/\($0)"))
         }.joined()

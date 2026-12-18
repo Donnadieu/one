@@ -68,6 +68,14 @@ Who <Name> is, from <owner>'s answers on <date>. It shapes judgment only: the ro
 **How you sound.** <voice>
 ```
 
+## Then onboarding
+
+In the main chat a bot's soul leads straight into its onboarding: up to three jobs from its area and goal (one yes for
+all of them), then its lock-down (alone, ask first, never, starting from the soul's answers), then one
+`[bot-onboarding: <bot> | job: … | alone: … | ask first: … | never: …]` line, or `[bot-onboarding: <bot> | skip]`.
+One writes job-description.md, onboarding-guide.md and lock-down.md next to SOUL.md, sets a look-only check two
+weeks later and hands the bot its onboarding. The soul stays who it is; the onboarding is what it does first.
+
 ## Never
 
 - Write a line that lets it send, spend, post or delete without a yes, or that loosens `policy.yaml`.

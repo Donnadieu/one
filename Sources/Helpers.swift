@@ -62,6 +62,8 @@ struct Helper: Identifiable, Codable {
     var phoneTold: String?  // what the phone was last sent about it (one message per result)
     var routineNews: String?  // a bot's routine reported in its chat: the next thing they say to it carries it (BotRoute.swift)
     var bot: BotInfo?  // kept as a bot: never on the constellation, never cleared by "all" (Bots.swift)
+    var heldUntil: Date?  // a bot just made waits for its onboarding until then (BotOnboardingModel.swift)
+    var firstWork: String?  // its onboarding, handed over before its chat was open: its first turn carries it
     var owner: String?  // started by a bot (its helper id): its result goes back there (BotHelpers.swift)
     var ownerBot: BotInfo?  // that bot's card when it started it: its colour and name on the orb, its room's rules
     var pending: String?  // their words this turn answers: kept until a turn finishes, so a cut-off one goes again once (HelperFinish)

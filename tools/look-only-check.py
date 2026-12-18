@@ -105,5 +105,31 @@ check("once lifted, it can push", not blocked("git push origin main"))
 # The browser guard still works alongside it.
 check("a visible browser is still blocked for everyone", blocked('open -a "Google Chrome"', sid=OTHER))
 
+# A routine whose instructions start with "Look only:" (One's two-week check on a new bot) can't change anything either.
+# Routines run under ids One can't mark ahead, so the guard asks the engine which routine this run is for.
+import sys  # noqa: E402
+import types  # noqa: E402
+
+(tmp / "hermes" / "cron").mkdir(parents=True, exist_ok=True)
+(tmp / "hermes" / "cron" / "jobs.json").write_text(json.dumps({"jobs": [
+    {"id": "lookjob1", "name": "Two-week check: Growth bot", "prompt": "Look only: read what Growth bot did and report."},
+    {"id": "busyjob2", "name": "Morning drafts", "prompt": "Draft the morning posts and push them."},
+]}))
+running = {"job": "lookjob1"}
+cron_mod = types.ModuleType("gateway.session_cron")
+cron_mod.current_execution = lambda: ("platform", "chat", running["job"]) if running["job"] else None  # type: ignore[attr-defined]
+gw = types.ModuleType("gateway")
+gw.session_cron = cron_mod  # type: ignore[attr-defined]
+sys.modules["gateway"], sys.modules["gateway.session_cron"] = gw, cron_mod
+check("a look-only routine's run can't push", blocked("git push origin main", sid="local-routine-7"))
+check("or post", blocked("xurl post 'hi'", sid="local-routine-7"))
+check("but it can look", not blocked("git log -5", sid="local-routine-7"))
+running["job"] = "busyjob2"
+check("any other routine runs as before", not blocked("git push origin main", sid="local-routine-8"))
+running["job"] = None
+check("a look-only routine found by its run's id too", blocked("git push", sid="cron_lookjob1_20261231_090000"))
+check("and a chat is untouched", not blocked("git push", sid="local-chat-9"))
+del sys.modules["gateway"], sys.modules["gateway.session_cron"]
+
 print("look-only guard ok" if fails == 0 else f"look-only guard: {fails} failed")
 raise SystemExit(1 if fails else 0)

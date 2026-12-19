@@ -410,7 +410,7 @@ LIMIT=240 check "started hidden through the Mac, never in front, background-only
 grep -E "✗|macOS sent|…" "$T/hb/out.txt" 2>/dev/null | sed 's/^/    /'
 
 part 4 "A helper's tabs close when it's done, and only its own (Nov 28 2026: 41 tabs, 9 GB on port 9224)"
-check "every tab in a hidden browser is noted with the conversation that opened or used it; the plugin only reads" /usr/bin/python3 tools/tab-owners-check.py
+check "tabs noted by who opened or used them; each conversation drives only its own (Dec 18: Amex tab); no sound unless asked" bash -c "/usr/bin/python3 tools/tab-owners-check.py && /usr/bin/python3 tools/own-tab-check.py && /usr/bin/python3 tools/limits-check.py"
 mkdir -p "$T/ht"
 LIMIT=240 check "a finished, stopped or cleared helper's tabs close; a waiting one's and another's stay; idle orphans swept; cap; cookies survive" bash -c "ONE_SUPPORT_DIR=$T/ht $TBIN --test-hidden-tabs 2>&1 | tee $T/ht/out.txt | grep -q '^hidden tabs ok'"
 grep -E "✗|…" "$T/ht/out.txt" 2>/dev/null | sed 's/^/    /'

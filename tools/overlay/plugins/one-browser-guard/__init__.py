@@ -821,6 +821,7 @@ TABS = _sibling("tabs", type("NoTabs", (), {"safely": staticmethod(lambda fn, lo
 WORDS = _sibling("words", None)  # words.py: One's own buttons in place of screens One doesn't have, in tool results
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
 ROUTINES = _sibling("routines", None)  # routines.py: a routine whose instructions start "Look only:" only looks
+LIMITS = _sibling("limits", None)  # limits.py: no sound unless asked; browser_cdp never on another's tab
 
 
 def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
@@ -848,6 +849,12 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
     except Exception as e:  # never break a tool call because the look-only check itself failed
         log(f"look-only check error on {tool_name}: {e}")
     try:
+        stop = LIMITS.check(tool_name, args, session_id, kw.get("task_id") or session_id, log, split_segments, _tokens, _command_start) if LIMITS else None
+        if stop:
+            return stop
+    except Exception as e:  # never break a tool call because a limit check itself failed
+        log(f"limits check error on {tool_name}: {e}")
+    try:
         hit = check_tool(tool_name, args)
         if not hit:
             return None
@@ -865,6 +872,9 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
         return None
 
 
+on_pre_llm_call = LIMITS.heard if LIMITS else None
+
+
 def on_transform_tool_result(**kw: Any):
     return WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
 
@@ -880,3 +890,5 @@ def register(ctx) -> None:
     ctx.register_hook("transform_tool_result", on_transform_tool_result)
     ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("on_session_end", on_session_end)
+    if LIMITS:
+        ctx.register_hook("pre_llm_call", LIMITS.heard)

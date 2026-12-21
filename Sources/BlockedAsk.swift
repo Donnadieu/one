@@ -53,6 +53,7 @@ enum BlockedAsk {
         guard let u = URL(string: "http://127.0.0.1:\(port)/json/list") else { return [] }
         var r = URLRequest(url: u)
         r.timeoutInterval = 1.5
+        r.cachePolicy = .reloadIgnoringLocalCacheData  // the tabs as they are now, never a cached list
         guard let (d, _) = try? await URLSession.shared.data(for: r), let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
         else { return [] }
         return a.compactMap { j in

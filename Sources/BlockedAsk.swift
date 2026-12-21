@@ -53,6 +53,7 @@ enum BlockedAsk {
         guard let u = URL(string: "http://127.0.0.1:\(port)/json/list") else { return [] }
         var r = URLRequest(url: u)
         r.timeoutInterval = 1.5
+        r.cachePolicy = .reloadIgnoringLocalCacheData  // the tabs as they are now, never a cached list
         guard let (d, _) = try? await URLSession.shared.data(for: r), let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
         else { return [] }
         return a.compactMap { j in
@@ -167,7 +168,10 @@ extension Model {
             BlockedAsk.firstSeen[p.target] = first
             guard now.timeIntervalSince(first) >= settle else { continue }
             if let a = BlockedAsk.asked[p.target], now.timeIntervalSince(a) < 600 { continue }
-            if HumanStep.pending().contains(where: { $0.target == p.target }) { continue }  // the engine already asked for it
+            // One ask per site, held while unanswered: an open ask for this tab or this site (One's own, or the engine's)
+            // is never posted again. Dec 18 2026: localitybiz.com was asked at 7:26, 8:26, 9:26 and 10:26 PM.
+            let site = BlockedAsk.site(p.url)
+            if HumanStep.pending().contains(where: { $0.target == p.target || $0.site == site }) { continue }
             BlockedAsk.asked[p.target] = now
             askBlocked(p, port: port)
         }

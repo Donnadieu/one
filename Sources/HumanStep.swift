@@ -34,8 +34,20 @@ struct HumanStepAsk: Identifiable, Equatable {
 
 enum HumanStep {
     static var dir: URL { Env.support.appendingPathComponent("handoff") }
+    /// How long an unanswered ask is held before the same site may be asked about again (the engine's is the same:
+    /// tools/overlay/tools/one_ask_hold.py).
+    static let holdFor: TimeInterval = 12 * 3600
 
-    /// Requests the engine is waiting on: no answer yet, less than an hour old.
+    /// The person wrote to this helper: its held asks (one_ask_hold.py) may be asked afresh.
+    static func heard(session sid: String) {
+        let safe = String(sid.map { $0.isLetter || $0.isNumber || "_.-".contains($0) ? $0 : "_" })
+        guard !safe.isEmpty, let d = try? JSONSerialization.data(withJSONObject: ["at": Date().timeIntervalSince1970]) else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? d.write(to: dir.appendingPathComponent("heard-\(safe).json"), options: .atomic)
+    }
+
+    /// Requests the engine is waiting on: no answer yet, less than an hour old. One's own ask (BlockedAsk) stays up while
+    /// it's unanswered, up to `holdFor`: it's held, never posted again (Dec 18 2026: localitybiz.com asked every hour).
     static func pending() -> [HumanStepAsk] {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
@@ -46,13 +58,14 @@ enum HumanStep {
                 let id = j["id"] as? String, let port = j["port"] as? Int, let target = j["target_id"] as? String
             else { continue }
             if fm.fileExists(atPath: dir.appendingPathComponent("\(id).answer.json").path) { continue }
-            if Date().timeIntervalSince1970 - ((j["created"] as? Double) ?? 0) > 3600 { continue }
+            let own = j["ask"] as? Bool ?? false
+            if Date().timeIntervalSince1970 - ((j["created"] as? Double) ?? 0) > (own ? holdFor : 3600) { continue }
             let site = j["site"] as? String ?? "the site"
             let kind = j["kind"] as? String ?? "check"
             out.append(
                 HumanStepAsk(
                     id: id, site: site, kind: kind, line: j["line"] as? String ?? line(site: site, kind: kind), port: port, target: target,
-                    url: j["url"] as? String ?? "", ask: j["ask"] as? Bool ?? false, session: j["session"] as? String ?? "",
+                    url: j["url"] as? String ?? "", ask: own, session: j["session"] as? String ?? "",
                     phone: j["phone"] as? Bool ?? false, retry: (j["try"] as? Int ?? 1) > 1, box: j["box"] as? Bool ?? true))
         }
         return out
@@ -192,6 +205,7 @@ extension Model {
     /// behind the code wait). A stop ends it as "cancelled". A robot-check window that's open finishes on its own.
     func endHumanSteps(session sid: String?, _ answer: String, text: String? = nil) {
         guard let sid, !sid.isEmpty else { return }
+        HumanStep.heard(session: sid)
         for a in HumanStep.pending() where a.session == sid && HumanCheck.active?.id != a.id {
             HumanStep.answer(a.id, answer, extra: text.map { ["text": $0, "by": "person"] } ?? [:])
             hiddenSteps.insert(a.id)

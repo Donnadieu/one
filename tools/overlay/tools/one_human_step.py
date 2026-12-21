@@ -33,13 +33,20 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
-try:  # the helper's own tab (one_own_tab.py, copied next to this file); tests load both from tools/overlay
-    from tools import one_own_tab as _own
-except ImportError:
-    import importlib.util as _ilu
-    _spec = _ilu.spec_from_file_location("tools.one_own_tab", Path(__file__).with_name("one_own_tab.py"))
-    _own = _ilu.module_from_spec(_spec)
-    _spec.loader.exec_module(_own)
+def _sibling(name: str):
+    """A module copied next to this file (one_own_tab: the helper's own tab; one_ask_hold: one ask per site, held while
+    unanswered); tests load them from tools/overlay."""
+    try:
+        return __import__(f"tools.{name}", fromlist=[name])
+    except ImportError:
+        import importlib.util as _ilu
+        spec = _ilu.spec_from_file_location(f"tools.{name}", Path(__file__).with_name(f"{name}.py"))
+        mod = _ilu.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+
+_own, _hold = _sibling("one_own_tab"), _sibling("one_ask_hold")
 
 MAX_AUTO_TRIES = 2
 WAIT_SECONDS = int(os.environ.get("ONE_HANDOFF_WAIT", "480"))
@@ -699,7 +706,11 @@ ENDED = {
     "tab_closed": "The tab this step was on was closed, so the ask is over. Don't ask again; tell the person plainly in one line.",
     "code_failed": ("Two codes didn't work, so One stopped asking. Don't ask a third time by yourself: tell the person "
                     "plainly in one line that the site refused both codes, and ask whether to send a new code or stop."),
+    "code_expired": ("The code page timed out and the site went back to its sign-in page before a code went in. Don't "
+                     "sign in again by yourself: each sign-in sends the person another code. Tell them in one short "
+                     "line, and ask whether to sign in again now."),
 }
+PASSWORD_JS = "!!Array.from(document.querySelectorAll('input[type=password]')).find((e) => e.getClientRects().length)"
 
 
 def _person_wait():
@@ -808,6 +819,9 @@ def hand_off(kind: str = "", task_id: Optional[str] = None, why: str = "", wait:
         return out
     req = _open_request(tab["target_id"])
     if req is None:
+        held = _hold.held(handoff_dir(), tid, site)  # one ask per site and helper or routine, held while unanswered
+        if held is not None:
+            return _hold.note(held, site_name(site), ASKING.get(k, "a quick check"))
         req = {"id": secrets.token_hex(6), "created": time.time(), "site": site, "kind": k, "port": p,
                "target_id": tab["target_id"], "url": tab["url"], "title": tab.get("title", ""),
                "line": line_for(site, k), "phone_fallback": phone_fallback(site, k), "why": why[:200], "session": tid,
@@ -1073,8 +1087,11 @@ def code_step(tab: dict, site: str, port: int, why: str, seconds: float, session
                 time.sleep(4)
     # 2. Ask the person: One's card box, or their phone chat. The page never moves. A second call (still_waiting)
     # keeps the same ask and the same count of tries.
-    req = _open_request(tid) or _code_request(tab, site, port, why, session=session, fmt=fmt,
-                                              attempt=_code_tries.get(tid, 0) + 1)
+    req = _open_request(tid)
+    held = None if req else _hold.held(handoff_dir(), session, site)
+    if held is not None:
+        return _hold.note(held, site_name(site), ASKING["code"])
+    req = req or _code_request(tab, site, port, why, session=session, fmt=fmt, attempt=_code_tries.get(tid, 0) + 1)
     deadline = t0 + max(0.0, seconds)
     last_inbox = time.time()
     last_tab = 0.0
@@ -1143,6 +1160,9 @@ def code_step(tab: dict, site: str, port: int, why: str, seconds: float, session
                     return result(moved, "inbox")
         st = page_step(ws)
         if st.get("kind") not in ("code", "unknown"):  # it moved on by itself (a magic link, another device)
+            if _hold.signed_out(st.get("url", ""), bool(_page_eval(ws, PASSWORD_JS))):  # or the code timed out
+                _write_json(handoff_dir() / f"{req['id']}.answer.json", {"answer": "expired", "by": "expired", "at": time.time()})
+                return ended("code_expired", url=st.get("url", ""))
             _write_json(handoff_dir() / f"{req['id']}.answer.json", {"answer": "done", "by": "page", "at": time.time()})
             return result({"moved": True, "url": st.get("url", ""), "title": st.get("title", "")}, "page")
         time.sleep(1.0)

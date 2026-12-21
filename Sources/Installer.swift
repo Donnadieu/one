@@ -84,13 +84,14 @@ enum Installer {
 
         """
     /// Copies the hand-off modules into the engine and hooks them into browser_vault (idempotent). `one_own_tab`
-    /// makes a hand-off show the asking helper's own tab, never another helper's (Nov 19 2026).
+    /// makes a hand-off show the asking helper's own tab, never another helper's (Nov 19 2026); `one_ask_hold` posts one ask
+    /// per site from a helper or routine and holds it while unanswered (Dec 18 2026).
     @discardableResult static func applyHumanStep() -> Bool {
         let fm = FileManager.default
         let tools = Env.engineDir.appendingPathComponent("tools")
         let vault = tools.appendingPathComponent("browser_vault_tool.py")
         guard fm.fileExists(atPath: vault.path) else { return false }
-        for name in ["one_own_tab", "one_human_step"] {
+        for name in ["one_own_tab", "one_ask_hold", "one_human_step"] {
             guard let src = Bundle.main.url(forResource: name, withExtension: "py") else { return false }
             let dst = tools.appendingPathComponent(name + ".py")
             if (try? Data(contentsOf: dst)) != (try? Data(contentsOf: src)) {

@@ -99,6 +99,39 @@ enum BlockedAskCheck {
         if !shown.isEmpty || !HumanStep.windows.isEmpty { print("    visible: \(shown) step windows: \(HumanStep.windows.keys.sorted())") }
         check("no window shows by itself", HumanStep.windows.isEmpty && shown.isEmpty)
 
+        // Dec 18 2026: "check on localitybiz.com" was asked again at 7:26, 8:26, 9:26 and 10:26 PM, none answered.
+        func openAsks(_ site: String) -> Int {
+            let names = (try? fm.contentsOfDirectory(atPath: HumanStep.dir.path)) ?? []
+            return names.filter { n in
+                guard n.hasSuffix(".request.json"), let d = try? Data(contentsOf: HumanStep.dir.appendingPathComponent(n)),
+                    let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], j["site"] as? String == site, let id = j["id"] as? String
+                else { return false }
+                return !fm.fileExists(atPath: HumanStep.dir.appendingPathComponent("\(id).answer.json").path)
+            }.count
+        }
+        func setTabs(_ t: [[String: Any]]) { try? JSONSerialization.data(withJSONObject: t).write(to: root.appendingPathComponent("json/list")) }
+        if let id = HumanStep.pending().first?.id {
+            let f = HumanStep.dir.appendingPathComponent("\(id).request.json")
+            if let d = try? Data(contentsOf: f), var j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                j["created"] = ((j["created"] as? Double) ?? 0) - 3700
+                try? JSONSerialization.data(withJSONObject: j).write(to: f)
+            }
+        }
+        BlockedAsk.asked = [:]
+        await m.tendBlocked(port: port, settle: 0)
+        check("an hour later, still unanswered: held, not asked again (\(openAsks("claude.ai")) asks)", openAsks("claude.ai") == 1)
+        check("and its card stays up", HumanStep.pending().count == 1)
+        setTabs(tabs + [["type": "page", "id": "TAB3", "title": "Just a moment...", "url": "https://claude.ai/design?again=1"]])
+        BlockedAsk.asked = [:]
+        await m.tendBlocked(port: port, settle: 0)
+        check("the same helper on a new tab of the same site: still one ask (\(openAsks("claude.ai")) asks)", openAsks("claude.ai") == 1)
+        setTabs(tabs)
+        let heardSid = "local-ask-hold-check"
+        m.endHumanSteps(session: heardSid, "message", text: "Try again")
+        check(
+            "a message from them to a helper is noted, so its held asks may be asked afresh",
+            fm.fileExists(atPath: HumanStep.dir.appendingPathComponent("heard-\(heardSid).json").path))
+
         print("4. the yes, and the job carries on as asked")
         m.humanSteps = HumanStep.pending()
         let skipped = BlockedAsk.enforce("I couldn't get past it, so I drew the 3 designs by hand instead.", line: line)
@@ -115,6 +148,14 @@ enum BlockedAskCheck {
         check("a yes to something else shows nothing", m.blockedYes("Yes", helper: other.id).isEmpty)
         m.answerHumanStep(asks.first?.id ?? "", "away")
         check("Not now closes the ask and starts nothing", m.humanSteps.isEmpty && BlockedAsk.helperFor.isEmpty)
+
+        print("5. once they answered, a new ask may come; another site gets its own")
+        BlockedAsk.asked = [:]
+        await m.tendBlocked(port: port, settle: 0)
+        check("the check still up after Not now gets a new ask", openAsks("claude.ai") == 1 && HumanStep.pending().count == 1)
+        setTabs(tabs + [["type": "page", "id": "TAB4", "title": "Just a moment...", "url": "https://localitybiz.com/28334046"]])
+        await m.tendBlocked(port: port, settle: 0)
+        check("another site gets its own ask", openAsks("localitybiz.com") == 1 && openAsks("claude.ai") == 1)
 
         m.helpers = []
         try? fm.removeItem(at: HumanStep.dir)

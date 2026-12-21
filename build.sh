@@ -94,7 +94,7 @@ cp tools/overlay/agent/vault_backends/keepass.py "$APP/Contents/Resources/"
 # The usage-meter fix is a Hermes plugin (UsageMeterPlugin.swift)
 mkdir -p "$APP/Contents/Resources/one-usage-meter"
 cp tools/overlay/plugins/one-usage-meter/__init__.py tools/overlay/plugins/one-usage-meter/meter.py tools/overlay/plugins/one-usage-meter/plugin.yaml "$APP/Contents/Resources/one-usage-meter/"
-cp tools/overlay/tools/one_human_step.py tools/overlay/tools/one_own_tab.py "$APP/Contents/Resources/"
+cp tools/overlay/tools/one_human_step.py tools/overlay/tools/one_own_tab.py tools/overlay/tools/one_ask_hold.py "$APP/Contents/Resources/"
 cp tools/overlay/acp_adapter/one_goals.py tools/overlay/hermes_cli/one_goal_progress.py "$APP/Contents/Resources/"
 cp tools/overlay/tools/one_my_chrome.py tools/overlay/tools/one_ai_catalog.py "$APP/Contents/Resources/"
 cp tools/overlay/cron/one_routine_stall.py "$APP/Contents/Resources/"

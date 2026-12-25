@@ -168,6 +168,43 @@ enum GitHubSyncCheck {
         check("nothing written into the shared room", snapshot(cof) == cofBefore)
         check("adopted and in step: zero differences", GitHubVerify.compare(cof, now: t).differences == 0)
 
+        print("Another save reaching the same GitHub copy first never stops a shared room's backup")
+        // Dec 25 2026: a second routine on this same Mac sent the Co-Founder room to its GitHub copy between One's
+        // look and One's send, both changing the same notes. One tried to put the two together, couldn't, and told
+        // the phone "GitHub has newer changes from another computer". The other save lands right after One's own
+        // save here (the working copy's post-commit hook), exactly where it landed that day.
+        let route = Env.support.appendingPathComponent("other-route", isDirectory: true)
+        _ = C.git(Env.support, "clone", "-q", "file://" + copy("cofounder-room").path, route.path)
+        let hook = (GitHubShared.mirror(for: cof) ?? cof).appendingPathComponent(".git/hooks/post-commit")
+        C.write(
+            """
+            #!/bin/sh
+            unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+            rm -f "$0"
+            cd "\(route.path)" || exit 0
+            printf '# Co-Founder\\n\\nOTHER-ROUTE\\n' > summary.md
+            printf '# Co-Founder\\n\\nOTHER-ROUTE-BESIDE\\n' > 'summary (from One).md'
+            git add -A && git -c user.name=T -c user.email=t@example.com commit -q -m 'from the other route' && git push -q origin HEAD:main
+            exit 0
+
+            """, hook)
+        try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        C.write("# Co-Founder\n\nCOF-RACE-ICLOUD\n", cof.appendingPathComponent("summary.md"))
+        let raceAlerts = alerts.count
+        pass()
+        let theirs = C.git(route, "rev-parse", "HEAD").trimmingCharacters(in: .whitespacesAndNewlines)
+        check("the race happened: the other save reached GitHub first", !fm.fileExists(atPath: hook.path) && theirs.count == 40)
+        check("the room as it is in iCloud is on GitHub anyway", shown("cofounder-room", "summary.md").contains("COF-RACE-ICLOUD"))
+        check(
+            "the other save is kept in the copy's history, nothing forced over it",
+            BackupGit.run(["merge-base", "--is-ancestor", theirs, "main"], in: copy("cofounder-room")).code == 0)
+        check(
+            "nothing said to anyone, and never \"another computer\"",
+            alerts.count == raceAlerts && !alerts.contains { $0.contains("another computer") })
+        check("the card says it's backed up", GitHubBackup.line(cof, now: t).hasPrefix("Backed up to GitHub"))
+        check("after the race, in step: zero differences", GitHubVerify.compare(cof, now: t).differences == 0)
+        check("nothing written into the shared room by the race", snapshot(cof)["/summary (from One).md"] == nil)
+
         print("A GitHub copy shared with anyone else is refused")
         let team = cloud.appendingPathComponent("Team", isDirectory: true)
         C.write(info("Team"), team.appendingPathComponent("one-room.json"))

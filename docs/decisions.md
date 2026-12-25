@@ -3,6 +3,20 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A shared room's backup starts again from GitHub's latest, never a rebase (0.9.198, Dec 25 2026)
+
+Dec 25: One told Omar's phone "Co-Founder couldn't be backed up to GitHub: GitHub has newer changes from another
+computer". There was no other computer: an older 5-minute routine on the same Mac also sent the room to its GitHub
+copy, and it pushed between One's look and One's send while two notes were being edited.
+
+**Picked:** a shared room's working copy follows iCloud, never GitHub, so a send refused by a newer save starts the
+pass again from GitHub's latest (the same fetch and `reset --mixed` the pass starts with) and sends the room as it is:
+up to 3 tries, then quietly a minute later. The other save stays in the copy's history. One route per room: the old
+routine stands down when One backs the room up. Other rooms' clashes no longer say "from another computer".
+**Rejected:** `pull --rebase` for shared rooms (there is nothing to put together when iCloud is the truth, and it
+failed on the same note), a force push (it would drop a save nobody checked), and a lock shared with the routine (two
+working copies, so a lock on one never covers the other's send).
+
 ## Hide the orb: a saved setting, shown again from the Dock (0.9.182, Dec 10 2026)
 
 Omar, Dec 10: the floating orb came out whenever One's window was closed, minimized, hidden or covered, with no way

@@ -15,7 +15,8 @@ extension GitHubBackup {
         st.nextTry = now.addingTimeInterval(60)
         return st
     }
-    static func pass(_ room: URL, _ start: RoomState, now: Date) -> RoomState {
+    /// `tries`: how many times a shared room's send was refused because a newer save got to GitHub first.
+    static func pass(_ room: URL, _ start: RoomState, now: Date, tries: Int = 0) -> RoomState {
         var st = start
         func hard(_ t: String) -> RoomState {
             fail(&st, t, hard: true, room: room, now: now)
@@ -198,12 +199,23 @@ extension GitHubBackup {
             return ok(&st)
         }
         var p = git(a.config + ["push", "-q", "-u", "origin", branch], room, env: a.env)
-        if p.code != 0 && (p.text.contains("rejected") || p.text.contains("fetch first") || p.text.contains("non-fast-forward")) {
+        let refused = p.code != 0 && (p.text.contains("rejected") || p.text.contains("fetch first") || p.text.contains("non-fast-forward"))
+        if refused && GitHubShared.isMirror(room) {
+            // Another save reached GitHub first (Dec 25 2026: a second routine on this same Mac sent the Co-Founder
+            // room to the same copy between this pass's look and its send). A shared room's working copy follows
+            // iCloud, never GitHub, so there is nothing to put together: it starts again from GitHub's latest and sends
+            // the room as it is now. Never a rebase, never a force: the other save stays in the copy's history.
+            log("\(folder): a newer save reached GitHub first; starting again from it")
+            if tries < 2 { return pass(room, st, now: now, tries: tries + 1) }
+            return later(&st, room, "newer saves kept reaching GitHub at the same moment", now)
+        }
+        if refused {
             let r = git(a.config + ["pull", "-q", "--rebase", "--no-edit", "origin", branch], room, env: a.env)
             if r.code != 0 {
                 _ = git(["rebase", "--abort"], room)
                 log("\(folder): newer on GitHub, couldn't put together: \(r.text)")
-                return hard("GitHub has newer changes from another computer. They need to be put together first.")
+                // Never "from another computer": the other save may be from this Mac (another program, another copy).
+                return hard("GitHub has newer changes that don't fit with this Mac's by themselves. They need to be put together first.")
             }
             p = git(a.config + ["push", "-q", "-u", "origin", branch], room, env: a.env)
         }

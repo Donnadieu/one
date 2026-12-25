@@ -12,6 +12,11 @@ name: deep-checks
 # nightly signal, not a blocked pull request: these find the slow, rare corruption bugs (0.9.32 to
 # 0.9.84 heap corruption, the Nov 3 crash during a device change), which is a different job from
 # gating a diff.
+#
+# GitHub's macOS arm64 pool is short: a job it can't place within about 15 minutes is dropped ("not acquired by Runner
+# of type hosted even after multiple attempts", 0 steps, no runner), which reads as a red run with no test run (Dec 22
+# to 25 2026). runner-retry.yml runs such a dropped job again, up to five times; a job that ran and failed stays red.
+# The schedule's hour is no fix: GitHub starts this cron anywhere from on time to 16 hours late.
 on:
   schedule:
     - cron: '41 8 * * *'  # nightly (4:41 am New York)

@@ -8,6 +8,7 @@ Prints "runner-retry ok" when every case passes.
 """
 import importlib.util
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,6 +41,14 @@ REAL_FAILURE = [ran("build (compiled once for the five parts)", "success"), ran(
                 job("check (part 5)", "cancelled"), ran("check (part 1)", "failure")]
 # A part that ran past its timeout-minutes (GitHub cancels it after it started): a real red too.
 TIMED_OUT = [ran("build (compiled once for the five parts)", "success"), ran("check (part 3)", "cancelled")]
+# deep-checks' nightly run 51810622787 (Dec 25 2026): both jobs dropped 15 minutes in, 0 steps, no runner.
+SANITIZE = "thread and address sanitizer on the real audio line"
+SOAK = "the whole app under load, a write to freed memory crashes at the write"
+DEEP_DROPPED = [job(SANITIZE, "cancelled"), job(SOAK, "cancelled")]
+# deep-checks' run 51619074367 (Dec 24 2026): the soak got a Mac and passed, the sanitizer was dropped.
+DEEP_HALF = [ran(SOAK, "success"), job(SANITIZE, "cancelled")]
+# A sanitizer that ran and found a race: a real red.
+DEEP_REAL = [ran(SANITIZE, "failure"), job(SOAK, "cancelled")]
 
 CASES = [
     ("the build never got a runner (main, Dec 9): run it again", run(), DROPPED_BUILD, True),
@@ -52,6 +61,14 @@ CASES = [
     ("a run cancelled by a newer push: left alone", run(conclusion="cancelled"), DROPPED_BUILD, False),
     ("a green run: left alone", run(conclusion="success"), DROPPED_PARTS[:1], False),
     ("a failed run with no jobs at all: left alone", run(), [], False),
+    ("deep-checks, both jobs never got a runner (Dec 25): run it again", run(name="deep-checks"), DEEP_DROPPED, True),
+    ("deep-checks, soak passed, sanitizer dropped (Dec 24): run it again", run(name="deep-checks"), DEEP_HALF, True),
+    ("deep-checks waits on nobody: attempt 3 dropped too, still more tries", run(attempt=3, name="deep-checks"),
+     DEEP_DROPPED, True),
+    ("deep-checks, attempt 6 dropped too: stop, it stays red", run(attempt=6, name="deep-checks"), DEEP_DROPPED,
+     False),
+    ("deep-checks, the sanitizer ran and failed: a real red, never run again", run(name="deep-checks"), DEEP_REAL,
+     False),
 ]
 
 fails = 0
@@ -62,6 +79,22 @@ for name, r, jobs, want in CASES:
     else:
         fails += 1
         print("✗ %s: wanted %s, got %s (%s)" % (name, "rerun" if want else "no rerun", "rerun" if got else "no rerun", why))
+
+# Every workflow that runs on a GitHub Mac is watched by runner-retry.yml: deep-checks wasn't, so from Dec 22 2026 its
+# nightly run read red four days in a row with no test run (both jobs dropped at 15 minutes, 0 steps, no runner).
+WF = os.path.join(ROOT, ".github", "workflows")
+watched_line = re.search(r"workflows:\s*\[([^\]]*)\]", open(os.path.join(WF, "runner-retry.yml")).read())
+watched = {w.strip() for w in watched_line.group(1).split(",")} if watched_line else set()
+for f in sorted(os.listdir(WF)):
+    text = open(os.path.join(WF, f)).read()
+    if not re.search(r"^\s*runs-on:\s*macos", text, re.M):
+        continue
+    wf_name = re.search(r"^name:\s*(.+)$", text, re.M).group(1).strip()
+    if wf_name in watched:
+        print("✓ %s runs on a GitHub Mac and runner-retry.yml watches it" % wf_name)
+    else:
+        fails += 1
+        print("✗ %s (%s) runs on a GitHub Mac but runner-retry.yml doesn't watch it: a dropped job stays red" % (wf_name, f))
 
 if fails:
     print("runner-retry FAILED (%d of %d)" % (fails, len(CASES)))

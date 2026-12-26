@@ -2,8 +2,8 @@
 """Keeps tools/runner-retry.py honest (preflight; plain python, no app, no network, safe anywhere).
 
 A check run whose parts never got a GitHub Mac ("The job was not acquired by Runner of type hosted even after
-multiple attempts", 0 steps, no runner) is run again, at most twice. A run where a part actually ran and failed is
-never run again: that is a real red. The cases are main's real runs from Dec 9 2026 (jobs as the API gave them).
+multiple attempts", 0 steps, no runner) is run again, up to attempt 6, unless a newer commit has landed on its branch.
+A run where a part actually ran and failed is never run again: that is a real red. The cases are main's real runs from Dec 9 2026 (jobs as the API gave them).
 Prints "runner-retry ok" when every case passes.
 """
 import importlib.util
@@ -25,8 +25,12 @@ def ran(name, conclusion):
     return job(name, conclusion, "GitHub Actions 1000009053", 17)
 
 
-def run(conclusion="failure", attempt=1, name="check"):
-    return {"conclusion": conclusion, "run_attempt": attempt, "name": name}
+def run(conclusion="failure", attempt=1, name="check", sha="34aaa99", branch_head=None):
+    # branch_head: the newest commit on the run's branch, as runner-retry.py's main() reads it (None: unknown)
+    r = {"conclusion": conclusion, "run_attempt": attempt, "name": name, "head_sha": sha}
+    if branch_head is not None:
+        r["branch_head_sha"] = branch_head
+    return r
 
 
 # Main's run 48426330537 (0.9.178): the build never got a runner; the five parts were skipped behind it.
@@ -47,6 +51,11 @@ SOAK = "the whole app under load, a write to freed memory crashes at the write"
 DEEP_DROPPED = [job(SANITIZE, "cancelled"), job(SOAK, "cancelled")]
 # deep-checks' run 51619074367 (Dec 24 2026): the soak got a Mac and passed, the sanitizer was dropped.
 DEEP_HALF = [ran(SOAK, "success"), job(SANITIZE, "cancelled")]
+# Main's check run 51846141937 (0.9.198, Dec 25 2026): build and parts 1, 3, 4, 5 passed; part 2 was dropped on
+# attempts 1, 2 and 3 (about an hour), so main read red with no test failed.
+MAIN_DEC25 = [ran("build (compiled once for the five parts)", "success"), job("check (part 2)", "cancelled"),
+              ran("check (part 1)", "success"), ran("check (part 3)", "success"), ran("check (part 4)", "success"),
+              ran("check (part 5)", "success")]
 # A sanitizer that ran and found a race: a real red.
 DEEP_REAL = [ran(SANITIZE, "failure"), job(SOAK, "cancelled")]
 
@@ -55,7 +64,14 @@ CASES = [
     ("two parts never got a runner, the rest passed: run it again", run(), DROPPED_PARTS, True),
     ("smooth's run, same drop: run it again", run(name="smooth"), DROPPED_BUILD, True),
     ("second attempt, dropped again: one more try", run(attempt=2), DROPPED_PARTS, True),
-    ("third attempt, dropped again: stop, it stays red", run(attempt=3), DROPPED_PARTS, False),
+    ("main's check, part 2 dropped on attempt 3 too (Dec 25): still more tries", run(attempt=3), MAIN_DEC25, True),
+    ("smooth, attempt 3 dropped too: still more tries", run(attempt=3, name="smooth"), DROPPED_BUILD, True),
+    ("check, attempt 6 dropped too: stop, it stays red", run(attempt=6), DROPPED_PARTS, False),
+    ("still the newest commit on its branch: run it again", run(sha="34aaa99", branch_head="34aaa99"), MAIN_DEC25,
+     True),
+    # Main's run 51845307151 (641c74f, Dec 25): retried while 34aaa99's run waited for the same few Macs.
+    ("a newer commit is on its branch: left alone, the newer run is the one that counts",
+     run(sha="641c74f", branch_head="34aaa99"), DROPPED_BUILD, False),
     ("a part ran and failed (plus a dropped one): a real red, never run again", run(), REAL_FAILURE, False),
     ("a part ran past its time limit: a real red, never run again", run(), TIMED_OUT, False),
     ("a run cancelled by a newer push: left alone", run(conclusion="cancelled"), DROPPED_BUILD, False),

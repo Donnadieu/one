@@ -6,8 +6,8 @@ name: runner-retry
 # as failed and main turns red (main's run 48426330537, 0.9.178, Dec 9 2026). When a workflow that runs on a GitHub
 # Mac (`check`, `smooth`, `deep-checks`, `fresh-install`; tools/runner-retry-check.py holds the list to it) ends failed,
 # this reads its jobs and, only if every failed job is one that never got a runner, runs those jobs again (the same
-# run, a new attempt, so still one run per commit), at most twice (deep-checks, which nobody waits on: five times). A job that ran and failed or ran out of time is a
-# real red and is never run again. The rule lives in tools/runner-retry.py, checked by tools/runner-retry-check.py.
+# run, a new attempt, so still one run per commit), up to attempt 6, unless a newer commit has landed on its branch
+# (that run counts). A job that ran and failed or ran out of time is a real red and is never run again. The rule lives in tools/runner-retry.py, checked by tools/runner-retry-check.py.
 # Linux, one small step: it never waits for a Mac itself. It reads only GitHub's API, never the run's code.
 on:
   workflow_run:

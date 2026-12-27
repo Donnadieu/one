@@ -3,6 +3,28 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Decisions and their reasons outlive every shortening of a chat (0.9.203, Dec 27 2026)
+
+The design review's row 12 (compaction with reasons). The engine's summary of a shortened chat has "Key
+Decisions" and "Resolved Questions", but each new summary is written from the last one, so older decisions thin
+out. One long chat on Dec 26-27 said "Earlier decisions still apply (see the previous summaries)", and those
+summaries were gone.
+
+**Picked:** `decisions.py`, in the guard plugin.
+- **After each shortening** (`post_compaction`), it copies both sections' lines from the new summary into one
+  file per chat that only grows: `<hermes home>/decisions/<chat>.md`. Repeated lines are skipped. A chat moved to
+  a new id keeps its list.
+- **On the next turn** (`pre_llm_call`), the chat is handed the whole list once, newest kept within 5,000
+  characters, with the file's path.
+- **No AI writes it:** the lines are the summary's own, copied.
+- **On that chat's real summaries:** 9 shortenings kept 82 decision lines, against 11 in the newest summary.
+  It takes 8 ms.
+
+**Rejected:**
+- Asking the summarizer to carry every old decision forward: the summary would keep growing and still rewrites
+  them.
+- Writing them into a room's memory: a chat isn't always one room's, and room notes are for facts he decided.
+
 ## A lost chat comes back with what came before, not just its end (0.9.203, Dec 27 2026)
 
 The design review's row 11. When the engine couldn't reopen a saved conversation, the new one was handed only the

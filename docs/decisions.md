@@ -3,6 +3,37 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Raw keys and passwords stay out of the AI's context (0.9.202, Dec 27 2026)
+
+The design review's row 26. Omar granted the engine his home folder, .ssh, .gnupg, .one-signing and the Keychains
+folder, so releases, signed commits and pushes work from a helper. Narrowing that grant would break those. What
+leaks is a key printed into a chat, where the model and its provider see it. Replayed on 60 days of his calls, 9 did
+that: a GitHub token, whole or in part, and the KeePass master password, next to other output.
+
+**Picked:** `keys.py` in the browser guard.
+- Before a call runs: a print of a raw key is held, with what to do instead. That covers:
+  - `security … -w` shown in the chat;
+  - a private SSH key, found by its first line;
+  - the KeePass key file;
+  - the signing folder's files;
+  - a raw keychain file;
+  - gpg's private keys.
+- Using one runs as before:
+  - `$( )` and `<( )`;
+  - a pipe into another program (`| keepassxc-cli`, `| gh auth login --with-token`, `| wc`), or `{ …; } |`;
+  - git, ssh, gpg, codesign, notarytool;
+  - copying for a backup.
+- On a result: values that look like real secrets are redacted in terminal, code and file reads (64 results in 60
+  days, all real tokens). Code (`apiKey: process.env.X`) and tokens in links are left alone, because helpers open
+  sign-up and confirmation links.
+- A write with the placeholder in it is held, so a redacted value is never written back over the real one.
+
+**Rejected:**
+- Holding every read of an `.env` or a `security … -w`: 505 holds in 60 days, nearly all of them names-only reads or
+  a token used in `$( )`.
+- Taking the folders out of the sandbox: releases and signed pushes from helpers would stop.
+- Redacting browser and web results: a page's own tokens are its business, and the helper may need them.
+
 ## The safety records survive a power cut; a cut-off at any point never sends twice (0.9.202, Dec 27 2026)
 
 The design review's rows 7 (atomic replacement) and 19 (fault injection). The checkpoint's used yeses, its holds and

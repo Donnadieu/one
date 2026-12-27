@@ -380,6 +380,10 @@ check("the interim helper line is still handed to One exactly once", len(handed(
       and json.loads(handed()[0].read_text())["reply"] == interim)
 commentary(interim, already_streamed=False)
 check("repeated commentary does not dispatch twice", len(handed()) == 1)
+final = "On it, the helper is working.\n[helper: Legit Kits story | Look only: read the article.]"
+_, final_shown = turn(final, sid="tg-interim", tid="same-turn")
+check("a final with different prose but the same helper action does not dispatch twice",
+      len(handed()) == 1 and "[helper:" not in final_shown)
 check("other platforms keep their own stream and commentary", FakeTurnRunner("acp")._setup_stream_consumer("acp")[0] is not None)
 clear()
 

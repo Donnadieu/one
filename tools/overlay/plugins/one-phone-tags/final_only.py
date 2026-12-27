@@ -7,9 +7,38 @@ Only Telegram's stream is withheld; other channels keep Hermes's normal behavior
 from __future__ import annotations
 
 import sys
+import threading
+import time
 from typing import Any, Callable
 
 _MARK = "_one_phone_final_only"
+_INTERIM_LOCK = threading.Lock()
+_INTERIM: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
+
+
+def _key(session: str, text: str, hits: Callable, acted: list[str]) -> tuple[str, tuple[tuple[str, str], ...]]:
+    controls = tuple((h["tag"], str(h.get("body") or "").strip()) for h in hits(text, acted))
+    return session, controls
+
+
+def remember_interim(session: str, text: str, hits: Callable, acted: list[str]) -> bool:
+    """True only for a new interim action; its later final copy is not sent twice."""
+    now = time.monotonic()
+    key = _key(session, text, hits, acted)
+    with _INTERIM_LOCK:
+        for old, at in list(_INTERIM.items()):
+            if now - at > 120:
+                del _INTERIM[old]
+        if key in _INTERIM:
+            return False
+        _INTERIM[key] = now
+        return True
+
+
+def seen_interim(session: str, text: str, hits: Callable, acted: list[str]) -> bool:
+    with _INTERIM_LOCK:
+        at = _INTERIM.get(_key(session, text, hits, acted))
+        return at is not None and time.monotonic() - at <= 120
 
 
 def install(platform: Callable, hand_over: Callable, hits: Callable, acted: list[str], log: Callable) -> bool:
@@ -31,7 +60,9 @@ def install(platform: Callable, hand_over: Callable, hits: Callable, acted: list
             # Its later final reply can say only "already working" without the line.
             if isinstance(text, str) and hits(text, acted):
                 sid = str(getattr(self._ctx, "session_id", "") or "")
-                hand_over(text, "telegram", sid, "")
+                if not seen_interim(sid, text, hits, acted):
+                    hand_over(text, "telegram", sid, "")
+                    remember_interim(sid, text, hits, acted)
 
         return None, None, interim, True
 

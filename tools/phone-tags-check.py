@@ -384,6 +384,19 @@ final = "On it, the helper is working.\n[helper: Legit Kits story | Look only: r
 _, final_shown = turn(final, sid="tg-interim", tid="same-turn")
 check("a final with different prose but the same helper action does not dispatch twice",
       len(handed()) == 1 and "[helper:" not in final_shown)
+clear()
+angus = ("I'll have a helper look at Angus Sewell's public profile.\n\n"
+         "[helper: Angus Sewell profile | Look only: review the public Instagram profile and money claims.]")
+commentary(angus, already_streamed=False)
+saved, phone = turn("The Angus Sewell helper is checking the public profile. It'll report here when done.",
+                    sid="tg-interim", tid="angus")
+check("Angus interim and final make one hidden handoff, not two", len(handed()) == 1
+      and json.loads(handed()[0].read_text())["reply"] == angus)
+check("Angus phone reply has acknowledgement and receipt in the same bubble",
+      "The Angus Sewell helper is checking" in phone
+      and phone.endswith("↳ Helper sent: Angus Sewell profile")
+      and "[helper:" not in phone and "Look only:" not in phone)
+check("Angus saved answer retains the control for the next turn", "[helper: Angus Sewell profile" in saved)
 check("other platforms keep their own stream and commentary", FakeTurnRunner("acp")._setup_stream_consumer("acp")[0] is not None)
 clear()
 

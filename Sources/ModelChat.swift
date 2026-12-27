@@ -440,7 +440,7 @@ extension Model {
         if !hidden { c.engine += blockedYes(text, helper: nil) + botReport(text) + soulGoalReport(text) }  // a good morning: the bots' lines
         if !hidden { c.engine += folderHeard(text) + RoutineCare.weekNote(text) + rememberReport(text) }  // a typed folder "yes"; facts waiting
         if !hidden && FrictionLog.matches(text) { FrictionLog.add(text, context: bubbles.last { !$0.fromMe }?.text ?? "") }
-        if !hidden { BrowserGuard.heard(text, after: bubbles.last { !$0.fromMe }?.text ?? "") }
+        if !hidden { heardHere(text, after: bubbles.last { !$0.fromMe }?.text ?? "") }  // a window's yes; the checkpoint's (BotYes.swift)
         // Busy, talking, stopped, getting ready (StartupGate.swift) or something already waiting: it goes at the back of the one line (SayQueue.swift),
         // shown as Next up, and is sent once everything before it is fully over. It never cuts into a reply.
         if !sayFree || !isReady || !outbox.isEmpty || outboxRunning {

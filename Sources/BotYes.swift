@@ -160,6 +160,24 @@ extension Model {
                 covers: mine ? YesLink.covers(words: w, re: lastReply(h), about: h.task) : nil))
     }
 
+    /// Typed in One's main chat: "Yes, open it" unlocks one window (BrowserGuard.swift), and his words are kept for the checkpoint.
+    func heardHere(_ words: String, after reply: String) {
+        BrowserGuard.heard(words, after: reply)
+        heardInMain(words, after: reply, session: Engine.shared.mainSession)
+    }
+
+    /// Typed in One's main chat: kept like a helper's chat, under "main:<conversation>", so the engine's checkpoint
+    /// (tools/overlay/plugins/one-browser-guard/checkpoint.py) can tie his yes there to the send, post or spend it was
+    /// for. Read-only to the engine, like every heard record.
+    func heardInMain(_ words: String, after reply: String, session: String?, at: Date = Date()) {
+        let w = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let sid = session, !w.isEmpty else { return }
+        Activity.heard(
+            .init(
+                helper: "main:\(sid)", at: at, words: String(w.prefix(300)), no: Activity.isNo(w), via: nil,
+                mid: "one-chat:\(Int(at.timeIntervalSince1970))", re: String(reply.suffix(4000))))
+    }
+
     /// The assistant passed their words on ([tell-helper: …]). It counts as their yes only when it is tied to a message
     /// they really sent in her chat (`said`: One's bubbles or the phone chat's hand-over): the one it quotes, or their
     /// own last message when that's a yes (YesLink.link). Untied, it's kept as before for her notes, never as a yes.

@@ -3,6 +3,35 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Sends, posts, spends and deletes wait for his yes to that exact one, in code (0.9.199, Dec 26 2026)
+
+The persistent-agent design review (Dec 26) found asking first was a rule the assistant followed, not a gate: the
+engine runs with every approval allowed (EngineAsks.swift), and the real failures were X posts going out twice, "Post
+all" (Dec 15) also posting 2 old drafts he never saw, and 2,720 OpenArt credits spent with no yes (Dec 16).
+
+**Picked:** the engine plugin's `checkpoint.py` holds a short, named list of calls (send_message to anyone but his
+own chat, email sends, texts, the X post and reply scripts and posting CLIs, paid generation tools and APIs, money
+APIs, deletes through connected apps) until a yes of his covers that exact call. The call's key is a hash of the call
+itself, so a changed text, recipient or amount is a new key. The yes is read only from his own messages, where the
+engine can't write: the phone chat's rows (sessions whose source is a messaging platform, with the phone's message
+id; One's own chats store prompts with ids too and never count), `guard/heard` (helper chats, and the main chat as
+`main:<conversation>`). It must answer a message that shows the call's check code or its exact text and target.
+Money and deletes need a yes given after the hold. Each yes goes once. A durable ledger (sending, then sent or
+failed, fsynced) is read before every try: sent, or sending with no result (cut off), is never tried again on its
+own; failed frees the same yes for one more try. Practice runs (`--dry-run`) and help pages pass.
+
+**Rejected:** routing these through the engine's own approval prompts (reverted in #238, it broke ask-first), and
+force-pushes in the same gate (helpers force-push their own PR branches hundreds of times a month; merging,
+releasing and force-pushing stay with YesLink).
+
+**Known limit:** a send made by clicking in a browser page, or by a script that isn't on the list, isn't seen here;
+the activity record still notes browser and script effects. The plugin runs inside the engine's folder lock, so its
+own ledger sits in the engine's home; the yes it trusts never does.
+
+**Guard.** `tools/checkpoint-check.py` (preflight part 3) replays the three failures; `CheckpointCheck.swift`
+(`--test-helpers`) keeps the main chat's record. Replayed over 45 days of real tool calls on Omar's Mac: no false
+holds left on Stripe setup, Resend domains, gmail help pages or label changes.
+
 ## A shared room's backup starts again from GitHub's latest, never a rebase (0.9.198, Dec 25 2026)
 
 Dec 25: One told Omar's phone "Co-Founder couldn't be backed up to GitHub: GitHub has newer changes from another

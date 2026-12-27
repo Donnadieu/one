@@ -894,5 +894,5 @@ def register(ctx) -> None:
     ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("on_session_end", on_session_end)
     ctx.register_hook("post_api_request", CHECKPOINT.CAP.on_api) if CHECKPOINT and CHECKPOINT.CAP else None  # cap.py
-    if on_pre_llm_call:
-        ctx.register_hook("pre_llm_call", on_pre_llm_call)
+    ctx.register_hook("pre_llm_call", on_pre_llm_call) if on_pre_llm_call else None
+    _sibling("decisions", None).register(ctx, hermes_home, log, DURABLE.replace) if _sibling("decisions", None) else None  # decisions.py: kept across every shortening

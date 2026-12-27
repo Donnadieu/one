@@ -3,6 +3,135 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Context as a budget: each kind of addition has its cap, and the phone chat stops repeating itself (0.9.203, Dec 27 2026)
+
+The design review's row 5. Measured Dec 27 2026 from the engine's own store, over 7 days:
+- **Phone turns:** a median 908 characters typed, plus about 3,800 added by One on every turn. That was the same
+  811-character phone rule each time, and the same news (helpers' status, the "worth remembering" list).
+- **History:** one phone chat's live history held 12 copies of the rule, 46,033 characters.
+
+**Picked:** the phone plugin sends its rule only when the chat's history doesn't carry it: on the first turn, and
+again after a shortening drops it. It sends its news only when the news changed. Replayed on that chat's last 30
+turns, One's additions went from 114,798 characters to 22,077 (81% less).
+
+**The budget, one line per kind of addition:**
+
+| What One adds | Its cap | Kept by |
+|---|---|---|
+| App notes, a chat's first turn | 10,000 characters | `PromptSizeCheck` |
+| App notes, a later turn | 3,000, and never the same block again | `PromptSizeCheck`, `NoteCache` |
+| Phone rule | once per chat history | `phone-tags-check` 6b |
+| Phone news | 3,000, and only when it changed | `NEWS_MAX`, `phone-tags-check` 6b |
+| A bot's soul, on its routine's first turn | 4,000 | `one-souls` `CAP`, `souls-check` |
+| Decisions, after a shortening | 5,000, once | `decisions.py` `CAP`, `decisions-check` |
+| A lost chat's recap | 6,000 for the earlier part, plus the last 12 messages | `ChatRecap.earlierCap`, `HelperWorkCheck` |
+| Memory and profile (engine) | 2,200 and 1,375 | the engine's memory tool |
+| One tool's output (engine) | pruned past 48k tokens | `EngineCompaction` |
+| The whole chat (engine) | shortened at 250k tokens | `EngineCompaction` |
+
+**Rejected:** one total cap per turn across plugins. Each plugin can't see the others' additions, and a per-kind
+cap names who to fix.
+
+## Decisions and their reasons outlive every shortening of a chat (0.9.203, Dec 27 2026)
+
+The design review's row 12 (compaction with reasons). The engine's summary of a shortened chat has "Key
+Decisions" and "Resolved Questions", but each new summary is written from the last one, so older decisions thin
+out. One long chat on Dec 26-27 said "Earlier decisions still apply (see the previous summaries)", and those
+summaries were gone.
+
+**Picked:** `decisions.py`, in the guard plugin.
+- **After each shortening** (`post_compaction`), it copies both sections' lines from the new summary into one
+  file per chat that only grows: `<hermes home>/decisions/<chat>.md`. Repeated lines are skipped. A chat moved to
+  a new id keeps its list.
+- **On the next turn** (`pre_llm_call`), the chat is handed the whole list once, newest kept within 5,000
+  characters, with the file's path.
+- **No AI writes it:** the lines are the summary's own, copied.
+- **On that chat's real summaries:** 9 shortenings kept 82 decision lines, against 11 in the newest summary.
+  It takes 8 ms.
+
+**Rejected:**
+- Asking the summarizer to carry every old decision forward: the summary would keep growing and still rewrites
+  them.
+- Writing them into a room's memory: a chat isn't always one room's, and room notes are for facts he decided.
+
+## A lost chat comes back with what came before, not just its end (0.9.203, Dec 27 2026)
+
+The design review's row 11. When the engine couldn't reopen a saved conversation, the new one was handed only the
+last 12 messages on screen. Anything asked earlier that day was gone, so he had to repeat it.
+
+**Picked:** `ChatRecap.swift`. The earlier part comes back in short, oldest first, then the last 12 messages word
+for word.
+- **Each earlier message** is one line: what he asked; or the answer's first sentence, the helpers it started and
+  the choices it put to him.
+- **Size:** within ~6,000 characters, keeping the newest. An 800-message chat comes to about 8,300 characters in
+  all.
+- **No AI writes it.** It's made from the messages themselves, so it can't invent anything, and it costs nothing.
+
+**Rejected:**
+- An AI summary at restart: it costs a call and can be wrong, at the moment he's waiting.
+- Handing back the whole chat: it fills the new one before it starts.
+
+## The brain search finds a note asked for in other words (0.9.203, Dec 27 2026)
+
+The design review's row 13. `One --search` matched words, close spellings, then some of the words. A question in
+other words than the note's ("dentist appointment" for "Teeth cleaning with Dr. Patel") found nothing, or a
+wrong note.
+
+**Picked:** `MeaningSearch.swift`. When no note has all the words, notes are ranked by meaning, using macOS's own
+word meanings (`NLEmbedding`). It's on the Mac and free, and nothing is sent anywhere.
+- **Scoring:** each asked word meets the closest word in the note, and the note's score is the average. An exact
+  word scores 1.
+- **What's shown:** notes above a floor (0.4), within 0.1 of the best, and close to every asked word, so "hedge
+  spaceship" stays "some words".
+- **Typos:** a word macOS doesn't know (a typo, a name) leaves it to close spellings, as before.
+- **Measured** in `BrainIndexCheck` on 12 made-up questions, in the top 3: 5 found by words alone, 10 with meaning.
+  On his brain (8,640 pieces) a meaning search takes about 0.8 s, and it only runs when the words find nothing.
+
+**Rejected:**
+- Apple's sentence embeddings (`NLEmbedding.sentenceEmbedding`, `NLContextualEmbedding`): 2 and 1 of 5 right on
+  the first test.
+- An embeddings service: it costs money and sends his notes out.
+
+## A goal is done when its count says so, and stops at its due date (0.9.203, Dec 27 2026)
+
+The design review's row 27 (goals as predicates). Before this, a goal ended only on the judge's opinion and the
+turn budget:
+- the count from a file or a command was used only to grant more turns, so a goal could end at 3 of 5 boxes or run
+  on at 5 of 5;
+- nothing ended a goal by time.
+
+**Picked**, in `one_goal_progress.py`:
+- **Done by its count.** When the count comes from a file or a command, it decides done. The judge's "done" below
+  the total keeps it going, told what the count says. A full count ends it, whatever the judge says. A count the
+  reply itself gives is its own word, so the judge decides there, as before.
+- **A due date.** A goal that names one ("by 2026-12-31", "due 2026-12-31 17:00") pauses once when it passes undone,
+  saying so.
+- **An expiry.** Every goal pauses once after `goals.expire_days` days running (14 by default). /goal resume carries
+  on, for another 14.
+- The app says both plainly (`Goals.timeUp`).
+
+**Rejected:**
+- An end date on every goal: most goals are open-ended, and their limit is the turn budget.
+- Stopping at the due date for good: the work so far matters, so it pauses and he decides.
+
+## A phone yes is no wider than the keyboard one (0.9.203, Dec 27 2026)
+
+The design review's row 33 (remote approval), and its row 23 (a late yes: read the reason again). On the Mac each
+yes card has its own button, and a yes in One's chat covers 20 minutes (`YesLink.mainWindow`). On the phone:
+- a "Yes, do it" answered the newest open ask, even with two waiting;
+- a tap 12 hours later still sent the helper back to do it, without showing what it was.
+
+**Picked:**
+- With two or more asks open in his phone chat, a bare tap is taken by none of them. He's shown them numbered, with
+  their questions, and "Yes 2" (or "No 1") answers that one. A bare "No" stays the newest one's, as before: a no
+  can't do harm.
+- A yes more than 20 minutes after its ask doesn't count yet. One shows the ask again, whole, with when it was
+  asked, and from then a tap counts as usual. A late "No" counts at once.
+
+**Rejected:**
+- Dropping a late yes: he'd lose it without a word.
+- Inline buttons tied to each message: the phone plugin gets his taps as plain words (a reply keyboard).
+
 ## Raw keys and passwords stay out of the AI's context (0.9.202, Dec 27 2026)
 
 The design review's row 26. Omar granted the engine his home folder, .ssh, .gnupg, .one-signing and the Keychains

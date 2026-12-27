@@ -17,7 +17,8 @@ struct SearchResult {
     var hits: [SearchHit] = []
     var searched: [String] = []
     var privateLeftOut = 0
-    /// "words" (every word found), "close" (close spellings or parts of words), "some" (only some words), "none".
+    /// "words" (every word found), "close" (close spellings or parts of words), "meaning" (closest in meaning),
+    /// "some" (only some words), "none".
     var match = "none"
     /// In "some" mode: asked words no note here has at all.
     var missing: [String] = []
@@ -71,6 +72,14 @@ enum BrainSearch {
         if !found.isEmpty {
             res.hits = best(found.sorted { $0.score < $1.score }, limit)
             res.match = "words"
+            return res
+        }
+        // No note has all the words: rank by meaning (MeaningSearch.swift), which counts a word it has as a full match.
+        // A word macOS doesn't know (a typo, a name) leaves it to close spellings below.
+        let meant = Meaning.hits(dbs.map { ($0.0, $0.1) }, query: q, limit: limit)
+        if !meant.isEmpty {
+            res.hits = meant
+            res.match = "meaning"
             return res
         }
         let close = dbs.filter(\.2).flatMap { closeHits($0.1, room: $0.0, tokens: tokens) }
@@ -220,6 +229,7 @@ enum BrainSearch {
         guard !r.hits.isEmpty else { return "Nothing found for \"\(q)\" \(in_)." }
         var out = ["\(r.hits.count) found for \"\(q)\" \(in_)."]
         if r.match == "close" { out.append("No note has those exact words; these are close spellings or parts of words.") }
+        if r.match == "meaning" { out.append("No note has all those words; these are closest in meaning, best first.") }
         if r.match == "some" {
             let none = r.missing.isEmpty ? "" : " No note here mentions \(r.missing.joined(separator: ", "))."
             out.append("No note has all those words; these have some of them.\(none)")

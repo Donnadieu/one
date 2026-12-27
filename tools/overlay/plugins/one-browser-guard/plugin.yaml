@@ -7,3 +7,4 @@ provides_hooks:
   - transform_tool_result
   - post_tool_call
   - on_session_end
+  - post_compaction

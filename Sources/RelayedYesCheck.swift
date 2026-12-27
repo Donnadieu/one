@@ -135,6 +135,41 @@ extension HelperStress {
         for a in m.asks { m.answer(a, nil) }
         _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
 
+        print("5. Dec 27: a phone yes long after its ask is shown again first; the phone is no wider than the keyboard")
+        let late = UUID()
+        let askedAt = Date().addingTimeInterval(-3 * 3600).timeIntervalSince1970
+        let q = "Can I post the 9 AM draft (xurl post)?"
+        YesByPhone.write(
+            .init(
+                id: late.uuidString, helper: selfImp.uuidString, title: "Late yes", question: q, kind: "posting", origin: chat,
+                chat: "8628960251", at: askedAt, timedOut: true))
+        func tap(_ answer: String, _ mid: String) {
+            try? fm.createDirectory(at: YesByPhone.answers, withIntermediateDirectories: true)
+            let a = YesByPhone.Answer(id: late.uuidString, answer: answer, at: Date().timeIntervalSince1970, mid: mid, words: "Yes, do it")
+            try? JSONEncoder().encode(a).write(to: YesByPhone.answers.appendingPathComponent("\(late.uuidString).json"))
+        }
+        let shown = phone.all.count
+        tap("yes", "6001")
+        m.tendYesAnswers()
+        let again = phone.all.dropFirst(shown).last
+        check(
+            "a yes 3 hours after the ask doesn't count yet (the keyboard's yes lasts \(Int(YesLink.mainWindow / 60)) minutes)",
+            YesLink.covering(selfImp.uuidString, kind: "posting", question: q) == nil)
+        check(
+            "the ask is shown again, its whole question and when it was asked ('\(again?.1.prefix(90) ?? "nothing sent")')",
+            again?.1.contains(q) == true && again?.1.contains("asked at") == true)
+        check("with its buttons again", again?.2 == [AskFirst.yes, AskFirst.no])
+        check(
+            "it stays open, from now", YesByPhone.pending(late.uuidString).map { Date().timeIntervalSince1970 - $0.at < 60 } == true)
+        tap("yes", "6002")
+        m.tendYesAnswers()
+        check(
+            "his yes to what he just read counts",
+            YesByPhone.pending(late.uuidString) == nil
+                && YesLink.covering(selfImp.uuidString, kind: "posting", question: q)?.mid?.hasSuffix("6002") == true)
+        for a in m.asks { m.answer(a, nil) }
+        _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
+
         print("6. the rules behind it")
         check(
             "his \"Keep going\", \"Post both\", \"Ship it\" and \"Yes\" are yeses",

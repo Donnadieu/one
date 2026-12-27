@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import datetime
 import re
 import subprocess
 import threading
@@ -41,10 +42,17 @@ import time
 logger = logging.getLogger("hermes_cli.one_goal_progress")
 
 META = "one-goal:"
-DEFAULTS = {"extend_by": 20, "max_turns_ceiling": 500, "stall_turns": 5}
-BOUNDS = {"extend_by": (1, 500), "max_turns_ceiling": (1, 10000), "stall_turns": (2, 100)}
+DEFAULTS = {"extend_by": 20, "max_turns_ceiling": 500, "stall_turns": 5, "expire_days": 14}
+BOUNDS = {"extend_by": (1, 500), "max_turns_ceiling": (1, 10000), "stall_turns": (2, 100), "expire_days": (1, 365)}
 WAITING = "waiting for you: "
 STALLED = "stalled: "
+# Dec 27 2026 (the design review's row 27, goals as predicates): when a goal's count comes from a file or a command,
+# the count says when it's done, not the judge's opinion; a goal that names a due date ("by 2026-12-31", "due
+# 2026-12-31 17:00") pauses once when it passes undone; and every goal pauses once after `goals.expire_days` (14) days
+# running. /goal resume carries on (for another 14 days).
+PAST_DUE = "past due: "
+EXPIRED = "expired: "
+_DUE = re.compile(r"(?i)\b(?:by|due(?:\s+by)?)\s+(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?")
 DELEGATION_WAIT_SECONDS = 1800
 COMMAND_TIMEOUT = 60
 
@@ -301,6 +309,34 @@ def words(rec):
 
 
 # ---- the wrap -------------------------------------------------------------------------------------------
+def due_at(goal):
+    """When the goal says it's due (end of that day when no time is given), or None."""
+    m = _DUE.search(goal or "")
+    if not m:
+        return None
+    try:
+        day = datetime.datetime.strptime(m.group(1), "%Y-%m-%d")
+    except ValueError:
+        return None
+    at = day.replace(hour=int(m.group(2)), minute=int(m.group(3))) if m.group(2) else day.replace(hour=23, minute=59, second=59)
+    return at.timestamp(), m.group(1) + (f" {int(m.group(2)):02d}:{m.group(3)}" if m.group(2) else "")
+
+
+def time_up(state, rec, cfg, now=None):
+    """A pause reason when the goal is past its due date or has run past its days (each said once), else None."""
+    now = now or time.time()
+    due = due_at(state.goal)
+    if due and now > due[0] and not rec.get("due_told"):
+        rec["due_told"] = True
+        return PAST_DUE + f"it was due {due[1]}, and it isn't done yet"
+    since = float(rec.get("expire_from") or state.created_at or now)
+    days = int((now - since) // 86400)
+    if days >= cfg["expire_days"]:
+        rec["expire_from"] = now
+        return EXPIRED + f"running {int((now - float(state.created_at or now)) // 86400)} days (it stops every {cfg['expire_days']})"
+    return None
+
+
 def install(goals):
     """Wrap the engine's goal loop (idempotent). ``goals`` is the module that holds it: hermes_cli.goals.manager
     (Hermes 1.0.3+) or hermes_cli.goals (before)."""
@@ -405,7 +441,30 @@ def install(goals):
             decision = dict(decision, status="paused", should_continue=False, continuation_prompt=None,
                             message=f"⏸ Waiting for you: {state.paused_reason[len(WAITING):]}".strip())
 
+        counted_by = rec.get("source") in ("file", "command") and done is not None and total
+        if counted_by and not asked and done < total and (decision.get("verdict") == "done" or state.status == "done"):
+            # The judge's "done" against a count that says otherwise: the count wins, it keeps going.
+            state.status, state.last_verdict = "active", "continue"
+            self._save()
+            prompt = goals.CONTINUATION_PROMPT_TEMPLATE.format(goal=state.goal) + (
+                f"\n\nNot done yet: the count says {done}/{total} ({source}). Done is when it says {total}/{total}.")
+            decision = goals._decision("active", True, prompt, "continue", f"the count says {done}/{total}", "")
+            logger.info("one goal progress: %s judged done at %d/%d: kept going", sid, done, total)
+        elif counted_by and done >= total and state.status == "active" and not asked:
+            self.mark_done(f"the count says {done}/{total} ({source})")
+            save(goals, sid, rec)
+            logger.info("one goal progress: %s done by its count %d/%d", sid, done, total)
+            return goals._decision("done", False, None, "done", f"the count says {done}/{total}",
+                                   f"✓ Goal done: {done}/{total} by its count.")
         cont = bool(decision.get("should_continue")) and state.status == "active"
+        up = time_up(state, rec, cfg) if cont else None
+        if up:
+            if bumped and state.max_turns == bumped:
+                state.max_turns = old_max
+            save(goals, sid, rec)
+            logger.info("one goal progress: %s %s", sid, up)
+            return self._pause_decision(up, verdict or "continue", decision.get("reason") or "",
+                                        f"⏸ Goal paused, {up.split(': ', 1)[1]}. Use /goal resume to keep going.")
         if cont and rec["streak"] >= cfg["stall_turns"]:
             if bumped and state.max_turns == bumped:
                 state.max_turns = old_max

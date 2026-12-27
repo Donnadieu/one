@@ -3,6 +3,27 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## The brain search finds a note asked for in other words (0.9.203, Dec 27 2026)
+
+The design review's row 13. `One --search` matched words, close spellings, then some of the words. A question in
+other words than the note's ("dentist appointment" for "Teeth cleaning with Dr. Patel") found nothing, or a
+wrong note.
+
+**Picked:** `MeaningSearch.swift`. When no note has all the words, notes are ranked by meaning, using macOS's own
+word meanings (`NLEmbedding`). It's on the Mac and free, and nothing is sent anywhere.
+- **Scoring:** each asked word meets the closest word in the note, and the note's score is the average. An exact
+  word scores 1.
+- **What's shown:** notes above a floor (0.4), within 0.1 of the best, and close to every asked word, so "hedge
+  spaceship" stays "some words".
+- **Typos:** a word macOS doesn't know (a typo, a name) leaves it to close spellings, as before.
+- **Measured** in `BrainIndexCheck` on 12 made-up questions, in the top 3: 5 found by words alone, 10 with meaning.
+  On his brain (8,640 pieces) a meaning search takes about 0.8 s, and it only runs when the words find nothing.
+
+**Rejected:**
+- Apple's sentence embeddings (`NLEmbedding.sentenceEmbedding`, `NLContextualEmbedding`): 2 and 1 of 5 right on
+  the first test.
+- An embeddings service: it costs money and sends his notes out.
+
 ## A goal is done when its count says so, and stops at its due date (0.9.203, Dec 27 2026)
 
 The design review's row 27 (goals as predicates). Before this, a goal ended only on the judge's opinion and the

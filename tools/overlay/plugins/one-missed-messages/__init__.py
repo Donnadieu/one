@@ -20,6 +20,7 @@ import datetime as _dt
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -334,6 +335,11 @@ YES_WORDS = {"yes, do it", "yes do it", "yes. do it", "yes, do it."}
 NO_WORDS = {"no", "no.", "no, don't", "no don't"}
 YES_ASK_LIFE = 12 * 3600
 BARE_NO_FOR = 30 * 60  # a bare "No" answers an ask only this soon after it
+# Dec 27 2026 (the design review's row 33): the phone is no wider than the keyboard. A yes counts as it stands only this
+# soon after its ask (YesLink.mainWindow, the keyboard's); later, One shows the ask again first. With two asks open a tap
+# says which one ("Yes 2"), as each card on the Mac has its own button; a bare No stays the newest one's.
+YES_FRESH = 20 * 60
+NUMBERED = re.compile(r"^(yes|no)\b[\s,.]*(?:do it|don't)?[\s,.]*(\d)$")
 
 
 def _guard_dir() -> Path:
@@ -343,9 +349,15 @@ def _guard_dir() -> Path:
 
 def open_yes_ask(chat: str, now: float) -> Optional[dict]:
     """The newest ask One sent to this phone chat that's still open (no answer yet)."""
+    asks = open_yes_asks(chat, now)
+    return asks[-1] if asks else None
+
+
+def open_yes_asks(chat: str, now: float) -> list:
+    """Every ask One sent to this phone chat that's still open, oldest first (the numbers he's shown)."""
     d = _guard_dir() / "yes-asks"
     done = _home() / "one-phone" / "yes-answers"
-    best = None
+    out = []
     for f in d.glob("*.json") if d.is_dir() else []:
         try:
             a = json.loads(f.read_text())
@@ -356,9 +368,8 @@ def open_yes_ask(chat: str, now: float) -> Optional[dict]:
             continue
         if (done / f"{aid}.json").exists():
             continue
-        if best is None or float(a.get("at", 0)) > float(best.get("at", 0)):
-            best = a
-    return best
+        out.append(a)
+    return sorted(out, key=lambda a: float(a.get("at", 0)))
 
 
 def yes_kind(text: str, ask: dict, now: float) -> Optional[str]:
@@ -373,13 +384,23 @@ def yes_kind(text: str, ask: dict, now: float) -> Optional[str]:
 
 
 def take_yes_reply(chat: str, text: str, now: float, mid: str = "") -> Optional[tuple]:
-    """Answers the newest open ask in this chat with his tap. Returns (answer, ask) or None."""
-    ask = open_yes_ask(chat, now)
-    if ask is None:
+    """Answers the open ask his tap is for. Returns (answer, ask), ("which", asks) when two or more are open and he
+    didn't say which, or None (a message for the assistant)."""
+    asks = open_yes_asks(chat, now)
+    if not asks:
         return None
-    what = yes_kind(text, ask, now)
-    if what is None:
-        return None
+    t = " ".join(str(text or "").replace("\u2019", "'").split()).lower()
+    n = NUMBERED.match(t)
+    if n and 1 <= int(n.group(2)) <= len(asks):
+        ask, what = asks[int(n.group(2)) - 1], n.group(1)
+    else:
+        what = yes_kind(text, asks[-1], now)
+        if what is None:
+            return None
+        if len(asks) > 1 and what == "yes":  # a no can't do harm: it stays the newest one's, as before
+            _log(f"yes ask: a tap with {len(asks)} asks open; he's asked which (message {mid or '?'})")
+            return "which", asks
+        ask = asks[-1]
     d = _home() / "one-phone" / "yes-answers"
     d.mkdir(parents=True, exist_ok=True)
     data = {"id": ask["id"], "answer": what, "at": now, "mid": mid, "words": " ".join(str(text).split())[:80]}
@@ -390,7 +411,21 @@ def take_yes_reply(chat: str, text: str, now: float, mid: str = "") -> Optional[
     return what, ask
 
 
-YES_SAID = {"yes": "OK, {title} goes ahead.", "no": "OK, {title} won't do it."}
+YES_SAID = {"yes": "OK, {title} goes ahead.", "no": "OK, {title} won't do it.",
+            "late": "That was asked at {time}, so here it is again before {title} does it."}
+
+
+def which_text(asks: list) -> str:
+    lines = [f"{i}. {a.get('title') or 'One'}: {a.get('question') or ''}" for i, a in enumerate(asks, 1)]
+    return (f"{len(asks)} things wait for your yes:\n" + "\n".join(lines) +
+            f"\nReply Yes 1 to Yes {len(asks)} (or No 1…) for the one you mean.")
+
+
+def said_text(what: str, ask: dict, now: float) -> str:
+    if what == "yes" and now - float(ask.get("at", 0)) > YES_FRESH:
+        t = time.strftime("%-I:%M %p", time.localtime(float(ask.get("at", 0))))
+        return YES_SAID["late"].format(time=t, title=ask.get("title") or "it")
+    return YES_SAID[what].format(title=ask.get("title") or "it")
 
 
 async def _yes_reply(event: Any, gateway: Any, chat: str) -> Optional[dict]:
@@ -407,10 +442,11 @@ async def _yes_reply(event: Any, gateway: Any, chat: str) -> Optional[dict]:
     try:
         adapter = (getattr(gateway, "adapters", None) or {}).get(event.source.platform)
         if adapter is not None:
-            await adapter.send(chat, YES_SAID[what].format(title=ask.get("title") or "it"))
+            await adapter.send(chat, which_text(ask) if what == "which" else said_text(what, ask, _now().timestamp()))
     except Exception as e:
         _log(f"yes reply: couldn't confirm: {e}")
-    return {"action": "skip", "reason": f"his {what} to an ask One sent to the phone; never shown to the assistant"}
+    return {"action": "skip", "reason": f"his {what} to an ask One sent to the phone; never shown to the assistant"
+            if what != "which" else "a tap with two or more asks open: he's asked which; never shown to the assistant"}
 
 
 def register(ctx) -> None:

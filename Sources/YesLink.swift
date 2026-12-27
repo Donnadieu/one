@@ -245,6 +245,10 @@ enum YesByPhone {
     static func text(_ p: Pending) -> String {
         "\(p.title) needs your yes: \(p.question)\nTap \(AskFirst.yes) or \(AskFirst.no)."
     }
+    /// A yes long after its ask: the ask again, whole, before it counts (the phone no wider than the keyboard, Dec 27).
+    static func againText(_ p: Pending) -> String {
+        "Shown again, since it was asked at \(Activity.time(Date(timeIntervalSince1970: p.at))): \(text(p))"
+    }
     static func timedOutText(_ p: Pending) -> String {
         "No answer in 5 minutes, so \(p.title) didn't do it: \(p.question)\nTap \(AskFirst.yes) any time and it goes ahead."
     }
@@ -351,11 +355,21 @@ extension Model {
         YesLink.log("\(p.title): timed out on the Mac; the phone was told")
     }
 
-    /// Every 2 s: his answers from the phone. A live card is answered; one that timed out sends the helper back to do it.
+    /// Every 2 s: his answers from the phone. A live card is answered; one that timed out sends the helper back to do it;
+    /// a yes later than the keyboard's window shows the ask again first.
     func tendYesAnswers(now: Date = Date()) {
         for ans in YesByPhone.takeAnswers() {
             guard let p = YesByPhone.pending(ans.id), now.timeIntervalSince1970 - p.at < YesByPhone.life, ans.at >= p.at - 5 else {
                 YesLink.log("a phone answer for no open ask (\(ans.id)); dropped")
+                continue
+            }
+            // A yes counts as it stands only as long as the keyboard's does; later he reads the ask again first.
+            if ans.answer == "yes", ans.at - p.at > YesLink.mainWindow {
+                var again = p
+                again.at = now.timeIntervalSince1970
+                YesByPhone.write(again)
+                sendPhone(YesByPhone.againText(p), to: p.origin, choices: [AskFirst.yes, AskFirst.no])
+                YesLink.log("\(p.title): a yes on the phone \(Int((ans.at - p.at) / 60)) min after its ask; shown again first")
                 continue
             }
             YesByPhone.remove(p.id)

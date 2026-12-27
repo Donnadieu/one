@@ -3,6 +3,24 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A phone yes is no wider than the keyboard one (0.9.203, Dec 27 2026)
+
+The design review's row 33 (remote approval), and its row 23 (a late yes: read the reason again). On the Mac each
+yes card has its own button, and a yes in One's chat covers 20 minutes (`YesLink.mainWindow`). On the phone:
+- a "Yes, do it" answered the newest open ask, even with two waiting;
+- a tap 12 hours later still sent the helper back to do it, without showing what it was.
+
+**Picked:**
+- With two or more asks open in his phone chat, a bare tap is taken by none of them. He's shown them numbered, with
+  their questions, and "Yes 2" (or "No 1") answers that one. A bare "No" stays the newest one's, as before: a no
+  can't do harm.
+- A yes more than 20 minutes after its ask doesn't count yet. One shows the ask again, whole, with when it was
+  asked, and from then a tap counts as usual. A late "No" counts at once.
+
+**Rejected:**
+- Dropping a late yes: he'd lose it without a word.
+- Inline buttons tied to each message: the phone plugin gets his taps as plain words (a reply keyboard).
+
 ## Raw keys and passwords stay out of the AI's context (0.9.202, Dec 27 2026)
 
 The design review's row 26. Omar granted the engine his home folder, .ssh, .gnupg, .one-signing and the Keychains

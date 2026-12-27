@@ -86,6 +86,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 # The tags, cut exactly like Sources/TagLines.swift (ACTED/HIDDEN kept in step with TagLines.acted/hidden).
+from .final_only import install as install_final_only_callback, seen_interim
 from .tags import (  # noqa: F401
     ACTED, HIDDEN, MAX_CHOICES, RECEIPT, _title, heard_rows, hits, plain_line, receipts, shown, split_choices)
 
@@ -473,7 +474,8 @@ def transform_llm_output(response_text: Any = None, session_id: str = "", platfo
                      f"wrote it, the person sees only the fixed reply")
                 miss = None
         if "[" in out and hits(out, ACTED):
-            _hand_over(out, p, sid, str(turn_id or ""), rid)
+            if p != "telegram" or not seen_interim(sid, out, hits, ACTED):
+                _hand_over(out, p, sid, str(turn_id or ""), rid)
             _note_missing(ck, None)
         if miss:
             _note_missing(ck, miss)
@@ -507,9 +509,7 @@ _DELIVER_MARK = "_one_phone_delivery"
 
 
 def install_final_only() -> bool:
-    from .final_only import install
-
-    return install(_platform, _hand_over, hits, ACTED, _log)
+    return install_final_only_callback(_platform, _hand_over, hits, ACTED, _log)
 
 
 def install_delivery() -> bool:

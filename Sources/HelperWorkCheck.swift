@@ -175,6 +175,37 @@ enum HelperWorkCheck {
         check("\"draining\" is waited out too", !Engine.gone("{code = -32603; message = \"Gateway draining: not_ready\"}"))
         check("only \"not found\" means the conversation is gone", Engine.gone("{code = -32603; message = not_found}"))
         check("the wait covers a slow handover (77 s on Nov 4)", Engine.loadPatience >= 180)
+        // Dec 27 2026 (the design review's row 11): a chat that couldn't be reopened comes back with what came before,
+        // in short, and its end word for word; before, only its last 12 messages came back.
+        let keptBubbles = m.bubbles
+        var day = Date().addingTimeInterval(-6 * 3600)
+        func say(_ me: Bool, _ t: String) -> Bubble {
+            day = day.addingTimeInterval(60)
+            var b = Bubble(fromMe: me, text: t)
+            b.date = day
+            return b
+        }
+        m.bubbles =
+            [
+                say(true, "Book the dentist for next week, mornings only."),
+                say(false, "Sending a helper for that.\n[helper: Dentist booking | Find a morning slot next week.]"),
+                say(true, "And remind me to call Ek about the cohort dates."),
+                say(false, "Which day works for the call?\n[choices: Monday | Tuesday]"),
+            ] + (0..<14).flatMap { i in [say(true, "Small question \(i)"), say(false, "Answer \(i).")] }
+        let recap = m.onScreenRecap()
+        check(
+            "a lost chat's earlier part comes back in short: what he asked, the helper started, the question put to him",
+            recap.contains("Book the dentist for next week, mornings only.") && recap.contains("Dentist booking")
+                && recap.contains("call Ek about the cohort dates") && recap.contains("Monday | Tuesday"))
+        check("its end still comes back word for word", recap.contains("Answer 13.") && recap.contains("Small question 8"))
+        let firstAt = recap.range(of: "Book the dentist")?.lowerBound ?? recap.endIndex
+        check("oldest first", firstAt < (recap.range(of: "Answer 13.")?.lowerBound ?? recap.startIndex))
+        m.bubbles = (0..<400).flatMap { i in [say(true, "Question \(i) " + String(repeating: "x", count: 300)), say(false, "Fine \(i).")] }
+        let long = m.onScreenRecap()
+        check(
+            "a very long chat stays short (\(long.count) characters): the newest kept, the rest counted",
+            long.count < 25_000 && long.contains("Question 399") && long.contains("earlier messages before these, not shown"))
+        m.bubbles = keptBubbles
         check(
             "a folder restart waits while a helper is mid-step",
             !FolderWatch.due(talking: false, helpersWorking: true, waited: 60, midStep: true))

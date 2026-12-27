@@ -268,6 +268,7 @@ extension Model {
         JobTree.ticks += 1
         if JobTree.ticks % 3 == 0 { tendJobTrees() }
         if JobTree.ticks % 15 == 0 {
+            tendLiveness()  // no progress: nudged once, then stopped (HelperLiveness.swift)
             tendBudgets()
             tendLimits()  // the account's limit: answers from the phone, carry on at the reset (LimitPause.swift)
         }  // what each job used of the week (Budget.swift)

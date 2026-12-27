@@ -15,6 +15,7 @@ struct HelperPulse: Equatable {
     var plan: String?  // the one plain line it last said about what it's doing
     var said = ""  // its words since its last step (the next plan line comes from here)
     var nudgedAt: Date?
+    var tool = ""  // the engine's name for the step running ("delegate_task"), for HelperLiveness
     var stepOpen: Bool { !open.isEmpty }
 }
 
@@ -200,12 +201,13 @@ extension Model {
         stepCuts[id] = nil  // a new turn: its steps start over (FinalAnswer, HelperStream.swift)
     }
     /// A step started: its plain words, and the line it said just before (what it's doing).
-    func pulseStep(_ id: UUID, _ step: String) {
+    func pulseStep(_ id: UUID, _ step: String, tool: String = "") {
         var p = pulses[id] ?? HelperPulse()
         if let plan = HelperProgress.plan(p.said) { p.plan = plan }
         p.said = ""
         if HelperProgress.bare(step) != HelperProgress.bare(p.step) || !p.stepOpen { p.stepAt = Date() }
         p.step = step
+        p.tool = String(tool.split(separator: ":", maxSplits: 1).first ?? "").trimmingCharacters(in: .whitespaces)
         p.lastAt = Date()
         pulses[id] = p
     }
@@ -215,12 +217,13 @@ extension Model {
         pulses[id] = p
     }
     func pulseEnd(_ id: UUID) { pulses[id] = nil }
-    /// "Nudge it" in a quiet helper's thread: one plain note into its running turn. Never stops it.
-    func nudgeHelper(_ id: UUID) {
+    /// "Nudge it" in a quiet helper's thread: one plain note into its running turn. Never stops it. `byOne`: One's own
+    /// nudge after 20 quiet minutes (HelperLiveness.swift).
+    func nudgeHelper(_ id: UUID, byOne: Bool = false) {
         guard let h = helpers.first(where: { $0.id == id }), h.state == "working", let sid = h.sid else { return }
         let quiet = Date().timeIntervalSince(pulses[id]?.lastAt ?? Date())
         pulses[id]?.nudgedAt = Date()
-        update(id) { HelperTrail.add("Nudged by you", to: &$0) }
+        update(id) { HelperTrail.add(byOne ? "Nudged by One: no progress for \(HelperProgress.dur(quiet))" : "Nudged by you", to: &$0) }
         saveTrail(id)
         Task { _ = await Engine.shared.steer(Helpers.forHelper(HelperProgress.nudge(quiet)), session: sid) }
     }

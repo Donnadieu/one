@@ -68,6 +68,7 @@ enum BotsCheck {
         CheckpointCheck.run(check)  // his yes in the main chat reaches the engine's checkpoint (BotYes.swift)
         HeartbeatCheck.run(check)  // the beat to the outside watcher (Heartbeat.swift)
         WatchProbeCheck.run(check)  // which watch checks One may run itself (WatchProbe.swift)
+        HelperLivenessCheck.run(check)  // no progress: nudged, then stopped (HelperLiveness.swift)
         ActivityGroundCheck.run(check)  // a helper's [did: …] lines held against what One saw (ActivityGround.swift)
         SoulsCheck.run(check)  // every bot and room AI has a soul (Souls.swift)
         BotOnboardingCheck.run(check)  // a new bot's soul leads into a short onboarding (BotOnboarding.swift)

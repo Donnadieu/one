@@ -3,6 +3,22 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Heartbeat from outside the Mac, and a 24-hour cap on unwatched work (0.9.200, Dec 26 2026)
+
+The design review's gaps 5 and 9. Nothing outside the Mac noticed when One stopped, and nothing capped a day of work
+nobody watched (Dec 15-16: over 10,000 unattended AI steps, a goal re-asking one question 100 times).
+
+**Picked:** a Worker on Omar's own Cloudflare account (`relay/one-heartbeat`, free plan: a cron trigger every 5
+minutes and KV, about 300 of KV's 1,000 free daily writes). One posts a beat every 5 minutes with a key only it and
+the Worker hold. The Worker tells his phone once per quiet spell, and once when it's back. The cap lives in the engine
+plugin (`cap.py`), because only there are both every AI step (`post_api_request`) and every tool call (`pre_tool_call`)
+seen. It counts the steps of routines and of helpers he hasn't written to in an hour, and holds their next tool call
+past the cap. The main chat and a helper he's with are never held. Paid spends count from the checkpoint's ledger.
+
+**Rejected:** a paid uptime service; an AI-run watch routine (it would cost a model call every check and would stop
+along with the Mac); capping by dollars (the engine's cost estimate is missing for subscription logins, so steps are
+the count that's always there).
+
 ## Sends, posts, spends and deletes wait for his yes to that exact one, in code (0.9.199, Dec 26 2026)
 
 The persistent-agent design review (Dec 26) found asking first was a rule the assistant followed, not a gate: the

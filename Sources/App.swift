@@ -168,7 +168,8 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
             exit(0)
         }
         BrowserKeeper.loop()  // the hidden browser kept up, and "use my Chrome" asked from a chat
-        History.loop()  // hourly instant copies of the brain and the nightly locked copy (History.swift, Offsite.swift)
+        History.loop()
+        Heartbeat.loop()  // hourly brain copies, nightly locked copy (History.swift); a beat to the outside watcher
         BrainIndex.start()  // the brain's search index, refreshed in the background (BrainIndex.swift)
         Task.detached {  // Phone chat runs on its own loop, off the main thread: nothing on screen can hold it up.
             while true {
@@ -229,7 +230,7 @@ struct Entry {
         DemoSetup.opening()  // One Demo opened by a person: its engine ready, Sam's made-up state fresh
         // One --role (OneRole.swift); One --link, what SSH runs on the owner (OneLink.swift)
         if let code = OneRole.cli(args) ?? LinkRelay.cli(args) { exit(code) }  // One --role [owner | window <user@host>] (OneRole.swift)
-        if let code = MyChrome.cli(args) ?? StorageCLI.run(args) ?? RoutineCare.cli(args) { exit(code) }  // brain storage: StorageCLI.swift
+        if let code = MyChrome.cli(args) ?? StorageCLI.run(args) ?? RoutineCare.cli(args) ?? Heartbeat.cli(args) { exit(code) }  // StorageCLI.swift
         SelectCheck.main(args)  // `--test-select`: a test copy only
         FolderSheetCheck.main(args)  // `--test-folders-fit`: a test copy only
         StatusFitCheck.main(args)  // `--test-status-fit`: a test copy only

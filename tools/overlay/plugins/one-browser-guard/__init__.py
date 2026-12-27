@@ -884,8 +884,7 @@ def on_transform_tool_result(**kw: Any):
 on_post_tool_call = TABS.safely(TABS.after, log)
 if ACTIVITY:
     on_post_tool_call = ACTIVITY.hook(on_post_tool_call, log, change=change_tool, home=hermes_home, segments=split_segments, tokens=_tokens)
-if CHECKPOINT:
-    on_post_tool_call = CHECKPOINT.hook(on_post_tool_call, log, segments=split_segments, tokens=_tokens, start=_command_start)
+on_post_tool_call = CHECKPOINT.hook(on_post_tool_call, log, segments=split_segments, tokens=_tokens, start=_command_start) if CHECKPOINT else on_post_tool_call
 on_session_end = TABS.safely(TABS.session_end, log)
 
 
@@ -894,5 +893,6 @@ def register(ctx) -> None:
     ctx.register_hook("transform_tool_result", on_transform_tool_result)
     ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("on_session_end", on_session_end)
+    ctx.register_hook("post_api_request", CHECKPOINT.CAP.on_api) if CHECKPOINT and CHECKPOINT.CAP else None  # cap.py
     if LIMITS:
         ctx.register_hook("pre_llm_call", LIMITS.heard)

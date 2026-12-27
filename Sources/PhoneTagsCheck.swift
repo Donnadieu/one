@@ -140,6 +140,25 @@ extension HelperCheck {
         var h = Helper(title: "Hotels", task: "Find a hotel.", sid: "s", state: "done", line: "Done")
         h.reply = "The Auberge at $189 a night.\n[learned: x]"
         check("done: the result itself, no hidden tags", PhoneTags.report(h)?.text == "Hotels is done.\n\nThe Auberge at $189 a night.")
+        // Dec 27: the skill-test helper treated One's automatic phone result as a new send and asked Omar to OK it.
+        let brief = Helpers.job(assistant: "Iris", user: "Omar", task: "Diagnose skill test run and report the result.")
+        let note = Helpers.forHelper("Follow up on the test run.")
+        check(
+            "the first turn addresses its report to Omar without asking to send it",
+            brief.contains("Address your final report directly to Omar") && brief.contains("Do not ask to send your own report on the phone"))
+        check(
+            "later turns keep the same report rule",
+            note.contains("Address your final report directly to Omar") && note.contains("Do not ask to send your own report on the phone"))
+        check(
+            "real sends and posts still need Omar's yes",
+            note.contains("Ask first before actually sending a message or email as Omar, posting, spending or deleting"))
+        h.title = "Diagnose skill test run"
+        h.reply = "The three reported failures pass. The full run passed 6 of 6."
+        check(
+            "the completed report goes to Omar as a result, not a yes request",
+            PhoneTags.report(h)?.text == "Diagnose skill test run is done.\n\nThe three reported failures pass. The full run passed 6 of 6."
+                && PhoneTags.report(h)?.choices.isEmpty == true)
+        h.title = "Hotels"
         h.state = "needsYes"
         h.reply = "Book the Auberge?\n[choices: Book it | Not now]"
         let ask = PhoneTags.report(h)

@@ -111,6 +111,15 @@ enum HelperCheck {
         nestedTags(check)
         spanTags(check)
         phoneTags(check)  // PhoneTagsCheck.swift: helper lines in a phone-chat reply
+        // Red-first: the old text-only relay said a nonexistent PDF was delivered and printed its Mac path.
+        var leaked: [String] = []
+        Messenger.standIn = { _, text, _ in leaked.append(text) }
+        let phantom = "Finished.\nMEDIA: /missing/One file.pdf"
+        check(
+            "a missing file is not reported delivered",
+            !Messenger.send(phantom, to: Messenger.botChat + ":4242")
+                && !leaked.joined().contains("/missing/") && !leaked.joined().contains("Finished."))
+        Messenger.standIn = nil
         scope(check)  // ScopeCheckCheck.swift: the instruction check on the Dec 7 jobs
         postScope(check)  // PostScopeCheck.swift: a yes to post covers only the message it answered (Dec 15)
 

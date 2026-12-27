@@ -148,10 +148,10 @@ extension HelperCheck {
             brief.contains("Address your final report directly to Omar") && brief.contains("Do not ask to send your own report on the phone"))
         check(
             "later turns keep the same report rule",
-            note.contains("Address your final report directly to Omar") && note.contains("Do not ask to send your own report on the phone"))
+            note.contains("Address your final report directly to the person") && note.contains("Do not ask to send your own report on the phone"))
         check(
             "real sends and posts still need Omar's yes",
-            note.contains("Ask first before actually sending a message or email as Omar, posting, spending or deleting"))
+            note.contains("Ask first before actually sending a message or email as the person, posting, spending or deleting"))
         h.title = "Diagnose skill test run"
         h.reply = "The three reported failures pass. The full run passed 6 of 6."
         check(

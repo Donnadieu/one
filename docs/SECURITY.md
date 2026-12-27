@@ -475,7 +475,13 @@ phone chat (never One's own chat, helpers, sub-helpers or routines) and only wri
 One acts on each reply once (`one-phone/acted.json`, 24 hours) through the same `Model.actOn` its own chat uses, so a
 helper started from the phone has the same rules as any other (asks before sending, posting, spending or deleting).
 Results go back with `Messenger.send` to that same chat only (the gateway's own chat id for the reply); a test copy
-never reaches the Bot API (`Messenger.standIn`).
+never reaches the Bot API (`Messenger.standIn`). File reports use `PhoneFiles.prepare` before any text is sent:
+explicit `MEDIA:` lines or standalone paths are resolved, restricted to readable regular non-sensitive files and
+uploaded as documents to that exact chat. The upload counts only when the API returns `ok`, a message ID, the
+matching chat ID and a document file ID. Missing, denied and failed files send a path-free failure line instead of
+any success claim; `phoneTold` advances only on confirmed delivery. The test API is a stand-in and never sends a file.
+Direct gateway replies and cron deliveries continue using Hermes's native media extractor/validation and its
+`send_document` transport, not this out-of-band One relay.
 
 In the Telegram chat the same plugin turns a reply's last-line `[choices: …]` into inline buttons. A tap only ever
 becomes the person's own message text from that chat (exactly what typing it does, through the gateway's normal

@@ -59,6 +59,21 @@ YES = re.compile(r"^\W*(yes|yeah|yep|yup|ok|okay|sure|go( ahead)?|do it|approved
 NO = re.compile(r"^\W*(no\b|nope|nah\b|not now|not yet|don'?t|do not|stop|wait|hold (on|off)|cancel|never|skip)", re.I)
 
 
+def _load_cap() -> Any:
+    """cap.py, next to this file: the 24-hour caps. Missing or broken: no cap, never a broken call."""
+    try:
+        import importlib.util as u
+        spec = u.spec_from_file_location("one_guard_cap", str(Path(__file__).with_name("cap.py")))
+        m = u.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+    except Exception:
+        return None
+
+
+CAP = _load_cap()
+
+
 # MARK: places
 
 def _home() -> Path:
@@ -482,10 +497,11 @@ def sent_message(e: dict, at: float, unknown: bool, code: str) -> str:
 
 
 def check(tool: str, args: dict, sid: str, log: Callable, segments: Callable, tokens: Callable, start: Callable) -> Optional[dict]:
-    """pre_tool_call: a block for a send, post, spend or delete without his yes to it; else None."""
+    """pre_tool_call: a block for a send, post, spend or delete without his yes to it, or past a 24-hour cap; else None."""
     e = effect(tool, args, segments, tokens, start)
-    if not e:
-        return None
+    stop = CAP.check(tool, sid, bool(e and e["kind"] == "money"), log) if CAP else None
+    if stop or not e:
+        return stop
     now = time.time()
     key = key_of(e)
     held = _hold(e, key, sid, now)
@@ -501,7 +517,7 @@ def check(tool: str, args: dict, sid: str, log: Callable, segments: Callable, to
     u = _used()
     u.add(yid)
     _set_used(u)
-    _append(_state() / "ledger.jsonl", {"key": key, "state": "sending", "at": now, "session": sid, "what": e["what"],
+    _append(_state() / "ledger.jsonl", {"key": key, "state": "sending", "at": now, "session": sid, "kind": e["kind"], "what": e["what"],
                                         "text": e["text"][:300], "targets": e["targets"][:5], "yes": yid})
     _let[(sid, key)] = yid
     log(f"checkpoint: let {tool} through (session {sid or '?'}): {e['what']}: his yes {yid} ({key})")
@@ -540,7 +556,7 @@ def after(tool_name: str = "", args: Any = None, session_id: str = "", status: A
         _append(_state() / "ledger.jsonl", {"key": key, "state": "failed", "at": time.time(), "session": session_id})
         return
     _append(_state() / "ledger.jsonl", {"key": key, "state": "sent", "at": time.time(), "session": session_id,
-                                        "what": e["what"], "text": e["text"][:300], "targets": e["targets"][:5]})
+                                        "kind": e["kind"], "what": e["what"], "text": e["text"][:300], "targets": e["targets"][:5]})
     try:
         (_state() / "held" / f"{key}.json").unlink()
     except Exception:

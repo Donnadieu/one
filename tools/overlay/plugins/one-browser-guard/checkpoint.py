@@ -59,11 +59,11 @@ YES = re.compile(r"^\W*(yes|yeah|yep|yup|ok|okay|sure|go( ahead)?|do it|approved
 NO = re.compile(r"^\W*(no\b|nope|nah\b|not now|not yet|don'?t|do not|stop|wait|hold (on|off)|cancel|never|skip)", re.I)
 
 
-def _load_cap() -> Any:
-    """cap.py, next to this file: the 24-hour caps. Missing or broken: no cap, never a broken call."""
+def _load_cap(name: str = "cap") -> Any:
+    """A sibling module (cap.py: the 24-hour caps; standing.py: standing notes). Missing or broken: none, never a broken call."""
     try:
         import importlib.util as u
-        spec = u.spec_from_file_location("one_guard_cap", str(Path(__file__).with_name("cap.py")))
+        spec = u.spec_from_file_location(f"one_guard_{name}", str(Path(__file__).with_name(f"{name}.py")))
         m = u.module_from_spec(spec)
         spec.loader.exec_module(m)
         return m
@@ -71,7 +71,7 @@ def _load_cap() -> Any:
         return None
 
 
-CAP = _load_cap()
+CAP, STANDING = _load_cap(), _load_cap("standing")
 
 
 # MARK: places
@@ -500,6 +500,7 @@ def check(tool: str, args: dict, sid: str, log: Callable, segments: Callable, to
     """pre_tool_call: a block for a send, post, spend or delete without his yes to it, or past a 24-hour cap; else None."""
     e = effect(tool, args, segments, tokens, start)
     stop = CAP.check(tool, sid, bool(e and e["kind"] == "money"), log) if CAP else None
+    stop = stop or (STANDING.check(tool, args, sid, lambda: his_words(_chain(sid)), log, segments, tokens) if STANDING else None)
     if stop or not e:
         return stop
     now = time.time()
@@ -542,6 +543,8 @@ def after(tool_name: str = "", args: Any = None, session_id: str = "", status: A
     """post_tool_call: what went out is written down (sent), or the yes is freed for one more try (failed)."""
     if not isinstance(args, dict) or not segments:
         return
+    if STANDING:
+        STANDING.after(tool_name, args, session_id, result)
     e = effect(tool_name, args, segments, tokens, start)
     if not e:
         return
@@ -574,3 +577,23 @@ def hook(inner: Any, log: Any, **tools: Any) -> Any:
                 log(f"checkpoint record error: {e}")
         return None
     return run
+
+
+def loaded() -> None:
+    """The engine says which of its safety parts it loaded (`one-checkpoint/loaded.json`), each time it starts. One reads
+    it and names a part that isn't there in its heartbeat, so a broken one reaches his phone (Heartbeat.swift)."""
+    try:
+        d = _state()
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = d / f".loaded-{os.getpid()}"
+        with tmp.open("w", encoding="utf-8") as h:
+            json.dump({"at": time.time(), "pid": os.getpid(), "checkpoint": True, "cap": CAP is not None,
+                       "standing": STANDING is not None}, h)
+            h.flush()
+            os.fsync(h.fileno())
+        os.replace(tmp, d / "loaded.json")
+    except Exception:
+        pass
+
+
+loaded()

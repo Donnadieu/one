@@ -94,7 +94,7 @@ extension RememberRun {
             return 1
         }
         let raw = Remember.parse(reply)
-        let kept = Remember.screen(raw, rooms: rooms, proposed: Remember.load().facts) { text, key in
+        let kept = Remember.screen(raw, rooms: rooms, proposed: Remember.load().facts, said: chat.filter(\.me).map(\.text)) { text, key in
             rooms.first { $0.key == key }.map { inBrain(text, $0) } ?? false
         }
         print("\(chat.filter(\.me).count) of his messages read; the AI found \(raw.count), \(kept.count) kept.")

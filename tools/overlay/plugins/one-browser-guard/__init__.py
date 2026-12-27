@@ -874,7 +874,7 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
         return None
 
 
-on_pre_llm_call = LIMITS.heard if LIMITS else None
+on_pre_llm_call = CHECKPOINT.STANDING.turn(LIMITS.heard if LIMITS else None) if CHECKPOINT and CHECKPOINT.STANDING else (LIMITS.heard if LIMITS else None)
 
 
 def on_transform_tool_result(**kw: Any):
@@ -894,5 +894,5 @@ def register(ctx) -> None:
     ctx.register_hook("post_tool_call", on_post_tool_call)
     ctx.register_hook("on_session_end", on_session_end)
     ctx.register_hook("post_api_request", CHECKPOINT.CAP.on_api) if CHECKPOINT and CHECKPOINT.CAP else None  # cap.py
-    if LIMITS:
-        ctx.register_hook("pre_llm_call", LIMITS.heard)
+    if on_pre_llm_call:
+        ctx.register_hook("pre_llm_call", on_pre_llm_call)

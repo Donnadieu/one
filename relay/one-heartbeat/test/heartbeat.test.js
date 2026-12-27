@@ -127,3 +127,32 @@ test("a failed Telegram send is tried again on the next check", async () => {
   await tick(env);
   assert.equal(sent.length, 1);
 });
+
+test("a safety part that stops working is told once, by name, and once when it's fixed", async () => {
+  // The design review's gap 10: Dec 15, a safety hook was off for 3 releases and nobody heard.
+  const { env, sent } = world();
+  await beat(env);
+  await beat(env, { guards: ["goals overlay"] });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /goals overlay/);
+  assert.match(sent[0], /safety/);
+  await beat(env, { guards: ["goals overlay"] });
+  env.clock += 5 * min;
+  await tick(env);
+  assert.equal(sent.length, 1, "not again while it stays broken");
+  await beat(env, { guards: ["goals overlay", "the send and post checkpoint"] });
+  assert.equal(sent.length, 2, "a second part breaking is news");
+  assert.match(sent[1], /checkpoint/);
+  await beat(env, { guards: [] });
+  assert.equal(sent.length, 3);
+  assert.match(sent[2], /working again/);
+  await beat(env, { guards: [] });
+  assert.equal(sent.length, 3);
+});
+
+test("guards from an older One (no field) are never read as broken", async () => {
+  const { env, sent } = world();
+  await beat(env, { guards: undefined });
+  await beat(env, { guards: "nope" });
+  assert.deepEqual(sent, []);
+});

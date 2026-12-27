@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-ACTED = ["helper", "tell-helper", "stop-helper", "done-helper", "close-helper"]
+ACTED = ["helper", "tell-helper", "stop-helper", "done-helper", "close-helper",
+         "kill-helper", "resume-helper", "restart-helper", "delete-helper", "status-helper"]
 HIDDEN = ACTED + ["job-kind", "learned"]
 RECEIPT = "↳"
 MAX_CHOICES = 4  # Choices.split keeps 4
@@ -148,6 +149,7 @@ def plain_line(text: str) -> str:
     tells = [_title(h["body"]) for h in hs if h["tag"] == "tell-helper"]
     stops = [_title(h["body"]) for h in hs if h["tag"] == "stop-helper"]
     clears = [_title(h["body"]) for h in hs if h["tag"] in ("done-helper", "close-helper")]
+    status = [_title(h["body"]) for h in hs if h["tag"] == "status-helper"]
     parts = []
     if jobs:
         parts.append("On it: I sent a helper for " + ", ".join(jobs) + ". I'll message you here when it's done.")
@@ -157,6 +159,8 @@ def plain_line(text: str) -> str:
         parts.append("Cleared " + ", ".join(clears) + ".")
     if tells:
         parts.append("Passed that on to " + ", ".join(tells) + ".")
+    if status:
+        parts.append("Checking " + ", ".join(status) + ".")
     return " ".join(parts) or "Done."
 
 
@@ -174,6 +178,12 @@ def receipts(text: str) -> list[str]:
             line = f"{RECEIPT} Passed on to {name}"
         elif h["tag"] == "stop-helper":
             line = f"{RECEIPT} Stopping {name}"
+        elif h["tag"] == "kill-helper":
+            line = f"{RECEIPT} Stopping {name}"
+        elif h["tag"] in ("resume-helper", "restart-helper"):
+            line = f"{RECEIPT} Picking up {name}"
+        elif h["tag"] == "status-helper":
+            line = ""  # One sends the actual status; a receipt would be a second, empty answer.
         else:
             line = f"{RECEIPT} Clearing {name}"
         if line and line not in out:

@@ -506,6 +506,12 @@ def deliver(text: Any, platform: Any) -> Any:
 _DELIVER_MARK = "_one_phone_delivery"
 
 
+def install_final_only() -> bool:
+    from .final_only import install
+
+    return install(_platform, _hand_over, hits, ACTED, _log)
+
+
 def install_delivery() -> bool:
     """Wraps the gateway's last step before a reply is sent (gateway/run.py, imported by name at each call) once, so
     the cut and the receipts reach the phone but never the saved chat. Only the gateway that is already running: never
@@ -856,6 +862,7 @@ async def pre_gateway_dispatch(event: Any = None, gateway: Any = None, **_: Any)
     try:
         install_admission()
         install_delivery()
+        install_final_only()
         admissible(event)
     except Exception as e:
         _log(f"couldn't check a phone message: {e}")
@@ -882,6 +889,7 @@ async def pre_gateway_dispatch(event: Any = None, gateway: Any = None, **_: Any)
 def register(ctx) -> None:
     with contextlib.suppress(Exception):
         install_delivery()  # the gateway itself (never One's own chat): wrap its send step now
+        install_final_only()  # before a phone turn can create its stream consumer
     ctx.register_hook("transform_llm_output", transform_llm_output)
     ctx.register_hook("pre_llm_call", pre_llm_call)
     ctx.register_hook("pre_gateway_dispatch", pre_gateway_dispatch)

@@ -48,5 +48,10 @@
   "name": "a helper line in another case, between two paragraphs",
   "reply": "On it.\n\n[Helper: Movie times | Showtimes at the Ritz tonight.]\n\nBack soon.",
   "shown": "On it.\n\nBack soon."
+ },
+ {
+  "name": "a phone status line is hidden while One gets the title",
+  "reply": "I'll check the Legit Kits helper's status.\n\n[status-helper: Legit Kits story]",
+  "shown": "I'll check the Legit Kits helper's status."
  }
 ]

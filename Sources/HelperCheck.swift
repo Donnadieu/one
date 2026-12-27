@@ -120,6 +120,7 @@ enum HelperCheck {
             !Messenger.send(phantom, to: Messenger.botChat + ":4242")
                 && !leaked.joined().contains("/missing/") && !leaked.joined().contains("Finished."))
         Messenger.standIn = nil
+        phoneFiles(check)  // PhoneFilesCheck.swift: reports attach files before claiming delivery
         scope(check)  // ScopeCheckCheck.swift: the instruction check on the Dec 7 jobs
         postScope(check)  // PostScopeCheck.swift: a yes to post covers only the message it answered (Dec 15)
 

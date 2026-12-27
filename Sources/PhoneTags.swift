@@ -26,6 +26,7 @@ struct PhoneReply: Codable {
 
 enum PhoneTags {
     static let plugin = "one-phone-tags"
+    @MainActor static var sending: Set<UUID> = []  // in-flight reports can't start twice
     static var dir: URL { Env.hermesHome.appendingPathComponent("one-phone", isDirectory: true) }
     static var inbox: URL { dir.appendingPathComponent("inbox", isDirectory: true) }
     static var actedFile: URL { dir.appendingPathComponent("acted.json") }
@@ -61,10 +62,17 @@ enum PhoneTags {
     /// buttons. nil when there's nothing to say (still working, picked back up, stopped on purpose).
     static func report(_ h: Helper) -> (text: String, choices: [String])? {
         let parts = Choices.split(Helpers.strip(h.reply))
-        var body = parts.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Keep every file directive even when a long result is shortened for the phone. A MEDIA
+        // path isn't prose: Messenger validates/uploads it and never puts it in a text message.
+        let original = parts.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let directives = original.components(separatedBy: "\n").filter {
+            let line = $0.trimmingCharacters(in: .whitespaces)
+            return line.range(of: #"^MEDIA:\s*(?:/|~/)"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        var body = original.components(separatedBy: "\n").filter { !directives.contains($0) }.joined(separator: "\n")
         let long = body.count > maxResult
         if long { body = String(body.prefix(maxResult)).trimmingCharacters(in: .whitespacesAndNewlines) + "…" }
-        let said = body.isEmpty ? "" : "\n\n" + body
+        let said = (body.isEmpty ? "" : "\n\n" + body) + (directives.isEmpty ? "" : "\n" + directives.joined(separator: "\n"))
         let more = long ? "\n\nThe whole report is under Ready for you on your Mac." : ""
         switch h.state {
         case "done":
@@ -145,10 +153,20 @@ extension Model {
     func phoneDone(_ id: UUID) {
         guard let h = helpers.first(where: { $0.id == id }), let from = h.phone, let r = PhoneTags.report(h) else { return }
         let mark = PhoneTags.mark(h, r.text)
-        guard h.phoneTold != mark else { return }
-        update(id) { $0.phoneTold = mark }
-        sendPhone(r.text, to: from, choices: r.choices)
-        writePhoneNews()
+        guard h.phoneTold != mark, !PhoneTags.sending.contains(id) else { return }
+        PhoneTags.sending.insert(id)
+        Task.detached {
+            let delivered = Messenger.send(r.text, to: from, choices: r.choices)
+            await MainActor.run {
+                PhoneTags.sending.remove(id)
+                if delivered {
+                    self.update(id) { $0.phoneTold = mark }
+                } else {
+                    PhoneTags.log("file or result not confirmed in the phone chat; result not marked delivered")
+                }
+                self.writePhoneNews()
+            }
+        }
     }
 
     func sendPhone(_ text: String, to origin: String, choices: [String] = []) {

@@ -3,6 +3,35 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Context as a budget: each kind of addition has its cap, and the phone chat stops repeating itself (0.9.203, Dec 27 2026)
+
+The design review's row 5. Measured Dec 27 2026 from the engine's own store, over 7 days:
+- **Phone turns:** a median 908 characters typed, plus about 3,800 added by One on every turn. That was the same
+  811-character phone rule each time, and the same news (helpers' status, the "worth remembering" list).
+- **History:** one phone chat's live history held 12 copies of the rule, 46,033 characters.
+
+**Picked:** the phone plugin sends its rule only when the chat's history doesn't carry it: on the first turn, and
+again after a shortening drops it. It sends its news only when the news changed. Replayed on that chat's last 30
+turns, One's additions went from 114,798 characters to 22,077 (81% less).
+
+**The budget, one line per kind of addition:**
+
+| What One adds | Its cap | Kept by |
+|---|---|---|
+| App notes, a chat's first turn | 10,000 characters | `PromptSizeCheck` |
+| App notes, a later turn | 3,000, and never the same block again | `PromptSizeCheck`, `NoteCache` |
+| Phone rule | once per chat history | `phone-tags-check` 6b |
+| Phone news | 3,000, and only when it changed | `NEWS_MAX`, `phone-tags-check` 6b |
+| A bot's soul, on its routine's first turn | 4,000 | `one-souls` `CAP`, `souls-check` |
+| Decisions, after a shortening | 5,000, once | `decisions.py` `CAP`, `decisions-check` |
+| A lost chat's recap | 6,000 for the earlier part, plus the last 12 messages | `ChatRecap.earlierCap`, `HelperWorkCheck` |
+| Memory and profile (engine) | 2,200 and 1,375 | the engine's memory tool |
+| One tool's output (engine) | pruned past 48k tokens | `EngineCompaction` |
+| The whole chat (engine) | shortened at 250k tokens | `EngineCompaction` |
+
+**Rejected:** one total cap per turn across plugins. Each plugin can't see the others' additions, and a per-kind
+cap names who to fix.
+
 ## Decisions and their reasons outlive every shortening of a chat (0.9.203, Dec 27 2026)
 
 The design review's row 12 (compaction with reasons). The engine's summary of a shortened chat has "Key

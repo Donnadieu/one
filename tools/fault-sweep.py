@@ -40,12 +40,13 @@ def say_yes():
         c.execute("insert or ignore into sessions (id, source) values (?, 'telegram')", (SID,))
         now = time.time()
         c.execute("insert into messages (session_id, role, content, timestamp, platform_message_id) values (?, 'assistant', ?, ?, '')",
-                  (SID, "Post 'Cut anywhere, out once.'?", now - 1))
+                  (SID, "Post 'Cut anywhere, out once.'?", now - 0.02))
         c.execute("insert into messages (session_id, role, content, timestamp, platform_message_id) values (?, 'user', 'yes', ?, 'm1')", (SID, now))
         c.commit()
     else:
+        T = time.time()  # with its fraction: his yes comes just after the hold
         with (tmp / "guard" / "heard" / "heard.jsonl").open("a") as h:
-            h.write(json.dumps({"helper": "FS-1", "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "words": "Yes, do it",
+            h.write(json.dumps({"helper": "FS-1", "at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(T)) + f".{int(T % 1 * 1e6):06d}Z", "words": "Yes, do it",
                                 "no": False, "mid": "one-chat:9", "covers": ["money"],
                                 "re": "Can I make 'a song cut anywhere'? It costs 60 credits. [choices: Yes, do it | No]"}) + "\n")
 
@@ -65,7 +66,7 @@ if phase == "first":
     first = attempt()
     if first != "held: no yes":
         print("WENT WITHOUT A YES"); sys.exit(3)
-    time.sleep(1.1); say_yes(); time.sleep(0.05)
+    time.sleep(0.05); say_yes(); time.sleep(0.05)  # the ask, then his yes, both after the hold
     print(attempt())
 else:
     print(attempt())

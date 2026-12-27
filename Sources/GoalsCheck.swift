@@ -149,6 +149,19 @@ enum GoalsCheck {
         check(
             "the ceiling is said as the most a goal can run",
             Goals.endNote(top).contains("the most a goal can run") && Goals.endNote(top).contains("270/282"))
+        // Dec 27 2026: a due date and an expiry (one_goal_progress.py), each said once, plainly.
+        let due = GoalLive(
+            goal: "Book the hotel, by 2026-12-30", status: "paused", turns: 4, max: 20, verdict: "continue",
+            reason: "past due: it was due 2026-12-30, and it isn't done yet")
+        check(
+            "a goal past its due date says so, and how to keep going",
+            !due.stalled && Goals.statusWords(due).hasPrefix("Paused, it was due 2026-12-30, and it isn't done yet")
+                && Goals.endNote(due).contains("it was due 2026-12-30") && Goals.endNote(due).contains("/goal resume"))
+        let expired = GoalLive(
+            goal: "x", status: "paused", turns: 40, max: 60, reason: "expired: running 14 days (it stops every 14)", done: 3, total: 9)
+        check(
+            "a goal past its days says so, with the count",
+            Goals.endNote(expired).contains("running 14 days (it stops every 14) (3/9 done)"))
 
         // Progress, as the engine's goal loop keeps it beside the goal (one_goal_progress.py).
         let goalRow = #"{"goal": "Build", "status": "active", "turns_used": 33, "max_turns": 40, "created_at": 1793936227.5}"#

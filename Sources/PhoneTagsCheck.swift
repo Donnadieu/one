@@ -159,6 +159,21 @@ extension HelperCheck {
             PhoneTags.report(h)?.text == "Diagnose skill test run is done.\n\nThe three reported failures pass. The full run passed 6 of 6."
                 && PhoneTags.report(h)?.choices.isEmpty == true)
         h.title = "Hotels"
+        // One's phone helper route is PhoneTags.report -> Messenger.send -> the Bot API.
+        // A real-shaped report goes through that same path without contacting Omar's chat.
+        h.reply = "**Legit Kits** sells patterns. ([source](https://example.com/story?via=one&part=(2)))"
+        let fixture = PhoneTags.report(h)?.text ?? ""
+        var shown = ""
+        Messenger.standIn = { _, text, _ in shown = text }
+        let sent = Messenger.send(fixture, to: "\(Messenger.botChat):4242")
+        Messenger.standIn = nil
+        check(
+            "helper completion renders without Markdown on the actual sending path",
+            sent
+                && shown.contains("<b>Legit Kits</b>")
+                && shown.contains("<a href=\"https://example.com/story?via=one&amp;part=(2)\">source</a>")
+                && !shown.contains("**") && !shown.contains("[source]("))
+        h.reply = "The Auberge at $189 a night.\n[learned: x]"
         h.state = "needsYes"
         h.reply = "Book the Auberge?\n[choices: Book it | Not now]"
         let ask = PhoneTags.report(h)

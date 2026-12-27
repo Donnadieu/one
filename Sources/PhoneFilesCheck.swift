@@ -35,9 +35,11 @@ extension HelperCheck {
         }
         sent = []
         uploaded = []
-        check("a file with spaces stays whole", PhoneFiles.prepare("MEDIA: \(file.path)").files == [file])
+        check("a file with spaces stays whole", PhoneFiles.prepare("MEDIA: \(file.path)").files == [file.resolvingSymlinksInPath()])
         let inline = PhoneFiles.prepare("Here is the plan. MEDIA: \(file.path)")
-        check("an inline directive attaches without exposing its location", inline.files == [file] && !inline.text.contains(file.path))
+        check(
+            "an inline directive attaches without exposing its location",
+            inline.files == [file.resolvingSymlinksInPath()] && !inline.text.contains(file.path))
         check("a promise without a file cannot count as delivered", PhoneFiles.prepare("I sent the PDF file.").missing)
         sent = []
         check(
@@ -47,7 +49,9 @@ extension HelperCheck {
         var h = Helper(title: "Plan", task: "Make a plan", sid: "s", state: "done", line: "Done")
         h.reply = String(repeating: "text ", count: 900) + "\nMEDIA: \(file.path)"
         let long = PhoneTags.report(h)?.text ?? ""
-        check("a long helper result keeps its file directive", long.contains("MEDIA: \(file.path)") && PhoneFiles.prepare(long).files == [file])
+        check(
+            "a long helper result keeps its file directive",
+            long.contains("MEDIA: \(file.path)") && PhoneFiles.prepare(long).files == [file.resolvingSymlinksInPath()])
         check(
             "a missing file never reports delivery",
             !Messenger.send("Done.\nMEDIA: /missing/One file.pdf", to: origin)

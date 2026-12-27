@@ -234,7 +234,8 @@ extension Messenger {
             GatewayGuard.log("phone chat: One can't message \(p.first ?? "that chat") itself")
             return false
         }
-        guard let chat = p.count > 1 && !p[1].isEmpty ? p[1] : envValue("TELEGRAM_HOME_CHANNEL") else { return false }
+        let chat = p.count > 1 && !p[1].isEmpty ? p[1] : (envValue("TELEGRAM_HOME_CHANNEL") ?? (standIn == nil ? nil : "test"))
+        guard let chat else { return false }
         let prepared = PhoneFiles.prepare(text)
         func message(_ words: String, choices: [String] = []) -> Bool {
             if let s = standIn {

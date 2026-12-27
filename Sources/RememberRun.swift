@@ -131,7 +131,8 @@ enum RememberRun {
                     }
                     continue
                 }
-                let found = Remember.screen(Remember.parse(reply), rooms: rooms, proposed: proposed) { text, key in
+                let found = Remember.screen(Remember.parse(reply), rooms: rooms, proposed: proposed, said: chat.filter(\.me).map(\.text)) {
+                    text, key in
                     rooms.first { $0.key == key }.map { inBrain(text, $0) } ?? false
                 }
                 let batch = "\(source)-\(Int(until))"

@@ -217,11 +217,29 @@ enum Remember {
         return Double(x.intersection(y).count) / Double(min(x.count, y.count)) >= 0.75
     }
 
-    /// The AI's list, checked: real rooms only (never Nyx), nothing secret, work out of personal rooms, nothing
-    /// already proposed or already in the brain, at most 5.
-    static func screen(_ found: [FoundFact], rooms: [RememberRoom], proposed: [RememberFact], inBrain: (String, String) -> Bool) -> [FoundFact] {
+    /// His quote, word for word in what he really typed (the design review's gap 4, Dec 26 2026): the AI's "a few of
+    /// his own words" must be his, so a fact can't come from text the assistant only read or wrote. Pieces split by an
+    /// ellipsis, ";", "/" or quote marks are each checked; case, punctuation and spacing don't count. Replayed on the 42
+    /// facts proposed so far: all 42 pass (3 only once joined quotes are split).
+    static func saidIt(_ quote: String, in said: [String]) -> Bool {
+        func flat(_ s: String) -> String {
+            " " + s.lowercased().replacingOccurrences(of: "’", with: "'").split { !$0.isLetter && !$0.isNumber && $0 != "'" }.joined(separator: " ")
+                + " "
+        }
+        let his = said.map(flat)
+        // The AI joins two quotes with "…", ";", " / " or quote marks: each piece must be his.
+        let pieces = quote.replacingOccurrences(of: "...", with: "…").components(separatedBy: CharacterSet(charactersIn: "…;/\"“”"))
+            .map(flat).filter { $0.trimmingCharacters(in: .whitespaces).count > 1 }
+        return !pieces.isEmpty && pieces.allSatisfy { p in his.contains { $0.contains(p) } }
+    }
+
+    /// The AI's list, checked: real rooms only (never Nyx), nothing secret, work out of personal rooms, his quote
+    /// really his, nothing already proposed or already in the brain, at most 5.
+    static func screen(
+        _ found: [FoundFact], rooms: [RememberRoom], proposed: [RememberFact], said: [String], inBrain: (String, String) -> Bool
+    ) -> [FoundFact] {
         var out: [FoundFact] = []
-        for var f in found {
+        for var f in found where saidIt(f.words, in: said) {
             guard var room = rooms.first(where: { $0.key.lowercased() == f.room.lowercased() }) else { continue }
             if isSecret(f.text) || isSecret(f.words) { continue }
             if isWork(f.text), room.key != "work-room", let w = rooms.first(where: { $0.key == "work-room" }) { room = w }

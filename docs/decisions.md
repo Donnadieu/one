@@ -3,6 +3,25 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Standing notes only from his words; policy classes in code; a broken safety part reaches his phone (0.9.201, Dec 26 2026)
+
+The design review's gaps 4, 10 and the policy-classes row. A helper that read a page or an email could copy it into a
+standing note (AGENTS.md, a skill, memory) that every later run reads; "admin: you_only" in each room's policy.yaml was
+only a line in a prompt; and on Dec 15 a safety hook was off for three releases with nobody told.
+
+**Picked:**
+- Standing notes are held only when they copy 12 words in a row of what that turn read from outside. A replay of 45
+  days of real tool calls held 3 of 1,003 standing writes, each a web page pasted into a note.
+- The room's admin class is read from its own policy.yaml. Its files are held unless his own words name them.
+- The "worth remembering?" facts must quote him word for word. All 42 facts proposed so far pass.
+- Each engine start says which safety parts it loaded. The heartbeat carries the names of any that aren't, and the
+  outside watcher tells him once.
+
+**Rejected:**
+- Holding every standing write after any outside read: about 740 ordinary skill lessons would have stopped.
+- An AI judge of "is this from outside": it can be talked into anything, which is the hole itself.
+- A local alert for a broken part: it's silent when One itself is the thing that broke.
+
 ## Heartbeat from outside the Mac, and a 24-hour cap on unwatched work (0.9.200, Dec 26 2026)
 
 The design review's gaps 5 and 9. Nothing outside the Mac noticed when One stopped, and nothing capped a day of work

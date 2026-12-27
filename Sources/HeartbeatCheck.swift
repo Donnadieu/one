@@ -27,5 +27,43 @@ enum HeartbeatCheck {
             !body.contains(key) && body.contains("\"routinesAge\":599") && body.contains("\"engine\":false"))
         check("heartbeat: Cloudflare sees a named agent", r?.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("One/0.9.200") == true)
         check("heartbeat: not set up on a fresh One, so nothing is sent", Heartbeat.setup() == nil)
+        // A safety part that isn't working is named in the beat, so it reaches his phone (gap 10).
+        let plug = dir.appendingPathComponent("plugin")
+        try? FileManager.default.createDirectory(at: plug, withIntermediateDirectories: true)
+        let loaded = dir.appendingPathComponent("loaded.json")
+        let on = "plugins:\n  enabled:\n  - one-browser-guard\n"
+        let fine = "human-step overlay ok\ngoals overlay ok"
+        check(
+            "heartbeat: no checkpoint file is named",
+            Heartbeat.broken(hooks: fine, config: on, plugin: plug, loaded: loaded).contains { $0.contains("not installed") })
+        FileManager.default.createFile(atPath: plug.appendingPathComponent("checkpoint.py").path, contents: Data("x".utf8))
+        let put = Date()
+        check(
+            "heartbeat: just put in, not loaded yet: not named for 15 minutes",
+            Heartbeat.broken(hooks: fine, config: on, plugin: plug, loaded: loaded, now: put).isEmpty)
+        check(
+            "heartbeat: still not loaded 20 minutes later is named",
+            Heartbeat.broken(hooks: fine, config: on, plugin: plug, loaded: loaded, now: put + 1200) == [
+                "the send and post checkpoint (the engine hasn't loaded it)"
+            ])
+        try? #"{"at": \#(put.timeIntervalSince1970 + 5), "checkpoint": true, "cap": true, "standing": false}"#.write(
+            to: loaded, atomically: true, encoding: .utf8)
+        check(
+            "heartbeat: a part the engine didn't load is named",
+            Heartbeat.broken(hooks: fine, config: on, plugin: plug, loaded: loaded) == ["the standing-notes guard"])
+        try? #"{"at": \#(put.timeIntervalSince1970 + 5), "checkpoint": true, "cap": true, "standing": true}"#.write(
+            to: loaded, atomically: true, encoding: .utf8)
+        check("heartbeat: all loaded, nothing named", Heartbeat.broken(hooks: fine, config: on, plugin: plug, loaded: loaded).isEmpty)
+        check(
+            "heartbeat: a hook that didn't go in is named (Dec 15: goals ran 3 releases without theirs)",
+            Heartbeat.broken(hooks: "human-step overlay ok\ngoals overlay failed", config: on, plugin: plug, loaded: loaded) == ["goals overlay"])
+        check(
+            "heartbeat: the guard plugin turned off is named",
+            Heartbeat.broken(hooks: fine, config: "plugins: {}\n", plugin: plug, loaded: loaded).count == 1)
+        let withG = Heartbeat.request(
+            .init(url: "https://w.example", key: key), Heartbeat.Beat(version: "1", engine: true, routinesAge: nil, guards: ["goals overlay"]))
+        check(
+            "heartbeat: the broken parts ride in the beat",
+            withG?.httpBody.flatMap { String(data: $0, encoding: .utf8) }?.contains("goals overlay") == true)
     }
 }

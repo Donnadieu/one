@@ -19,6 +19,7 @@ enum Heartbeat {
         var version: String
         var engine: Bool
         var routinesAge: Int?
+        var guards: [String] = []
     }
     static let every: TimeInterval = 5 * 60
     static var file: URL { Env.support.appendingPathComponent("heartbeat.json") }
@@ -40,8 +41,35 @@ enum Heartbeat {
         return max(0, Int(now.timeIntervalSince1970 - t))
     }
 
-    static func beat(version: String, engine: Bool, now: Date = Date(), tick: URL = tickFile) -> Beat {
-        Beat(version: version, engine: engine, routinesAge: routinesAge(now: now, tick: tick))
+    static func beat(version: String, engine: Bool, now: Date = Date(), tick: URL = tickFile, guards: [String] = []) -> Beat {
+        Beat(version: version, engine: engine, routinesAge: routinesAge(now: now, tick: tick), guards: guards)
+    }
+
+    // MARK: Safety parts (the design review's gap 10: Dec 15, a hook was off for 3 releases and nobody heard)
+
+    /// The names of One's safety parts that aren't working: an engine hook that didn't go in (Installer.hooksReport),
+    /// the guard plugin off in the engine's settings, or a part the engine didn't load (its `loaded.json`, written each
+    /// time it starts, older than the part itself 15 minutes after it was put in). Empty when all are fine.
+    static func broken(
+        hooks: String = Installer.lastHooks, config: String? = nil, plugin: URL = BrowserGuard.pluginDir,
+        loaded: URL = Env.hermesHome.appendingPathComponent("one-checkpoint/loaded.json"), now: Date = Date()
+    ) -> [String] {
+        var out = hooks.split(separator: "\n").filter { $0.hasSuffix(" failed") }.map { String($0.dropLast(" failed".count)) }
+        let cfg = config ?? (try? String(contentsOf: Env.hermesHome.appendingPathComponent("config.yaml"), encoding: .utf8)) ?? ""
+        if !cfg.contains("- one-browser-guard") { out.append("the guard plugin (off in the engine's settings)") }
+        let part = plugin.appendingPathComponent("checkpoint.py")
+        guard let put = (try? FileManager.default.attributesOfItem(atPath: part.path))?[.modificationDate] as? Date else {
+            return out + ["the send and post checkpoint (not installed)"]
+        }
+        let rec = (try? Data(contentsOf: loaded)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let at = (rec["at"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? .distantPast
+        if at < put {
+            if now.timeIntervalSince(put) > 15 * 60 { out.append("the send and post checkpoint (the engine hasn't loaded it)") }
+            return out
+        }
+        if rec["cap"] as? Bool != true { out.append("the 24-hour cap") }
+        if rec["standing"] as? Bool != true { out.append("the standing-notes guard") }
+        return out
     }
 
     static func request(_ s: Setup, _ b: Beat) -> URLRequest? {
@@ -68,7 +96,7 @@ enum Heartbeat {
         Task.detached {
             while true {
                 if let s = setup() {
-                    let ok = await send(s, beat(version: version, engine: Engine.shared.running))
+                    let ok = await send(s, beat(version: version, engine: Engine.shared.running, guards: broken()))
                     last = (Date(), ok)
                 }
                 try? await Task.sleep(for: .seconds(every))

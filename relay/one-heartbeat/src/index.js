@@ -5,7 +5,9 @@
 // Every 5 minutes this checks the last beat and sends ONE Telegram message per quiet spell, then one when it's back:
 //   - no beat for QUIET_AFTER: the Mac is asleep, off or offline, or One stopped;
 //   - beats, but routines haven't run for ROUTINES_QUIET_AFTER (One's scheduler stalled);
-//   - beats, but the engine has been down for ENGINE_QUIET_AFTER.
+//   - beats, but the engine has been down for ENGINE_QUIET_AFTER;
+//   - beats, but one of One's safety parts isn't working (`guards`: their names), told once per new broken part, and
+//     once when they all work again (the design review's gap 10: Dec 15, a hook was off for 3 releases unheard).
 // Secrets (never in this repo): BEAT_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (`wrangler secret put`).
 // Tests: `node --test relay/one-heartbeat/test/heartbeat.test.js` (stand-in Telegram and clock; preflight runs them).
 
@@ -97,6 +99,29 @@ async function onBeat(request, env) {
   s.version = String(b.version || "").slice(0, 30);
   s.routinesAge = Number.isFinite(b.routinesAge) ? b.routinesAge : null;
   s.engineDownSince = b.engine === false ? s.engineDownSince || t : 0;
+  if (Array.isArray(b.guards)) {
+    const broken = b.guards.filter((g) => typeof g === "string").map((g) => g.slice(0, 60)).slice(0, 8);
+    const told = Array.isArray(s.guardsTold) ? s.guardsTold : [];
+    const fresh = broken.filter((g) => !told.includes(g));
+    if (fresh.length) {
+      try {
+        await send(env, `One's safety ${broken.length > 1 ? "parts aren't" : "part isn't"} working: ${broken.join(", ")}. ` +
+          "Until it's fixed, what it guards may not wait for you. One tries to put it back each time it starts.");
+        s.guardsTold = broken;
+      } catch {
+        /* tried again on the next beat */
+      }
+    } else if (!broken.length && told.length) {
+      try {
+        await send(env, "One's safety parts are all working again.");
+        s.guardsTold = [];
+      } catch {
+        /* tried again on the next beat */
+      }
+    } else if (told.length) {
+      s.guardsTold = told.filter((g) => broken.includes(g));
+    }
+  }
   await clear(env, s, "quietTold", `One is back (it was quiet for ${span(quietFor)}). Routines pick up from here.`);
   if (s.routinesAge !== null && s.routinesAge * 1000 < ROUTINES_QUIET_AFTER) {
     await clear(env, s, "routinesTold", "One's routines are running again.");

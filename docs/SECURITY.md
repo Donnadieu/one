@@ -480,6 +480,10 @@ explicit `MEDIA:` lines or standalone paths are resolved, restricted to readable
 uploaded as documents to that exact chat. The upload counts only when the API returns `ok`, a message ID, the
 matching chat ID and a document file ID. Missing, denied and failed files send a path-free failure line instead of
 any success claim; `phoneTold` advances only on confirmed delivery. The test API is a stand-in and never sends a file.
+One's own report text is rendered as escaped Bot API HTML (`PhoneMarkup.render`) with HTTP(S)-only link targets,
+complete tags and a visible-length cap. A definite entity-parse refusal alone retries clean plain text; a timeout
+or server error never resends, because the first attempt may have landed. The normal phone-chat and cron paths
+still use Hermes's own Markdown renderer; this protects only One's direct out-of-band send.
 Direct gateway replies and cron deliveries continue using Hermes's native media extractor/validation and its
 `send_document` transport, not this out-of-band One relay.
 

@@ -16,10 +16,17 @@ enum HelperLiveness {
     /// Steps that wait on someone else for as long as it takes.
     static let waits: Set<String> = ["delegate_task", "clarify", "hand_off", "browser_hand_off", "mcp__delegate_task"]
 
-    static func decide(_ p: HelperPulse, now: Date, waitingOnHim: Bool = false, building: Bool = false) -> Act { .fine }  // red-first stand-in
+    static func decide(_ p: HelperPulse, now: Date, waitingOnHim: Bool = false, building: Bool = false) -> Act {
+        if waitingOnHim || building || (p.stepOpen && waits.contains(p.tool)) { return .fine }
+        let quiet = now.timeIntervalSince(p.lastAt)
+        if let n = p.nudgedAt, n >= p.lastAt {
+            return now.timeIntervalSince(n) >= stopAfterNudge ? .stop : .fine
+        }
+        return quiet >= nudgeAfter ? .nudge : .fine
+    }
 
     static func stopLine(_ quiet: TimeInterval) -> String {
-        "No progress"  // red-first stand-in
+        "One stopped it: no progress for \(HelperProgress.dur(quiet)), even after a nudge. Say keep going to pick it back up."
     }
 }
 

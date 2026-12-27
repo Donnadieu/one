@@ -3,6 +3,16 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A helper with no progress is stopped, not only labelled (0.9.202, Dec 26 2026)
+
+The design review's row 22. After 20 quiet minutes One nudges a working helper once (the note his Nudge sends); if
+nothing moves in the next 10, One stops it the way Stop does and says so on its orb. Waiting on him, another build,
+its sub-helpers or its question to him never counts. Replayed on 541 helper conversations: at most 1 would have been
+stopped, and that gap came after its turn had already ended.
+
+**Rejected:** stopping at the 6-minute amber line (tests and builds run that long); stopping without a nudge first
+(a nudge has unstuck helpers before, and costs one turn).
+
 ## A watch checked by its own command; a helper's report held against what ran (0.9.202, Dec 26 2026)
 
 The design review's gaps 6 and 7. Each tick of a "Watch (every 10m):" helper was a full AI turn, even with nothing

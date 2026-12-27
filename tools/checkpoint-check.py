@@ -123,15 +123,20 @@ SONG = "local-song-helper"
 (HELPERS / "AAAA-1111.md").write_text(f"# Visiting Earth song\n\nStarted: Dec 16\nConversation: {SONG}\n")
 gen = {"prompt": "a song about visiting earth", "model": "suno"}
 heard = GUARD / "heard" / "heard.jsonl"
+
+
+def iso(t: float) -> str:  # with its fraction of a second, as the checkpoint reads it: no whole-second waits
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + f".{int(t % 1 * 1e6):06d}Z"
+
 heard.write_text(json.dumps({"helper": "AAAA-1111", "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 5)),
                              "words": "yes make the songs", "no": False, "mid": "one-chat:1", "covers": ["money"],
                              "re": "a song about visiting earth"}) + "\n")
 r = pre("mcp_openart_openart_generate_image", gen, SONG)
 check("OpenArt credits: held even after an earlier yes, until he hears the cost", held(r))
 check("the hold asks for the cost", "cost" in (r or {}).get("message", "").lower())
-time.sleep(1.1)
+time.sleep(0.05)
 with heard.open("a") as h:
-    h.write(json.dumps({"helper": "AAAA-1111", "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time())),
+    h.write(json.dumps({"helper": "AAAA-1111", "at": iso(time.time()),
                         "words": "Yes, do it", "no": False, "mid": "one-chat:2", "covers": ["money"],
                         "re": "Can I make 'a song about visiting earth'? It costs 60 credits. [choices: Yes, do it | No]"}) + "\n")
 check("after his yes in its own chat, that exact spend goes", run("mcp_openart_openart_generate_image", gen, SONG) is None)
@@ -183,9 +188,9 @@ post_m = sh("xurl post 'Main chat post.'")
 pre("terminal", post_m, MAIN)
 time.sleep(0.05)
 with heard.open("a") as h:
-    h.write(json.dumps({"helper": f"main:{MAIN}", "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 1)),
+    h.write(json.dumps({"helper": f"main:{MAIN}", "at": iso(time.time()),
                         "words": "yes post it", "no": False, "mid": "one-chat:3", "re": "Post this? 'Main chat post.'"}) + "\n")
-time.sleep(1.1)
+time.sleep(0.05)
 check("his yes in One's main chat lets it through", run("terminal", post_m, MAIN) is None)
 
 # 10. A send cut off before its result is unknown, never sent again on its own.

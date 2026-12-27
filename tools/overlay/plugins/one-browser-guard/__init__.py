@@ -366,7 +366,7 @@ def take_allowance(browser: str) -> Optional[str]:
             continue
         used.add(tid)
         try:
-            used_f.write_text(json.dumps(sorted(used)))
+            DURABLE.replace(used_f, json.dumps(sorted(used)))  # never written straight over (durable.py)
         except Exception:
             return None  # can't record it as used: don't let it through
         return tid
@@ -378,9 +378,7 @@ def leave_ask(browser: str, why: str, tool: str, what: str, session_id: str) -> 
         g = guard_dir()
         g.mkdir(parents=True, exist_ok=True)
         j = {"browser": browser, "why": why, "tool": tool, "command": what[:400], "session": session_id, "at": time.time()}
-        tmp = g / "ask.json.tmp"
-        tmp.write_text(json.dumps(j))
-        os.replace(tmp, g / "ask.json")
+        DURABLE.replace(g / "ask.json", json.dumps(j))
     except Exception:
         pass
 
@@ -821,7 +819,8 @@ TABS = _sibling("tabs", type("NoTabs", (), {"safely": staticmethod(lambda fn, lo
 WORDS = _sibling("words", None)  # words.py: One's own buttons in place of screens One doesn't have, in tool results
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
 ROUTINES = _sibling("routines", None)  # routines.py: a routine whose instructions start "Look only:" only looks
-LIMITS = _sibling("limits", None)  # limits.py: no sound unless asked; browser_cdp never on another's tab
+LIMITS, KEYS = _sibling("limits", None), _sibling("keys", None)  # limits.py: no sound unless asked…; keys.py: raw keys stay out of the chat
+DURABLE = _sibling("durable", type("NoDurable", (), {"replace": staticmethod(lambda f, t: (Path(f"{f}.tmp").write_text(t), os.replace(f"{f}.tmp", f)))}))  # power-cut safe writes (durable.py), else the old way
 CHECKPOINT = _sibling("checkpoint", None)  # checkpoint.py: no send, post, spend or delete without his yes to that exact one
 
 
@@ -850,7 +849,8 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
     except Exception as e:  # never break a tool call because the look-only check itself failed
         log(f"look-only check error on {tool_name}: {e}")
     try:
-        stop = (CHECKPOINT.check(tool_name, args, session_id, log, split_segments, _tokens, _command_start) if CHECKPOINT else None) or \
+        stop = (KEYS.check(tool_name, args, split_segments, _tokens, _command_start, log, session_id) if KEYS else None) or \
+            (CHECKPOINT.check(tool_name, args, session_id, log, split_segments, _tokens, _command_start) if CHECKPOINT else None) or \
             (LIMITS.check(tool_name, args, session_id, kw.get("task_id") or session_id, log, split_segments, _tokens, _command_start) if LIMITS else None)
         if stop:
             return stop
@@ -877,8 +877,8 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
 on_pre_llm_call = CHECKPOINT.STANDING.turn(LIMITS.heard if LIMITS else None) if CHECKPOINT and CHECKPOINT.STANDING else (LIMITS.heard if LIMITS else None)
 
 
-def on_transform_tool_result(**kw: Any):
-    return WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
+def on_transform_tool_result(**kw: Any):  # One's own words in place of screens it doesn't have (words.py), then no raw keys (keys.py)
+    return KEYS.transform(WORDS, log, kw) if KEYS else (WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None)
 
 
 on_post_tool_call = TABS.safely(TABS.after, log)

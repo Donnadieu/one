@@ -221,8 +221,16 @@ def prompt(rid, sid, text):
         chunk(sid, "ANSWER %s %s" % (tag, answer))
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
+    if "STRESSPROBE" in text and "now prints something new" in text:
+        # Dec 26 2026 (gap 6): One ran the watch's own check, it printed something new, and One woke the helper.
+        tag = re.search(r"STRESSPROBE (\S+)", text).group(1)
+        log(ev="probe-wake", job=tag, sid=sid, text=text[:300])
+        found = "green" in text.split("now prints something new:", 1)[1][:400]
+        chunk(sid, "CI is green on PR 9: all 4 checks passed.\nLOOP_COMPLETE" if found else "Not yet: still running.")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
     if text.startswith("/loop "):  # Dec 3 2026 (watch): Hermes's /loop; its checks are turns the engine starts itself
-        w = re.search(r"STRESSWATCH (\S+)", text)
+        w = re.search(r"STRESS(?:WATCH|PROBE) (\S+)", text)
         log(ev="loop-stop" if text.strip() == "/loop stop" else "loop-set", job=w.group(1) if w else None, sid=sid, text=text[:300])
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         if w and text.strip() != "/loop stop":
@@ -233,6 +241,12 @@ def prompt(rid, sid, text):
                 chunk(sid, words)
             threading.Timer(1.5, tick, args=(1, "Checked again: CI is still running.")).start()
             threading.Timer(5.0, tick, args=(2, "CI is green on PR 9: all 4 checks passed.\nLOOP_COMPLETE")).start()
+        return
+    m = re.search(r"STRESSPROBE (\S+) file=(\S+)", text)
+    if m:  # a watch whose state a read-only command shows: the first check names it
+        log(ev="start", job=m.group(1), sid=sid, resumed=False)
+        chunk(sid, "First check: CI is still running (2 of 4 checks done).\nCHECK: cat %s" % m.group(2))
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
     m = re.search(r"STRESSWATCH (\S+)", text)
     if m:

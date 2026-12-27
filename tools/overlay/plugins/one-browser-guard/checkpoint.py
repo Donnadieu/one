@@ -71,7 +71,23 @@ def _load_cap(name: str = "cap") -> Any:
         return None
 
 
+class _Plain:
+    """The old way, if durable.py can't load: renamed into place, appends flushed; never a broken call."""
+    replace = staticmethod(lambda f, t: (Path(f).parent.mkdir(parents=True, exist_ok=True), Path(f"{f}.tmp").write_text(t),
+                                         os.replace(f"{f}.tmp", f)))
+
+    @staticmethod
+    def append(f: Any, line: str) -> None:
+        Path(f).parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "a", encoding="utf-8") as h:
+            h.write(line.rstrip("\n") + "\n")
+            h.flush()
+            os.fsync(h.fileno())
+
+
 CAP, STANDING = _load_cap(), _load_cap("standing")
+# The used yeses, the already-sent ledger, the holds: each write survives a crash or a power cut (durable.py).
+DURABLE = _load_cap("durable") or _Plain()
 
 
 # MARK: places
@@ -260,11 +276,7 @@ def key_of(e: dict) -> str:
 # MARK: the durable record
 
 def _append(f: Path, line: dict) -> None:
-    f.parent.mkdir(parents=True, exist_ok=True)
-    with f.open("a", encoding="utf-8") as h:
-        h.write(json.dumps(line, ensure_ascii=False) + "\n")
-        h.flush()
-        os.fsync(h.fileno())
+    DURABLE.append(f, json.dumps(line, ensure_ascii=False))
 
 
 def _lines(f: Path) -> list[dict]:
@@ -297,11 +309,7 @@ def _used() -> set:
 
 
 def _set_used(s: set) -> None:
-    f = _state() / "used.json"
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps(sorted(s)[-4000:]))
-    os.replace(tmp, f)
+    DURABLE.replace(_state() / "used.json", json.dumps(sorted(s)[-4000:]))
 
 
 def _hold(e: dict, key: str, sid: str, now: float) -> dict:
@@ -315,10 +323,7 @@ def _hold(e: dict, key: str, sid: str, now: float) -> dict:
         pass
     rec = {"key": key, "code": key[:6], "session": sid, "kind": e["kind"], "what": e["what"], "text": e["text"][:2000],
            "targets": e["targets"][:10], "at": now}
-    d.mkdir(parents=True, exist_ok=True)
-    tmp = d / f".{key}.tmp"
-    tmp.write_text(json.dumps(rec, ensure_ascii=False))
-    os.replace(tmp, f)
+    DURABLE.replace(f, json.dumps(rec, ensure_ascii=False))
     return rec
 
 
@@ -583,15 +588,9 @@ def loaded() -> None:
     """The engine says which of its safety parts it loaded (`one-checkpoint/loaded.json`), each time it starts. One reads
     it and names a part that isn't there in its heartbeat, so a broken one reaches his phone (Heartbeat.swift)."""
     try:
-        d = _state()
-        d.mkdir(parents=True, exist_ok=True)
-        tmp = d / f".loaded-{os.getpid()}"
-        with tmp.open("w", encoding="utf-8") as h:
-            json.dump({"at": time.time(), "pid": os.getpid(), "checkpoint": True, "cap": CAP is not None,
-                       "standing": STANDING is not None}, h)
-            h.flush()
-            os.fsync(h.fileno())
-        os.replace(tmp, d / "loaded.json")
+        DURABLE.replace(_state() / "loaded.json", json.dumps({"at": time.time(), "pid": os.getpid(), "checkpoint": True,
+                                                              "cap": CAP is not None, "standing": STANDING is not None,
+                                                              "durable": not isinstance(DURABLE, _Plain)}))
     except Exception:
         pass
 

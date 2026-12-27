@@ -3,6 +3,97 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Raw keys and passwords stay out of the AI's context (0.9.202, Dec 27 2026)
+
+The design review's row 26. Omar granted the engine his home folder, .ssh, .gnupg, .one-signing and the Keychains
+folder, so releases, signed commits and pushes work from a helper. Narrowing that grant would break those. What
+leaks is a key printed into a chat, where the model and its provider see it. Replayed on 60 days of his calls, 9 did
+that: a GitHub token, whole or in part, and the KeePass master password, next to other output.
+
+**Picked:** `keys.py` in the browser guard.
+- Before a call runs: a print of a raw key is held, with what to do instead. That covers:
+  - `security … -w` shown in the chat;
+  - a private SSH key, found by its first line;
+  - the KeePass key file;
+  - the signing folder's files;
+  - a raw keychain file;
+  - gpg's private keys.
+- Using one runs as before:
+  - `$( )` and `<( )`;
+  - a pipe into another program (`| keepassxc-cli`, `| gh auth login --with-token`, `| wc`), or `{ …; } |`;
+  - git, ssh, gpg, codesign, notarytool;
+  - copying for a backup.
+- On a result: values that look like real secrets are redacted in terminal, code and file reads (64 results in 60
+  days, all real tokens). Code (`apiKey: process.env.X`) and tokens in links are left alone, because helpers open
+  sign-up and confirmation links.
+- A write with the placeholder in it is held, so a redacted value is never written back over the real one.
+
+**Rejected:**
+- Holding every read of an `.env` or a `security … -w`: 505 holds in 60 days, nearly all of them names-only reads or
+  a token used in `$( )`.
+- Taking the folders out of the sandbox: releases and signed pushes from helpers would stop.
+- Redacting browser and web results: a page's own tokens are its business, and the helper may need them.
+
+## The safety records survive a power cut; a cut-off at any point never sends twice (0.9.202, Dec 27 2026)
+
+The design review's rows 7 (atomic replacement) and 19 (fault injection). The checkpoint's used yeses, its holds and
+the one-window browser yes were renamed into place, or written straight over, with no flush. Its "sent" ledger used
+os.fsync, which on a Mac stops at the drive's own cache. Now they all go through `durable.py`:
+- written aside;
+- fcntl F_FULLFSYNC;
+- renamed into place;
+- the folder flushed.
+
+`tools/fault-sweep.py` cuts a whole send off at each of its 20 write points and at the send's own two points, for a
+post on his phone yes and a paid spend. It does that 40 times, starts One again twice after each cut, and checks:
+- it went out at most once;
+- it never went out without a yes;
+- out but not written down is held as "may already have gone out".
+
+A copy of the checkpoint that forgets the yes it used posted twice in the sweep, so the sweep does catch it.
+
+**Not changed:** One's other state files (chat layout, cards, notes) stay `.atomic` (renamed, no flush). Losing their
+last seconds in a power cut costs a redraw, not a second send. The turn journal was already flushed.
+
+**Rejected:** F_FULLFSYNC on every unwatched step the 24-hour cap counts. It costs a disk flush per AI call, and a few
+steps lost in a power cut only makes the cap a little later.
+
+## A helper with no progress is stopped, not only labelled (0.9.202, Dec 26 2026)
+
+The design review's row 22. After 20 quiet minutes One nudges a working helper once (the note his Nudge sends); if
+nothing moves in the next 10, One stops it the way Stop does and says so on its orb. Waiting on him, another build,
+its sub-helpers or its question to him never counts. Replayed on 541 helper conversations: at most 1 would have been
+stopped, and that gap came after its turn had already ended.
+
+**Rejected:** stopping at the 6-minute amber line (tests and builds run that long); stopping without a nudge first
+(a nudge has unstuck helpers before, and costs one turn).
+
+## A watch checked by its own command; a helper's report held against what ran (0.9.202, Dec 26 2026)
+
+The design review's gaps 6 and 7. Each tick of a "Watch (every 10m):" helper was a full AI turn, even with nothing
+new: 144 a day for one CI watch. And nothing compared a helper's [did: …] lines with what really ran. Dec 6-7, the X
+replies said "posted" for posts that never went out.
+
+**Picked:**
+- A watch's first turn may name a read-only command that shows the state (`CHECK: gh pr checks 209 -R …`).
+  - One runs it itself every interval, inside the engine's folder lock.
+  - The AI wakes only when what it prints changes. Elapsed and clock times are left out of what counts as a change.
+  - Commands that aren't on a short read-only list keep Hermes's loop, as before. So do watches that give no command.
+- A said line of a kind One can see go out (a post, a message, a spend, a delete, an install, a push, a routine) must
+  be backed by one of these, since the job started:
+  - a line the activity plugin saw;
+  - a "sent" record in the checkpoint;
+  - at least one working call that could have done it.
+  - A local file it names must exist.
+  - Otherwise its card and the main assistant's note say "One couldn't confirm this".
+  - A replay of all 650 such lines from Dec 1 to 26 found every one backed, so it adds no noise.
+
+**Rejected:**
+- Requiring a seen line or a checkpoint record for every said line: 458 of 579 would have been flagged, almost all of
+  them real browser buys and Telegram notes to Omar, which no tool record covers.
+- Any shell command for a watch: a check runs with nobody watching, so it may only read.
+- An AI judge of whether a report is true: it can be talked round, which is the hole itself.
+
 ## Standing notes only from his words; policy classes in code; a broken safety part reaches his phone (0.9.201, Dec 26 2026)
 
 The design review's gaps 4, 10 and the policy-classes row. A helper that read a page or an email could copy it into a

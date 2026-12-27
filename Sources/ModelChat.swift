@@ -237,7 +237,7 @@ extension Model {
                             $0.lastStepAt = Date()
                             HelperTrail.add($0.line, to: &$0)
                         }
-                        self.pulseStep(id, Plain.step(s))
+                        self.pulseStep(id, Plain.step(s), tool: s)
                         self.saveTrail(id)
                     }
                 })

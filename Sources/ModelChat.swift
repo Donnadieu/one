@@ -554,19 +554,6 @@ extension Model {
         }
     }
 
-    /// When the saved conversation couldn't be reopened, hand the new one the end of what's on screen,
-    /// so the person never has to repeat themselves.
-    func onScreenRecap() -> String {
-        let last = bubbles.filter { !$0.text.isEmpty }.suffix(12)
-        guard !last.isEmpty else { return "" }
-        let lines = last.map { b in
-            b.followUps.map { userName + ": " + $0 } + [(b.fromMe ? userName : assistantName) + ": " + String(b.text.prefix(1200))]
-        }.flatMap { $0 }
-        return "\n\n(One app note, not from the user: the app restarted and the earlier conversation couldn't be reopened. "
-            + "This is the end of it, as it was on screen. Carry on from it; don't say you lost it.\n"
-            + lines.joined(separator: "\n") + ")"
-    }
-
     /// "Start fresh": a new conversation on purpose. Memory, rooms and helpers stay.
     func startFresh() async {
         guard !thinking else { return }

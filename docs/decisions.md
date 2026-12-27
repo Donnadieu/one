@@ -3,6 +3,23 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A lost chat comes back with what came before, not just its end (0.9.203, Dec 27 2026)
+
+The design review's row 11. When the engine couldn't reopen a saved conversation, the new one was handed only the
+last 12 messages on screen. Anything asked earlier that day was gone, so he had to repeat it.
+
+**Picked:** `ChatRecap.swift`. The earlier part comes back in short, oldest first, then the last 12 messages word
+for word.
+- **Each earlier message** is one line: what he asked; or the answer's first sentence, the helpers it started and
+  the choices it put to him.
+- **Size:** within ~6,000 characters, keeping the newest. An 800-message chat comes to about 8,300 characters in
+  all.
+- **No AI writes it.** It's made from the messages themselves, so it can't invent anything, and it costs nothing.
+
+**Rejected:**
+- An AI summary at restart: it costs a call and can be wrong, at the moment he's waiting.
+- Handing back the whole chat: it fills the new one before it starts.
+
 ## The brain search finds a note asked for in other words (0.9.203, Dec 27 2026)
 
 The design review's row 13. `One --search` matched words, close spellings, then some of the words. A question in

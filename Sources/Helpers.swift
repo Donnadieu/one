@@ -157,7 +157,7 @@ enum Helpers {
 
         The job: \(task)
 
-        Do it now. Finish with a short message (2 to 4 lines): what you found or did, in plain words. If you need their yes before going further (money, sending, posting, deleting), stop and ask, ending with a [choices: ...] line. If the job is to keep watching something, do the first check now, say what you found, then set up a routine for the repeat checks (your scheduling tool, e.g. every 6 hours) and say how often it runs. A routine runs with nobody there to ask: its instructions must only check and report, never buy, send or delete; buying waits for their yes.
+        Do it now. Finish with a short message (2 to 4 lines): what you found or did, in plain words. Address your final report directly to \(user.isEmpty ? "the person" : user). One delivers that answer to them in your orb and, if they sent you from the phone, once in that chat. Do not ask to send your own report on the phone or send a separate message yourself: reporting back is already part of this job. If you need their yes before going further (money, sending a message or email as them, posting, deleting), stop and ask, ending with a [choices: ...] line. If the job is to keep watching something, do the first check now, say what you found, then set up a routine for the repeat checks (your scheduling tool, e.g. every 6 hours) and say how often it runs. A routine runs with nobody there to ask: its instructions must only check and report, never buy, send or delete; buying waits for their yes.
         """ + helperNote  // runHelper adds SessionNotes.helper on every turn
     }
 }

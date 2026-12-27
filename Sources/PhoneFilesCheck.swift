@@ -11,6 +11,7 @@ extension HelperCheck {
         try? Data("%PDF-1.4\nstand-in\n".utf8).write(to: file)
         defer {
             Messenger.standIn = nil
+            Messenger.standInBot = nil
             Messenger.standInFile = nil
             try? FileManager.default.removeItem(at: file)
         }
@@ -25,13 +26,17 @@ extension HelperCheck {
         for source in ["main chat", "helper", "bot", "routine"] {
             sent = []
             uploaded = []
-            let report = "\(source) sent the plan.\nMEDIA: \(file.path)"
+            let report = "\(source) sent the plan. **Ready** [source](https://example.com/plan?x=1&y=(2))\nMEDIA: \(file.path)"
             let ok = Messenger.send(report, to: origin)
             check(
                 "\(source): file confirmed in the right chat before the delivery report",
                 ok && uploaded.count == 1
                     && uploaded[0].chat == "4242" && uploaded[0].file == file.lastPathComponent && sent.count == 1)
             check("\(source): Mac path and MEDIA line are not text", !sent.joined().contains(file.path) && !sent.joined().contains("MEDIA:"))
+            check(
+                "\(source): formatting and complete URL reach phone",
+                sent.count == 1 && sent[0].contains("<b>Ready</b>")
+                    && sent[0].contains("<a href=\"https://example.com/plan?x=1&amp;y=(2)\">source</a>") && !sent[0].contains("**Ready**"))
         }
         sent = []
         uploaded = []
@@ -74,5 +79,26 @@ extension HelperCheck {
             "a text-only response is not a file receipt",
             !Messenger.send("Done.\nMEDIA: \(file.path)", to: origin)
                 && sent.count == 1 && !sent[0].contains("Done."))
+
+        // The same sending path, with a fake Bot API, proves the mode and fallback payloads.
+        Messenger.standIn = nil
+        var payloads: [[String: Any]] = []
+        Messenger.standInBot = { _, payload in
+            payloads.append(payload)
+            if payloads.count == 1 { return ["ok": false, "error_code": 400, "description": "Bad Request: can't parse entities"] }
+            return ["ok": true, "result": ["message_id": 91]]
+        }
+        check(
+            "an entity refusal resends clean plain text once",
+            Messenger.send("**Bold** [source](https://example.com/?a=1&b=(2))", to: origin)
+                && payloads.count == 2 && payloads[0]["parse_mode"] as? String == "HTML"
+                && (payloads[0]["text"] as? String)?.contains("<b>Bold</b>") == true
+                && payloads[1]["parse_mode"] == nil && (payloads[1]["text"] as? String)?.contains("source (https://example.com/?a=1&b=(2))") == true)
+        payloads = []
+        Messenger.standInBot = { _, payload in
+            payloads.append(payload)
+            return ["ok": false, "error_code": 500, "description": "server may have delivered"]
+        }
+        check("an uncertain failure never resends a duplicate", !Messenger.send("**Bold**", to: origin) && payloads.count == 1)
     }
 }

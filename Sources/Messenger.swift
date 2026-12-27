@@ -172,7 +172,10 @@ extension Messenger {
         }
         return nil
     }
+    /// Test-only Bot API stand-in: never contact a real chat from a test copy.
+    nonisolated(unsafe) static var standInBot: ((String, [String: Any]) -> [String: Any]?)?
     static func bot(_ method: String, _ body: [String: Any]) -> [String: Any]? {
+        if let standInBot { return standInBot(method, body) }
         guard let token = envValue(tokenKey), let u = URL(string: "https://api.telegram.org/bot\(token)/\(method)"),
             let d = try? JSONSerialization.data(withJSONObject: body)
         else { return nil }
@@ -234,21 +237,29 @@ extension Messenger {
             GatewayGuard.log("phone chat: One can't message \(p.first ?? "that chat") itself")
             return false
         }
-        let chat = p.count > 1 && !p[1].isEmpty ? p[1] : (envValue("TELEGRAM_HOME_CHANNEL") ?? (standIn == nil ? nil : "test"))
+        let chat = p.count > 1 && !p[1].isEmpty ? p[1] : (envValue("TELEGRAM_HOME_CHANNEL") ?? (standIn == nil && standInBot == nil ? nil : "test"))
         guard let chat else { return false }
         let prepared = PhoneFiles.prepare(text)
         func message(_ words: String, choices: [String] = []) -> Bool {
+            let rendered = PhoneMarkup.render(words)
             if let s = standIn {
-                s(origin, words, choices)
+                s(origin, rendered.html, choices)
                 return true
             }
-            guard !Env.selfTest else { return false }
-            var body: [String: Any] = ["chat_id": chat, "text": String(words.prefix(4000))]
+            guard !Env.selfTest || standInBot != nil else { return false }
+            var body = rendered.body(chat: chat)
             if !choices.isEmpty {
                 let rows = stride(from: 0, to: choices.count, by: 2).map { k in choices[k..<min(k + 2, choices.count)].map { ["text": $0] } }
                 body["reply_markup"] = ["keyboard": rows, "one_time_keyboard": true, "resize_keyboard": true]
             }
-            let reply = bot("sendMessage", body)
+            var reply = bot("sendMessage", body)
+            // Retry only a definite entity rejection. A network error may already have delivered
+            // the first request, so resending it could duplicate a helper's report.
+            if PhoneMarkup.entityRejected(reply) {
+                body["text"] = rendered.plain
+                body.removeValue(forKey: "parse_mode")
+                reply = bot("sendMessage", body)
+            }
             return reply?["ok"] as? Bool == true && ((reply?["result"] as? [String: Any])?["message_id"] as? Int ?? 0) > 0
         }
         if prepared.missing {

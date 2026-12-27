@@ -240,7 +240,7 @@ part 1 "The bug button: nothing private shown, nothing sent before Send; the rel
 mkdir -p "$T/bug"
 check "names, emails, phones, home folders, keys and passwords out before it's shown; One's facts and error lines; nothing leaves before Send, Don't send sends nothing, exactly the shown report once" bash -c "ONE_SUPPORT_DIR=$T/bug $TBIN --test-bug-report | tee $T/bug/out.txt | grep -q '^bug report ok'"
 grep "✗" "$T/bug/out.txt" 2>/dev/null | sed 's/^/    /'
-check "the relay (stand-in GitHub): files one issue labelled from-user and needs-triage; refuses a too-big report, a 6th of the day from one install, many from one address; GitHub's no costs nothing; the heartbeat watcher (stand-in Telegram) tells him once when One goes quiet and once when it's back" node --test relay/one-bugs/test/relay.test.js relay/one-heartbeat/test/heartbeat.test.js
+check "the relay (stand-in GitHub): files one issue labelled from-user and needs-triage; refuses a too-big report, a 6th of the day from one install, many from one address; GitHub's no costs nothing; the heartbeat watcher (stand-in Telegram) tells him once when One goes quiet, or a safety part stops working, and once when it's back" node --test relay/one-bugs/test/relay.test.js relay/one-heartbeat/test/heartbeat.test.js
 
 part 5 "The engine's own learning stays under the nightly limits"
 check "stop means stop (engine): a stopped helper's wake-ups dropped (Nov 9), its tools blocked, its and its sub-helpers' background programs and sub-helpers stopped, never another's; their message lifts it" /usr/bin/python3 tools/stop-plugin-check.py
@@ -360,7 +360,7 @@ part 3 "Helpers: look only, own repo copies, earlier results, restarts that don'
 mkdir -p "$T/hw"
 check "look-only marks (engine can't write them, only their message lifts one), a worktree for a repo another helper is in (removed after, unsaved work kept), today's related results, long turns kept while active, the chat waited for through a slow restart, restarts between steps" bash -c "ONE_SUPPORT_DIR=$T/hw $TBIN --test-helper-work | tee $T/hw/out.txt | grep -q '^helper work ok'"
 grep "✗" "$T/hw/out.txt" 2>/dev/null | sed 's/^/    /'
-check "a look-only helper can't commit, push, tag, release, install or post; a send, post, spend or delete waits for his yes to that exact thing and never goes out twice; past the 24-hour cap, unwatched work and paid spends stop and he's told once" bash -c "/usr/bin/python3 tools/look-only-check.py && /usr/bin/python3 tools/checkpoint-check.py && tools/heartbeat-cap-check.sh"
+check "a look-only helper can't commit, push, tag, release, install or post; a send, post, spend or delete waits for his yes to that exact thing and never goes out twice; past the 24-hour cap, unwatched work and paid spends stop and he's told once; standing notes never copy what a turn only read, and a room's admin files only from his words" bash -c "/usr/bin/python3 tools/look-only-check.py && /usr/bin/python3 tools/checkpoint-check.py && tools/heartbeat-cap-check.sh && /usr/bin/python3 tools/standing-check.py"
 
 part 3 "Folder approval ledger (every new grant needs a yes in the conversation first)"
 mkdir -p "$T/fa"

@@ -366,7 +366,7 @@ def take_allowance(browser: str) -> Optional[str]:
             continue
         used.add(tid)
         try:
-            used_f.write_text(json.dumps(sorted(used)))
+            DURABLE.replace(used_f, json.dumps(sorted(used)))  # never written straight over (durable.py)
         except Exception:
             return None  # can't record it as used: don't let it through
         return tid
@@ -378,9 +378,7 @@ def leave_ask(browser: str, why: str, tool: str, what: str, session_id: str) -> 
         g = guard_dir()
         g.mkdir(parents=True, exist_ok=True)
         j = {"browser": browser, "why": why, "tool": tool, "command": what[:400], "session": session_id, "at": time.time()}
-        tmp = g / "ask.json.tmp"
-        tmp.write_text(json.dumps(j))
-        os.replace(tmp, g / "ask.json")
+        DURABLE.replace(g / "ask.json", json.dumps(j))
     except Exception:
         pass
 
@@ -822,6 +820,8 @@ WORDS = _sibling("words", None)  # words.py: One's own buttons in place of scree
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
 ROUTINES = _sibling("routines", None)  # routines.py: a routine whose instructions start "Look only:" only looks
 LIMITS = _sibling("limits", None)  # limits.py: no sound unless asked; browser_cdp never on another's tab
+# The used window yes and the ask survive a crash or a power cut (durable.py); the old way if it can't load.
+DURABLE = _sibling("durable", type("NoDurable", (), {"replace": staticmethod(lambda f, t: (Path(f"{f}.tmp").write_text(t), os.replace(f"{f}.tmp", f)))}))
 CHECKPOINT = _sibling("checkpoint", None)  # checkpoint.py: no send, post, spend or delete without his yes to that exact one
 
 

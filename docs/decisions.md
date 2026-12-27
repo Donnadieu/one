@@ -3,6 +3,30 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## The safety records survive a power cut; a cut-off at any point never sends twice (0.9.202, Dec 27 2026)
+
+The design review's rows 7 (atomic replacement) and 19 (fault injection). The checkpoint's used yeses, its holds and
+the one-window browser yes were renamed into place, or written straight over, with no flush. Its "sent" ledger used
+os.fsync, which on a Mac stops at the drive's own cache. Now they all go through `durable.py`:
+- written aside;
+- fcntl F_FULLFSYNC;
+- renamed into place;
+- the folder flushed.
+
+`tools/fault-sweep.py` cuts a whole send off at each of its 20 write points and at the send's own two points, for a
+post on his phone yes and a paid spend. It does that 40 times, starts One again twice after each cut, and checks:
+- it went out at most once;
+- it never went out without a yes;
+- out but not written down is held as "may already have gone out".
+
+A copy of the checkpoint that forgets the yes it used posted twice in the sweep, so the sweep does catch it.
+
+**Not changed:** One's other state files (chat layout, cards, notes) stay `.atomic` (renamed, no flush). Losing their
+last seconds in a power cut costs a redraw, not a second send. The turn journal was already flushed.
+
+**Rejected:** F_FULLFSYNC on every unwatched step the 24-hour cap counts. It costs a disk flush per AI call, and a few
+steps lost in a power cut only makes the cap a little later.
+
 ## A helper with no progress is stopped, not only labelled (0.9.202, Dec 26 2026)
 
 The design review's row 22. After 20 quiet minutes One nudges a working helper once (the note his Nudge sends); if

@@ -157,7 +157,7 @@ ONE_SUPPORT_DIR="$T/goalovl" "$BIN" --apply-overlay >/dev/null
 check "second run changes nothing" cmp "$T/goalovl/once.py" "$T/goalovl/engine/acp_adapter/gateway_server.py"
 check "second run changes nothing in the goal loop either" cmp "$T/goalovl/once-goals.py" "$T/goalovl/engine/hermes_cli/goals/manager.py"
 check "the hooked connection still loads" /usr/bin/python3 -c "import ast,sys; ast.parse(open('$T/goalovl/engine/acp_adapter/gateway_server.py').read())"
-check "goals keep going while they make progress: more turns while the count moves, the ceiling, a stall pauses, waiting for you, no count (the judge), its own helpers at work; done when its count says so, a due date and an expiry pause it" /usr/bin/python3 tools/goal-progress-check.py "$T/goalovl/engine"
+check "goals keep going while they make progress: more turns while the count moves, the ceiling, a stall pauses, waiting for you, no count (the judge), its own helpers at work" /usr/bin/python3 tools/goal-progress-check.py "$T/goalovl/engine"
 check "typed /goal commands, Goal: helper jobs, the engine's goal row in plain words, the goal line, Stop" bash -c "ONE_SUPPORT_DIR=$T/goals $TBIN --test-goals | tee $T/goals-out.txt | grep -q '^goals ok'"
 # The real engine with a stand-in model: .github/workflows/fresh-install.yml (tools/goal-engine-check.sh).
 part 5 "Hide the orb (Omar, Dec 10 2026)"; mkdir -p "$T/oh"; check "hidden through launch, the red button, minimize, close, ⌘H, another app, covered and the watch; push to talk still shows it, then it goes; right-click hides it, the Dock menu brings it back" bash -c "ONE_SUPPORT_DIR=$T/oh $TBIN --test-orb-hide | tee $T/oh/out.txt | grep -q '^orb hide ok'"; grep "✗" "$T/oh/out.txt" 2>/dev/null | sed 's/^/    /'; mkdir -p "$T/rem"; check "worth remembering? after a chat (Omar, Dec 12 2026): a quiet chat gets one Ready for you card of new facts with their rooms (no secret, no Nyx, nothing known, work in Work); only Save writes; chit-chat costs no AI call" bash -c "ONE_SUPPORT_DIR=$T/rem ONE_TEST_ENGINE=$T/rem/fake-ai.sh $TBIN --test-remember | tee $T/rem/out.txt | grep -q '^remember ok'"; grep "✗" "$T/rem/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -240,7 +240,7 @@ part 1 "The bug button: nothing private shown, nothing sent before Send; the rel
 mkdir -p "$T/bug"
 check "names, emails, phones, home folders, keys and passwords out before it's shown; One's facts and error lines; nothing leaves before Send, Don't send sends nothing, exactly the shown report once" bash -c "ONE_SUPPORT_DIR=$T/bug $TBIN --test-bug-report | tee $T/bug/out.txt | grep -q '^bug report ok'"
 grep "✗" "$T/bug/out.txt" 2>/dev/null | sed 's/^/    /'
-check "the relay (stand-in GitHub): files one issue labelled from-user and needs-triage; refuses a too-big report, a 6th of the day from one install, many from one address; GitHub's no costs nothing; the heartbeat watcher (stand-in Telegram) tells him once when One goes quiet, or a safety part stops working, and once when it's back" node --test relay/one-bugs/test/relay.test.js relay/one-heartbeat/test/heartbeat.test.js
+check "the relay (stand-in GitHub): files one issue labelled from-user and needs-triage; refuses a too-big report, a 6th of the day from one install, many from one address; GitHub's no costs nothing" node --test relay/one-bugs/test/relay.test.js
 
 part 5 "The engine's own learning stays under the nightly limits"
 check "stop means stop (engine): a stopped helper's wake-ups dropped (Nov 9), its tools blocked, its and its sub-helpers' background programs and sub-helpers stopped, never another's; their message lifts it" /usr/bin/python3 tools/stop-plugin-check.py
@@ -360,7 +360,7 @@ part 3 "Helpers: look only, own repo copies, earlier results, restarts that don'
 mkdir -p "$T/hw"
 check "look-only marks (engine can't write them, only their message lifts one), a worktree for a repo another helper is in (removed after, unsaved work kept), today's related results, long turns kept while active, the chat waited for through a slow restart, restarts between steps" bash -c "ONE_SUPPORT_DIR=$T/hw $TBIN --test-helper-work | tee $T/hw/out.txt | grep -q '^helper work ok'"
 grep "✗" "$T/hw/out.txt" 2>/dev/null | sed 's/^/    /'
-check "a look-only helper can't commit, push, tag, release, install or post; a send, post, spend or delete waits for his yes to that exact thing and never goes out twice; past the 24-hour cap, unwatched work and paid spends stop and he's told once; standing notes never copy what a turn only read, and a room's admin files only from his words; its records survive a crash or a power cut, and cut off at any point between two writes nothing goes out twice; raw keys stay out of the chat; decisions outlive every shortening" bash -c "/usr/bin/python3 tools/look-only-check.py && /usr/bin/python3 tools/checkpoint-check.py && tools/heartbeat-cap-check.sh && /usr/bin/python3 tools/standing-check.py && /usr/bin/python3 tools/durable-check.py && /usr/bin/python3 tools/fault-sweep.py && /usr/bin/python3 tools/keys-check.py && /usr/bin/python3 tools/decisions-check.py"
+check "a look-only helper can't commit, push, tag, release, install or post; other helpers and plain reading are untouched" /usr/bin/python3 tools/look-only-check.py
 
 part 3 "Folder approval ledger (every new grant needs a yes in the conversation first)"
 mkdir -p "$T/fa"

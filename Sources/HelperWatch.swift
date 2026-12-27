@@ -40,9 +40,7 @@ enum HelperWatch {
     static let briefNote =
         "\n\n(One app note, not from the user: this job is a WATCH. Do the first check now and say what you found in 1 or 2 lines. "
         + "Don't set up a routine, don't wait or sleep in a loop: after this turn Hermes re-checks it for you on a schedule and "
-        + "wakes you each time. If it has already happened, say so and end with LOOP_COMPLETE on its own line. If a short read-only "
-        + "command shows its state (like `gh pr checks 209 -R owner/repo`), put it on its own last line as `CHECK: <command>`: "
-        + "One runs it itself and wakes you only when what it prints changes.)"
+        + "wakes you each time. If it has already happened, say so and end with LOOP_COMPLETE on its own line.)"
 
     static let soul =
         "When they ask you to keep an eye on something and tell them when it happens (\"tell me when CI is green\", \"let me know when the price drops\"), "
@@ -70,25 +68,7 @@ extension Model {
             update(id) { $0.reply = HelperWatch.strip($0.reply) }
             return
         }
-        if let cmd = WatchProbe.from(h.reply), WatchProbe.allowed(cmd), let first = await WatchProbe.run(cmd) {
-            // A check One can run itself: no AI turn per tick, only when what it prints changes (WatchProbe.swift).
-            update(id) {
-                $0.watching = w.every
-                $0.watchProbe = cmd
-                $0.probeSeen = WatchProbe.fingerprint(first.code == 0 ? first.out : "(it exited \(first.code))\n" + first.out)
-                $0.reply = WatchProbe.strip($0.reply)
-                $0.state = "done"
-                $0.seen = true
-                $0.line = "Watching · every \(w.every), by its check"
-            }
-            saveTrail(id)
-            probeWatch(id)
-            return
-        }
-        update(id) {
-            $0.watching = w.every
-            $0.reply = WatchProbe.strip($0.reply)
-        }
+        update(id) { $0.watching = w.every }
         _ = await Engine.shared.promptSession(sid, HelperWatch.loopCommand(w.what, every: w.every), onText: { _ in }, onTool: { _ in })
         update(id) {
             $0.state = "done"

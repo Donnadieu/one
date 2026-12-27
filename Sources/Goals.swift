@@ -39,8 +39,6 @@ struct GoalLive: Equatable, Sendable {
     }
     /// Stopped because nothing moved for several turns in a row (the reason says how many, with the count).
     var stalled: Bool { status == "paused" && (reason ?? "").hasPrefix("stalled") }
-    /// Stopped once past the due date it names, or after its days (one_goal_progress.py, Dec 27 2026).
-    var timeUp: Bool { status == "paused" && ["past due: ", "expired: "].contains { (reason ?? "").hasPrefix($0) } }
     /// Stopped because the check after its turn found it can't be done as asked.
     var cantBeDone: Bool { status == "paused" && verdict == "blocked" && !waitsOnThem }
     /// "120/282 done", "37 done", or nil when no count is known.
@@ -177,7 +175,6 @@ enum Goals {
         default:
             if g.waitsOnThem { return "Waiting for you: \(g.goal)\nAnswer the question above and I'll carry on." }
             if g.stalled { return "Paused, \(stallWhy(g)): \(g.goal)\nSay /goal resume to try again, or tell me what to change." }
-            if g.timeUp { return "Paused, \(timeWhy(g))\(counted(g)): \(g.goal)\nSay /goal resume to keep going." }
             if g.budgetUsed && g.ceiling {
                 return "Paused at \(g.max) turns, the most a goal can run, not done yet\(counted(g)): \(g.goal)\nSay /goal resume to keep going."
             }
@@ -192,17 +189,11 @@ enum Goals {
         return r.isEmpty ? "no progress in the last \(stallTurns) turns" : r
     }
 
-    /// "it was due 2026-12-31, and it isn't done yet", "running 14 days (it stops every 14)", from the engine's reason.
-    static func timeWhy(_ g: GoalLive) -> String {
-        String((g.reason ?? "").split(separator: ":", maxSplits: 1).last ?? "").trimmingCharacters(in: .whitespaces)
-    }
-
     /// Added under a reply whose goal just stopped by itself: out of turns, or stalled (done and waiting replies
     /// speak for themselves).
     static func endNote(_ g: GoalLive?) -> String {
         guard let g else { return "" }
         if g.stalled { return "\n\nI paused this goal: \(stallWhy(g)). Say /goal resume to try again, or tell me what to change." }
-        if g.timeUp { return "\n\nI paused this goal: \(timeWhy(g))\(counted(g)). Say /goal resume to keep going." }
         guard g.budgetUsed else { return "" }
         if g.ceiling {
             return "\n\nI stopped at \(g.max) turns, the most a goal can run, and it isn't done yet\(counted(g)). Say /goal resume to keep going."

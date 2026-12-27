@@ -110,47 +110,6 @@ enum BrainIndexCheck {
         check("close spellings keep private rooms out too", !find("Moonflowr").hits.contains { $0.room == "nyx-room" })
         check("some words only, when not all match", find("hedge spaceship", "work-room").match == "some")
 
-        // By meaning (Dec 27 2026, the design review's row 13): a fixed set of questions asked in other words than the
-        // note's, measured with and without it. The notes' names give nothing away.
-        let life = brain.appendingPathComponent("life-room")
-        write(life.appendingPathComponent("room.yaml"), "private: false\n")
-        let set: [(note: String, ask: String)] = [
-            ("Teeth cleaning with Dr. Patel on Thursday at 3 PM. Bring the insurance card.", "dentist appointment"),
-            ("Pay the electric bill before the 15th; it was $142 last month.", "utilities payment"),
-            ("Flight to Quebec City leaves PHL Dec 20 at 7 AM. Hotel Chateau booked.", "trip to Canada"),
-            ("The car's oil change is overdue; the shop on Main St opens at 8.", "vehicle maintenance"),
-            ("Mom's birthday dinner is Saturday; book a table for six.", "mother's celebration"),
-            ("Renew the passport: it expires in March. Photos at the pharmacy.", "travel document renewal"),
-            ("Every Sunday night: commitments, stalled work, next week's plan.", "plan my week"),
-            ("Lift weights Monday, Wednesday and Friday mornings; run on the weekend.", "workout schedule"),
-            ("The accountant needs the 1099 forms by February 1.", "tax paperwork deadline"),
-            ("Plant zucchini by the fence in May; water the tomatoes daily.", "vegetables to grow"),
-            ("Parent-teacher conference for Lia on the 12th at 4 PM.", "meeting my daughter's teacher"),
-            ("Practice Spanish 20 minutes a day on Duolingo; lesson 34 next.", "language study"),
-        ]
-        for (i, s) in set.enumerated() { write(life.appendingPathComponent("brain/n\(i).md"), "# Note \(i)\n\n\(s.note)\n") }
-        let lifeRooms = BrainRooms.all().filter { $0.name == "life-room" }
-        func recall() -> Int {
-            set.indices.filter { i in
-                BrainSearch.search(set[i].ask, limit: 3, all: lifeRooms).hits.prefix(3).contains { $0.file.hasSuffix("/n\(i).md") }
-            }.count
-        }
-        setenv("ONE_SEARCH_WORDS_ONLY", "1", 1)
-        let before = recall()
-        unsetenv("ONE_SEARCH_WORDS_ONLY")
-        let after = recall()
-        print("    recall of \(set.count) questions in other words (top 3): \(before) by words alone, \(after) with meaning")
-        check(
-            "by meaning: 10 or more of \(set.count) found (\(after)), and more than by words alone (\(before))", after >= 10 && after > before)
-        let teeth = BrainSearch.search("dentist appointment", limit: 5, all: lifeRooms)
-        check(
-            "a meaning search says so, and puts the note first",
-            teeth.match == "meaning" && teeth.hits.first?.file.hasSuffix("/n0.md") == true
-                && BrainSearch.text("dentist appointment", teeth).contains("closest in meaning"))
-        check("a typo still goes to close spellings", find("Quebek").match == "close")
-        check("no note near both words: still some words only", find("hedge spaceship", "work-room").match == "some")
-        check("meaning keeps private rooms out too", !find("evening murmur").hits.contains { $0.room == "nyx-room" })
-
         // Incremental refresh: an edit and a delete are picked up; nothing else is read again.
         let workRoom = rooms.first { $0.name == "work-room" }!
         write(work.appendingPathComponent("brain/projects/constructease.md"), "# ConstructEase\n\nPineapple deadline moved.\n")

@@ -39,7 +39,6 @@ enum Activity {
         var noYes: Bool?  // beyond reading and drafting with no yes found: flagged on a line of its own
         var lookOnly: Bool?  // its job said "Look only:": an outside change with no yes is out of bounds
         var job: String?  // a flagged line: the start of its job, so she can tell whether the job itself asked for it
-        var unconfirmed: String?  // a said line nothing One saw backs up (ActivityGround.swift): why
     }
     static var dir: URL { Env.support.appendingPathComponent("activity", isDirectory: true) }
     static var logFile: URL { dir.appendingPathComponent("log.jsonl") }
@@ -225,8 +224,7 @@ enum Activity {
         let place = l.place.isEmpty || l.what.localizedCaseInsensitiveContains(l.place) ? "" : " · \(l.place)"
         let link = l.link.map { " · \($0)" } ?? ""
         let times = (l.times ?? 1) > 1 ? " (\(l.times ?? 1) times)" : ""
-        let unsure = l.unconfirmed.map { " · One couldn't confirm this: \($0)" } ?? ""
-        return "- \(time(l.at)) · \(l.who)\(at): \(l.what)\(place)\(link)\(times)\(unsure)" + yesText(l)
+        return "- \(time(l.at)) · \(l.who)\(at): \(l.what)\(place)\(link)\(times)" + yesText(l)
     }
     /// Flagged lines first, each on its own and never cut (BotYes.swift); then one row per line, a private room's
     /// lines as one headline per room; the newest `cap`, then "and N more".
@@ -262,15 +260,9 @@ extension Model {
         guard let h = helpers.first(where: { $0.id == id }) else { return }
         let (clean, did) = Activity.said(h.reply)
         guard !did.isEmpty else { return }
-        // Each said line held against what One saw it do since its job started (ActivityGround.swift).
-        let since = h.started ?? now.addingTimeInterval(-86400)
-        let unsure = Activity.unconfirmed(
-            did, helper: id.uuidString, sid: h.sid, since: since, seen: Activity.all(), ledger: Activity.ledger(),
-            able: Activity.able(h.sid, since: since))
-        let note = Activity.cardNote(zip(did, unsure).compactMap { $1 == nil ? nil : $0.what })
-        update(id) { $0.reply = clean + note }
+        update(id) { $0.reply = clean }
         let priv = BotHelpers.who(h).priv  // a bot's own helper goes as its bot does (BotHelpers.swift)
-        let lines = zip(did, unsure).map { d, why in
+        let lines = did.map { d in
             var l =
                 priv
                 ? Activity.Line(
@@ -281,7 +273,6 @@ extension Model {
                     link: d.link,
                     from: "said", helper: id.uuidString)
             Activity.stamp(&l, kind: Activity.kind(d.what), helper: h)  // their yes in its chat, or the flag (BotYes.swift)
-            if !priv { l.unconfirmed = why }
             return l
         }
         let kept = Activity.add(lines, now: now)

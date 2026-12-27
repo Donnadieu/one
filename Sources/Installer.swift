@@ -208,14 +208,7 @@ enum Installer {
             needs: ["def _run_agent_with_watchdog(", "agent.run_conversation, prompt, task_id=task_id", "logger = "])
     }
     /// `One --apply-overlay`'s lines for the hooks One adds to the engine.
-    /// The last hooksReport, kept so the heartbeat can name a part that failed (Heartbeat.swift).
-    nonisolated(unsafe) static var lastHooks = ""
-    @discardableResult static func hooksReport() -> String {
-        let r = hooks()
-        lastHooks = r
-        return r
-    }
-    private static func hooks() -> String {
+    static func hooksReport() -> String {
         (applyHumanStep() ? "human-step overlay ok" : "human-step overlay failed") + "\n"
             + (applyGoals() ? "goals overlay ok" : "goals overlay failed") + "\n"
             + (applyUsageMeter() ? "usage plugin ok" : "usage plugin failed") + "\n"

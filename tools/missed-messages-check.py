@@ -190,33 +190,6 @@ async def main():
     a3 = _json.loads((answers / "Y3.json").read_text()) if (answers / "Y3.json").exists() else {}
     check("a \"No\" right after it holds it", (got or {}).get("action") == "skip" and a3.get("answer") == "no")
 
-    print("7. Dec 27: with two asks open, a tap says which one; the phone is no wider than the keyboard")
-    for f in list((gd / "yes-asks").glob("*.json")) + list(answers.glob("*.json")):
-        f.unlink()
-    (gd / "yes-asks" / "P1.json").write_text(_json.dumps(dict(ask, id="P1", title="Morning replies", question="Can I post 3 replies on X?",
-                                                              kind="posting", at=NOW.timestamp() - 120)))
-    (gd / "yes-asks" / "P2.json").write_text(_json.dumps(dict(ask, id="P2", title="Song", question="Can I spend 60 OpenArt credits?",
-                                                              kind="money", at=NOW.timestamp() - 60)))
-    tg.sent.clear()
-    got = await call(msg("Yes, do it", dt.timedelta(seconds=1)))
-    check("a bare tap with two open is taken by neither", not (answers / "P1.json").exists() and not (answers / "P2.json").exists())
-    check("and never reaches the assistant", (got or {}).get("action") == "skip")
-    said = tg.sent[-1][1] if tg.sent else ""
-    check("he's shown both, numbered, with their questions", "1. Morning replies: Can I post 3 replies on X?" in said
-          and "2. Song: Can I spend 60 OpenArt credits?" in said and "Yes 2" in said)
-    got = await call(msg("Yes 2", dt.timedelta(seconds=1)))
-    p2 = _json.loads((answers / "P2.json").read_text()) if (answers / "P2.json").exists() else {}
-    check("\"Yes 2\" is the second one's yes only", p2.get("answer") == "yes" and not (answers / "P1.json").exists())
-    got = await call(msg("Yes, do it", dt.timedelta(seconds=1)))
-    p1 = _json.loads((answers / "P1.json").read_text()) if (answers / "P1.json").exists() else {}
-    check("with one left open, a tap is that one's", p1.get("answer") == "yes")
-    (gd / "yes-asks" / "L1.json").write_text(_json.dumps(dict(ask, id="L1", title="Late one", at=NOW.timestamp() - 3 * 3600)))
-    tg.sent.clear()
-    await call(msg("Yes, do it", dt.timedelta(seconds=1)))
-    said = tg.sent[-1][1] if tg.sent else ""
-    check(f"a tap 3 hours after the ask isn't told it goes ahead: it's shown again first ('{said[:70]}')",
-          "goes ahead" not in said and "again" in said)
-
 
 asyncio.run(main())
 print("missed messages ok" if fails == 0 else f"missed messages FAILED ({fails})")

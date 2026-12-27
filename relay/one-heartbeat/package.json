@@ -1,9 +1,0 @@
-{
-  "name": "one-heartbeat",
-  "private": true,
-  "type": "module",
-  "description": "One's heartbeat watcher: tells Omar on his phone when One or the Mac goes quiet, checked from outside the Mac.",
-  "scripts": {
-    "test": "node --test test/heartbeat.test.js"
-  }
-}

@@ -105,7 +105,7 @@ extension Model {
                 $0.lastStepAt = Date()
                 HelperTrail.add($0.line, to: &$0)
             }
-            pulseStep(id, Plain.step(step), tool: step)
+            pulseStep(id, Plain.step(step))
         }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(HelperWake.quiet))

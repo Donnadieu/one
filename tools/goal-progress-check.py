@@ -21,24 +21,9 @@ import types
 
 if not hasattr(datetime, "UTC"):  # the engine's goals.py wants Python 3.11's datetime.UTC; the Mac's python3 is older
     datetime.UTC = datetime.timezone.utc
-tmp = tempfile.mkdtemp(prefix="one-goal-progress-")
-if len(sys.argv) > 1:
-    ENGINE = os.path.abspath(sys.argv[1])
-else:  # on its own (a red-first run, after ./build.sh): the pinned engine, hooked by the built app as preflight does
-    if os.environ.get("GITHUB_ACTIONS") != "true":  # it runs the app: in CI only, never on the person's Mac
-        sys.exit("refusing: run alone it runs the built app, so in CI only; here, pass a patched engine folder")
-    import shutil
-    import subprocess
-
-    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ENGINE = os.path.join(tmp, "sup", "engine")
-    for f, to in (("acp_gateway_server_pristine.py", "acp_adapter/gateway_server.py"), ("hermes_goals_pristine", "hermes_cli/goals")):
-        os.makedirs(os.path.dirname(os.path.join(ENGINE, to)), exist_ok=True)
-        (shutil.copytree if f.endswith("pristine") else shutil.copy)(os.path.join(ROOT, "tests/fixtures", f), os.path.join(ENGINE, to))
-    open(os.path.join(ENGINE, "hermes_cli/__init__.py"), "w").close()
-    subprocess.run([os.path.join(ROOT, "build/app.noindex/One.app/Contents/MacOS/One"), "--apply-overlay"], check=True,
-                   env=dict(os.environ, ONE_SUPPORT_DIR=os.path.join(tmp, "sup")), stdout=subprocess.DEVNULL, timeout=120)
+ENGINE = os.path.abspath(sys.argv[1])
 sys.path.insert(0, ENGINE)
+tmp = tempfile.mkdtemp(prefix="one-goal-progress-")
 fails = 0
 failed = []
 
@@ -340,13 +325,13 @@ JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more to do", "p
 s = new_goal(f"Build it.\nProgress: file `{box}`", max_turns=3)
 t = 0
 for i in range(1, 6):
-    ticks(i, total=6)  # one box left: a full count is done (below)
+    ticks(i)
     d, st = turn(s, "Progress: 999/999")
     t += 1
     if not d.get("should_continue"):
         break
 check("a checklist file is counted (ticked boxes of all boxes), not the reply's number", mine(s).get("done") == 5
-      and mine(s).get("total") == 6 and mine(s).get("source") == "file", str(mine(s)))
+      and mine(s).get("total") == 5 and mine(s).get("source") == "file", str(mine(s)))
 check("and its moving count beats the judge's 'not moving'", st.max_turns == 6 and st.status == "active", f"{st.max_turns}, {st.status}")
 s = new_goal(f"Pass the tests. Progress: command `cat '{cnt}'`", max_turns=20)
 for v in ("Tests passing: 12", "Tests passing: 12", "Tests passing: 12"):
@@ -355,52 +340,12 @@ for v in ("Tests passing: 12", "Tests passing: 12", "Tests passing: 12"):
 check("a command's output is counted", mine(s).get("done") == 12 and mine(s).get("source") == "command", str(mine(s)))
 check("and a flat count stalls", (st.paused_reason or "").startswith("stalled: no progress in the last 2 turns (12 done)"), st.paused_reason)
 
-print("Done from the count, a due time and an expiry (Dec 27 2026, the design review's row 27)", flush=True)
-JUDGE["reply"] = lambda last: {"verdict": "done", "reason": "looks finished", "progress": True}
-s = new_goal(f"Build it.\nProgress: file `{box}`", max_turns=10)
-ticks(3)
-d, st = turn(s, "All done!")
-check("the judge says done with 3 of 5 ticked: not done, it keeps going", st.status == "active" and d.get("should_continue") is True,
-      f"{st.status}, {d.get('verdict')}")
-check("and it's told what the count says", "3/5" in (d.get("continuation_prompt") or ""), d.get("continuation_prompt"))
-ticks(5)
-JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more polish", "progress": True}
-d, st = turn(s, "Polishing.")
-check("all 5 ticked: done by the count, whatever the judge says", st.status == "done" and not d.get("should_continue"), st.status)
-check("saying so", "5/5" in (d.get("message") or ""), d.get("message"))
-JUDGE["reply"] = lambda last: {"verdict": "done", "reason": "finished"}
-s = new_goal("Write it. Report Progress: X/10.", max_turns=10)
-d, st = turn(s, "Progress: 3/10. Done!")
-check("a count only its reply gives is its own word, not a check: the judge's done stands", st.status == "done", st.status)
-JUDGE["reply"] = lambda last: {"verdict": "continue", "reason": "more to do", "progress": True}
-s = new_goal("Book the hotel, by 2026-01-02.", max_turns=10)
-d, st = turn(s, "Looking at hotels.")
-check("past its due date and not done: paused, saying so", st.status == "paused"
-      and (st.paused_reason or "").startswith("past due: it was due 2026-01-02"), st.paused_reason)
-goals.GoalManager(session_id=s).resume()
-d, st = turn(s, "Still looking.")
-check("resumed after its due date, it carries on (told once)", st.status == "active", st.paused_reason)
-s = new_goal("Book the hotel by 2099-01-02 17:00.", max_turns=10)
-d, st = turn(s, "Looking.")
-check("before its due time it carries on", st.status == "active", st.paused_reason)
-s = new_goal("Keep the inbox at zero.", max_turns=10)
-st0 = goals.load_goal(s)
-st0.created_at = st0.created_at - 15 * 86400
-goals.save_goal(s, st0)
-d, st = turn(s, "Inbox at 3.")
-check("running 15 days, past its 14: paused, saying so", (st.paused_reason or "").startswith("expired: running 15 days"), st.paused_reason)
-goals.GoalManager(session_id=s).resume()
-d, st = turn(s, "Inbox at 0.")
-check("resumed, it gets 14 more days", st.status == "active", st.paused_reason)
-
 print("What the judge is asked", flush=True)
 check("the judge is asked whether the turn moved it and whether it needs them",
       bool(SYSTEM) and all(gp.JUDGE_EXTRA in x for x in SYSTEM) and '"needs_user"' in gp.JUDGE_EXTRA)
-check("settings come from goals.* in config.yaml", gp.settings() == {"extend_by": 3, "max_turns_ceiling": 10, "stall_turns": 2,
-                                                                     "expire_days": 14})
+check("settings come from goals.* in config.yaml", gp.settings() == {"extend_by": 3, "max_turns_ceiling": 10, "stall_turns": 2})
 CONFIG["goals"] = {}
-check("with the defaults 20 more, a ceiling of 500, a stall after 5, 14 days", gp.settings() == {"extend_by": 20, "max_turns_ceiling": 500,
-                                                                                        "stall_turns": 5, "expire_days": 14})
+check("with the defaults 20 more, a ceiling of 500, a stall after 5", gp.settings() == {"extend_by": 20, "max_turns_ceiling": 500, "stall_turns": 5})
 
 print("goal progress ok" if fails == 0 else f"goal progress: {fails} failed: " + "; ".join(failed))
 sys.exit(1 if fails else 0)

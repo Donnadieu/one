@@ -59,12 +59,10 @@ extension Model {
         Task.detached { HelperRepos.release(helper: hid) }
     }
 
-    /// Once at launch: copies left by helpers that are no longer on the screen. Watches with a check of their own
-    /// pick their loop back up here too (WatchProbe.swift; Hermes keeps its own /loop by itself).
+    /// Once at launch: copies left by helpers that are no longer on the screen.
     func sweepCopies() {
         let alive = Set(helpers.map { $0.id.uuidString })
         Task.detached { HelperRepos.sweep(alive: alive) }
-        resumeProbeWatches()
     }
 }
 

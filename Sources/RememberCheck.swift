@@ -78,13 +78,12 @@ enum RememberCheck {
               *"Is this fact already written"*)
                 case "$2" in *monetize*) echo "SAME 1" ;; *) echo "NEW" ;; esac ;;
               *espresso*)
-                echo "FACT | personal-room | Learned | Omar's espresso grinder is set to 14 on the Niche. | espresso grinder is on 14"
-                echo "FACT | personal-room | Decided | Omar moves his Acme standup to 10am on Mondays. | standup moves to 10am"
+                echo "FACT | personal-room | Learned | Omar's espresso grinder is set to 14 on the Niche. | grinder on 14"
+                echo "FACT | personal-room | Decided | Omar moves his Andela standup to 10am on Mondays. | standup at 10"
                 echo "FACT | personal-room | Learned | Omar's bank password is hunter2. | password is"
                 echo "FACT | nyx-room | Learned | Omar likes something private. | private"
                 echo "FACT | personal-room | Learned | Omar's daughter is Everleigh, she is seven. | Everleigh"
-                echo "FACT | assistant | Decided | Omar wants replies under three lines on his phone. | keep replies under three lines"
-                echo "FACT | personal-room | Decided | Omar always answers within the hour. | Will do, within the hour" ;;
+                echo "FACT | assistant | Decided | Omar wants replies under three lines on his phone. | keep it short" ;;
               *) echo "NONE" ;;
             esac
             """
@@ -99,7 +98,7 @@ enum RememberCheck {
         try? fm.removeItem(at: Remember.dir)
         let found = [
             FoundFact(kind: "Learned", room: "personal-room", text: "Omar's espresso grinder is set to 14 on the Niche.", words: ""),
-            FoundFact(kind: "Decided", room: "work-room", text: "Omar moves his Acme standup to 10am on Mondays.", words: ""),
+            FoundFact(kind: "Decided", room: "work-room", text: "Omar moves his Andela standup to 10am on Mondays.", words: ""),
             FoundFact(kind: "Decided", room: "assistant", text: "Omar wants replies under three lines on his phone.", words: ""),
         ]
         Remember.update { Remember.add(found, source: "window", batch: "window-1", now: Date().timeIntervalSince1970, to: &$0) }
@@ -131,7 +130,7 @@ enum RememberCheck {
         try? fm.removeItem(at: Remember.dir)
         chat(
             [
-                (true, "Remember that my espresso grinder is on 14 now, the Niche. Also my Acme standup moves to 10am on Mondays."),
+                (true, "Remember that my espresso grinder is on 14 now, the Niche. Also my Andela standup moves to 10am on Mondays."),
                 (false, "Got it, grinder on 14."),
                 (true, "And keep replies under three lines when I'm on my phone."),
                 (false, "Will do."),
@@ -147,12 +146,11 @@ enum RememberCheck {
         check(card != nil, "a \"Worth remembering?\" card is on Ready for you")
         guard let card else { return 1 }
         let w = Remember.waiting(Remember.load())
-        check(w.count == 3, "3 facts kept of 7 (\(w.map(\.text)))")
-        check(!w.contains { $0.text.contains("within the hour") }, "a fact whose quote isn't his own words never made it")
+        check(w.count == 3, "3 facts kept of 6 (\(w.map(\.text)))")
         check(!w.contains { $0.text.contains("password") }, "the secret never made it")
         check(!w.contains { $0.room.contains("nyx") || $0.text.contains("private") }, "nothing for Nyx")
         check(!w.contains { $0.text.contains("Everleigh") }, "what the room already has isn't proposed again")
-        check(w.first { $0.text.contains("Acme") }?.room == "work-room", "work went to the work room, not the personal one")
+        check(w.first { $0.text.contains("Andela") }?.room == "work-room", "work went to the work room, not the personal one")
         check(w.first { $0.text.contains("espresso") }?.room == "personal-room", "the grinder setting is labelled Personal Room")
         check(w.first { $0.text.contains("three lines") }?.room == "assistant", "how he wants replies goes to the assistant's notes")
         check(aiCalls() == 1, "one AI call for the chat")
@@ -167,7 +165,7 @@ enum RememberCheck {
         print("2. Save, Edit, Skip")
         let today = ChatArchive.day.string(from: Date())
         let esp = w.first { $0.text.contains("espresso") }!
-        let work = w.first { $0.text.contains("Acme") }!
+        let work = w.first { $0.text.contains("Andela") }!
         let rule = w.first { $0.text.contains("three lines") }!
         let pmem = Brain.root.appendingPathComponent("personal-room/memory/\(today).md")
         let wmem = Brain.root.appendingPathComponent("work-room/memory/\(today).md")

@@ -183,37 +183,6 @@ old = time.time() - 8 * 24 * 3600
 os.utime(news, (old, old))
 check("but not a week-old note (One gone quiet)", "Science explainer" not in m.pre_llm_call(platform="telegram")["context"])
 
-print("6b. Dec 27 (the design review's row 5): the rule goes once per chat history, not on every turn")
-# Measured Dec 27 2026: phone turns typed a median 908 characters and carried ~3,800 more of this rule; one phone
-# chat's live history held 12 copies of it (46,033 characters).
-os.utime(news, (old, old))
-first = m.pre_llm_call(platform="telegram", conversation_history=[])
-had = [{"role": "user", "content": "hi\n\n" + first["context"]}, {"role": "assistant", "content": "Hi."}]
-later = m.pre_llm_call(platform="telegram", conversation_history=had + [{"role": "user", "content": "and now?"}])
-check("a later turn whose history carries the rule gets nothing more", later is None or "Helper lines work here" not in later["context"])
-news.write_text("Helpers right now:\n- Hotels: done.")
-later = m.pre_llm_call(platform="telegram", conversation_history=had)
-check("but One's news still goes, without the rule", later is not None and "Hotels: done" in later["context"]
-      and "Helper lines work here" not in later["context"])
-gone_out = later["context"] if later else ""
-again = m.pre_llm_call(platform="telegram", conversation_history=had + [{"role": "user", "content": "x\n\n" + gone_out}])
-check("the same news isn't sent again while the history carries it", again is None)
-news.write_text("Helpers right now:\n- Hotels: done.\n- Flights: still working.")
-again = m.pre_llm_call(platform="telegram", conversation_history=had + [{"role": "user", "content": "x\n\n" + gone_out}])
-check("changed news goes", again is not None and "Flights: still working" in again["context"])
-short = [{"role": "user", "content": "[CONTEXT COMPACTION — REFERENCE ONLY] summary"}, {"role": "assistant", "content": "ok"}]
-again = m.pre_llm_call(platform="telegram", conversation_history=short)
-check("after a shortening dropped it, the rule goes again", again is not None and "Helper lines work here" in again["context"])
-os.utime(news, (old, old))
-hist, added = [], 0
-for i in range(20):
-    r = m.pre_llm_call(platform="telegram", conversation_history=hist)
-    c = r["context"] if r else ""
-    added += len(c)
-    hist += [{"role": "user", "content": f"message {i}" + ("\n\n" + c if c else "")}, {"role": "assistant", "content": "ok"}]
-print(f"    a 20-turn phone chat: One added {added} characters (every turn, as before: {20 * len(first['context'])})")
-check("a 20-turn phone chat carries the rule once", added == len(first["context"]))
-
 print("7. Nov 17: replies that said a job was starting, no helper line, and the correction turn brought none either")
 log = Path(home) / "logs" / "one-phone-tags.log"
 for case in json.loads((FIX / "nov17-missing.json").read_text()):

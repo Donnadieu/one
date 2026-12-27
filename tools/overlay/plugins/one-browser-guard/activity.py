@@ -9,10 +9,6 @@ Counted: routines added, changed, paused, turned back on or removed; posts and m
 issues and releases; installs; files written or deleted inside the brain or a shared room (One lists those folders in
 roots.json). Never: reading, looking, a local commit, a file outside the rooms. What the browser does can't be read
 from a tool call; the helper says it itself with a [did: …] line in its reply.
-Also, per conversation, the families of working calls that could act outside (browser, terminal, code, a message, a
-connected app, a routine, a file write) go in one-activity/calls.jsonl, once per family every 10 minutes: One holds a
-helper's [did: …] lines against them, so "posted" with no working call that could post is marked unconfirmed
-(ActivityGround.swift; the design review's gap 7).
 Checked by tools/activity-check.py (preflight).
 """
 
@@ -135,51 +131,8 @@ def classify(tool: str, args: dict[str, Any], change: Callable[..., Optional[str
     return None
 
 
-def family(tool: str) -> Optional[str]:
-    """The kind of call that can act outside, or None for reading and looking."""
-    t = (tool or "").lower()
-    if t.startswith("browser") or t.startswith("mcp__browser"):
-        return "browser"
-    if t in ("terminal", "execute_code", "send_message"):
-        return t
-    if t.startswith("cronjob") or t == "cron":
-        return "cronjob"
-    if t in ("write_file", "patch"):
-        return "write"
-    if t.startswith("mcp") or t.startswith("connectors__") or t == "tool_call":
-        return "mcp"
-    return None
-
-
-def worked(status: Any, result: Any) -> bool:
-    if str(status or "").lower() in FAILED:
-        return False
-    try:
-        r = json.loads(result) if isinstance(result, str) else result
-        if isinstance(r, dict):
-            code = r.get("exit_code", r.get("returncode"))
-            return not r.get("error") and (code is None or int(code) == 0)
-    except Exception:
-        pass
-    return True
-
-
-_noted: dict[tuple[str, str], float] = {}
-
-
-def note_call(base: Path, session: str, tool: str, status: Any, result: Any, now: Optional[float] = None) -> None:
-    fam = family(tool)
-    if not session or not fam or not worked(status, result):
-        return
-    now = now or time.time()
-    if now - _noted.get((session, fam), 0) < 600:
-        return
-    _noted[(session, fam)] = now
-    write(base, {"at": round(now, 3), "session": session, "fam": fam}, "calls.jsonl")
-
-
-def write(base: Path, line: dict[str, Any], name: str = "seen.jsonl") -> None:
-    f = base / "one-activity" / name
+def write(base: Path, line: dict[str, Any]) -> None:
+    f = base / "one-activity" / "seen.jsonl"
     f.parent.mkdir(parents=True, exist_ok=True)
     try:
         if f.stat().st_size > MAX_BYTES:
@@ -192,11 +145,8 @@ def write(base: Path, line: dict[str, Any], name: str = "seen.jsonl") -> None:
 
 
 def after(tool_name: str = "", args: Any = None, session_id: str = "", status: Any = None, change: Any = None,
-          home: Any = None, segments: Any = None, tokens: Any = None, result: Any = None, **_: Any) -> None:
-    if not session_id or not isinstance(args, dict):
-        return
-    note_call(_home(home), session_id, tool_name, status, result)
-    if not change or not segments or not tokens:
+          home: Any = None, segments: Any = None, tokens: Any = None, **_: Any) -> None:
+    if not session_id or not isinstance(args, dict) or not change or not segments or not tokens:
         return
     if str(status or "").lower() in FAILED:
         return

@@ -237,7 +237,7 @@ extension Model {
                             $0.lastStepAt = Date()
                             HelperTrail.add($0.line, to: &$0)
                         }
-                        self.pulseStep(id, Plain.step(s), tool: s)
+                        self.pulseStep(id, Plain.step(s))
                         self.saveTrail(id)
                     }
                 })
@@ -440,7 +440,7 @@ extension Model {
         if !hidden { c.engine += blockedYes(text, helper: nil) + botReport(text) + soulGoalReport(text) }  // a good morning: the bots' lines
         if !hidden { c.engine += folderHeard(text) + RoutineCare.weekNote(text) + rememberReport(text) }  // a typed folder "yes"; facts waiting
         if !hidden && FrictionLog.matches(text) { FrictionLog.add(text, context: bubbles.last { !$0.fromMe }?.text ?? "") }
-        if !hidden { heardHere(text, after: bubbles.last { !$0.fromMe }?.text ?? "") }  // a window's yes; the checkpoint's (BotYes.swift)
+        if !hidden { BrowserGuard.heard(text, after: bubbles.last { !$0.fromMe }?.text ?? "") }
         // Busy, talking, stopped, getting ready (StartupGate.swift) or something already waiting: it goes at the back of the one line (SayQueue.swift),
         // shown as Next up, and is sent once everything before it is fully over. It never cuts into a reply.
         if !sayFree || !isReady || !outbox.isEmpty || outboxRunning {
@@ -552,6 +552,19 @@ extension Model {
             saveBubbles()
             if !voiceFirst, fail == nil, !stop.hasPrefix("error"), !paused { Speaker.shared.read(full) }
         }
+    }
+
+    /// When the saved conversation couldn't be reopened, hand the new one the end of what's on screen,
+    /// so the person never has to repeat themselves.
+    func onScreenRecap() -> String {
+        let last = bubbles.filter { !$0.text.isEmpty }.suffix(12)
+        guard !last.isEmpty else { return "" }
+        let lines = last.map { b in
+            b.followUps.map { userName + ": " + $0 } + [(b.fromMe ? userName : assistantName) + ": " + String(b.text.prefix(1200))]
+        }.flatMap { $0 }
+        return "\n\n(One app note, not from the user: the app restarted and the earlier conversation couldn't be reopened. "
+            + "This is the end of it, as it was on screen. Carry on from it; don't say you lost it.\n"
+            + lines.joined(separator: "\n") + ")"
     }
 
     /// "Start fresh": a new conversation on purpose. Memory, rooms and helpers stay.

@@ -542,22 +542,12 @@ def news() -> str:
     return t[:NEWS_MAX]
 
 
-def _carries(history: Any, text: str) -> bool:
-    """The chat's history still carries this text (sent on an earlier turn, not shortened away since)."""
-    return bool(text) and any(isinstance(x, dict) and text in str(x.get("content") or "") for x in (history or []))
-
-
-def pre_llm_call(platform: Any = None, conversation_history: Any = None, **_: Any) -> Optional[dict]:
+def pre_llm_call(platform: Any = None, **_: Any) -> Optional[dict]:
     try:
         p = _platform(platform)
         if p not in PHONE:
             return None
-        # Dec 27 2026 (the design review's row 5): the rule goes once per chat history, not on every turn. It's kept
-        # in the history with the turn it rode on; after a shortening drops it, it goes again.
-        # One's news likewise: only when it changed since the history last carried it.
-        rule = "" if _carries(conversation_history, RULE[:80]) else RULE
         n = news()
-        n = "" if _carries(conversation_history, n) else n
         ck = _chat_key(_session("HERMES_SESSION_CHAT_ID"), _session("HERMES_SESSION_THREAD_ID"))
         offered = _offered.pop(ck, None) if p == "telegram" else None
         if offered:
@@ -566,8 +556,7 @@ def pre_llm_call(platform: Any = None, conversation_history: Any = None, **_: An
         if miss:
             told = " (they were told nothing started)" if miss.get("loud") else ""
             n = (n + "\n" if n else "") + MISSING_NOTE.format(said=miss.get("said", ""), shown=told)
-        body = rule + ("\n" + n if rule and n else n)
-        return {"context": body} if body else None
+        return {"context": RULE + ("\n" + n if n else "")}
     except Exception as e:
         _log(f"couldn't add the phone note: {e}")
         return None

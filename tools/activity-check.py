@@ -73,37 +73,5 @@ check("a failed call is not", did("terminal", {"command": "xurl post hi"}, statu
 check("no conversation, no line", did("terminal", {"command": "xurl post hi"}, sid="") is None)
 check("a hook error never breaks the call", g.on_post_tool_call(tool_name="terminal", args=None, session_id="s") is None)
 
-# The design review's gap 7 (Dec 26 2026): a helper's "[did: posted …]" is held against the working calls it made.
-CALLS = tmp / "hermes" / "one-activity" / "calls.jsonl"
-
-
-def calls(sid="s-call"):
-    rows = [json.loads(x) for x in CALLS.read_text().splitlines()] if CALLS.exists() else []
-    return [r for r in rows if r["session"] == sid]
-
-
-def call(tool, args, sid="s-call", status="ok", result="{}"):
-    g.on_post_tool_call(tool_name=tool, args=args, session_id=sid, tool_call_id="c2", result=result, status=status)
-
-
-call("browser_click", {"ref": "@e3"})
-check("a working browser call is noted by family", [c["fam"] for c in calls()] == ["browser"] and calls()[0]["session"] == "s-call")
-call("browser_type", {"ref": "@e4", "text": "x"})
-check("the same family again soon isn't noted twice", len(calls()) == 1)
-call("terminal", {"command": "python3 post.py"}, result='{"output": "rate limited", "exit_code": 1}')
-check("a call that failed (exit 1) isn't noted", [c["fam"] for c in calls()] == ["browser"])
-call("send_message", {"target": "telegram", "message": "hi"}, status="error")
-check("a call the engine marked failed isn't noted", len(calls()) == 1)
-call("terminal", {"command": "xurl post hi"}, result='{"output": "posted", "exit_code": 0}')
-call("send_message", {"target": "telegram", "message": "hi"})
-call("mcp__openart__openart_generate_image", {"prompt": "x"})
-call("cronjob", {"action": "create"})
-call("read_file", {"path": "/x"})
-call("web_search", {"query": "x"})
-check("terminal, send_message, a connected app and routines are noted; reading isn't",
-      sorted(c["fam"] for c in calls()) == ["browser", "cronjob", "mcp", "send_message", "terminal"])
-call("terminal", {"command": "ls"}, sid="s-other")
-check("each conversation on its own", len(calls("s-other")) == 1 and "terminal" in [c["fam"] for c in calls()])
-
 print("activity ok" if fails == 0 else f"activity FAILED ({fails})")
 raise SystemExit(1 if fails else 0)

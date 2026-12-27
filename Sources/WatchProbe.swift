@@ -43,7 +43,31 @@ enum WatchProbe {
     }
 
     /// True only for a pipeline of read-only commands: no `;`, `&&`, `||`, background, redirect, `$( )` or backticks.
-    static func allowed(_ cmd: String) -> Bool { true }  // red-first stand-in
+    static func allowed(_ cmd: String) -> Bool {
+        let c = cmd.replacingOccurrences(of: "2>/dev/null", with: " ").replacingOccurrences(of: "2>&1", with: " ")
+        guard c.count < 400, c.rangeOfCharacter(from: CharacterSet(charactersIn: ";&<>`\n\\")) == nil, !c.contains("$(") else { return false }
+        let parts = c.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard !parts.isEmpty, !parts.contains(where: \.isEmpty) else { return false }
+        return parts.allSatisfy { part in
+            let w = words(part)
+            guard let head = w.first.map({ ($0 as NSString).lastPathComponent }) else { return false }
+            let bad = writeFlags[head] ?? []
+            if w.dropFirst().contains(where: { a in
+                bad.contains(a) || bad.contains { a.hasPrefix($0 + "=") || (a.hasPrefix($0) && $0.count == 2 && a.count > 2 && !a.hasPrefix("--")) }
+            }) {
+                return false
+            }
+            switch head {
+            case "gh":
+                let rest = w.dropFirst().filter { !$0.hasPrefix("-") }
+                return ghReads.contains { Array(rest.prefix($0.count)) == $0 }
+            case "git": return w.count > 1 && gitReads.contains(w[1])
+            case "curl": return true  // its write flags are refused above
+            case "sed": return true  // -i is refused above
+            default: return readers.contains(head)
+            }
+        }
+    }
 
     /// Shell-ish words: quotes kept together, quote marks dropped.
     static func words(_ s: String) -> [String] {
@@ -67,7 +91,17 @@ enum WatchProbe {
     }
 
     /// What it printed, without what changes every time anyway (elapsed times, clock times, "3 minutes ago").
-    static func normalize(_ out: String) -> String { out }  // red-first stand-in
+    static func normalize(_ out: String) -> String {
+        var s = out
+        for p in [
+            #"\b\d+h\d+m\d+s\b|\b\d+m\d+s\b|\b\d+(\.\d+)?(ms|s)\b"#, #"\b\d{1,2}:\d{2}(:\d{2})?\s*([AaPp][Mm])?\b"#,
+            #"\b\d+\s+(seconds?|minutes?|hours?|days?)\s+ago\b"#, #"\b(about|less than)\s+an?\s+\w+\s+ago\b"#,
+            #"\b\d{4}-\d{2}-\d{2}T[\d:.]+Z?\b"#,
+        ] {
+            s = s.replacingOccurrences(of: p, with: "~", options: .regularExpression)
+        }
+        return s.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
+    }
     static func fingerprint(_ out: String) -> String {
         SHA256.hash(data: Data(normalize(out).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }

@@ -3,6 +3,32 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A watch checked by its own command; a helper's report held against what ran (0.9.202, Dec 26 2026)
+
+The design review's gaps 6 and 7. Each tick of a "Watch (every 10m):" helper was a full AI turn, even with nothing
+new: 144 a day for one CI watch. And nothing compared a helper's [did: …] lines with what really ran. Dec 6-7, the X
+replies said "posted" for posts that never went out.
+
+**Picked:**
+- A watch's first turn may name a read-only command that shows the state (`CHECK: gh pr checks 209 -R …`).
+  - One runs it itself every interval, inside the engine's folder lock.
+  - The AI wakes only when what it prints changes. Elapsed and clock times are left out of what counts as a change.
+  - Commands that aren't on a short read-only list keep Hermes's loop, as before. So do watches that give no command.
+- A said line of a kind One can see go out (a post, a message, a spend, a delete, an install, a push, a routine) must
+  be backed by one of these, since the job started:
+  - a line the activity plugin saw;
+  - a "sent" record in the checkpoint;
+  - at least one working call that could have done it.
+  - A local file it names must exist.
+  - Otherwise its card and the main assistant's note say "One couldn't confirm this".
+  - A replay of all 650 such lines from Dec 1 to 26 found every one backed, so it adds no noise.
+
+**Rejected:**
+- Requiring a seen line or a checkpoint record for every said line: 458 of 579 would have been flagged, almost all of
+  them real browser buys and Telegram notes to Omar, which no tool record covers.
+- Any shell command for a watch: a check runs with nobody watching, so it may only read.
+- An AI judge of whether a report is true: it can be talked round, which is the hole itself.
+
 ## Standing notes only from his words; policy classes in code; a broken safety part reaches his phone (0.9.201, Dec 26 2026)
 
 The design review's gaps 4, 10 and the policy-classes row. A helper that read a page or an email could copy it into a

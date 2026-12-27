@@ -420,7 +420,7 @@ part $RS_PART "Restart by itself after a new folder is allowed"
 check "a changed folder list restarts once with the new folder, an unchanged one never" grep -q '^restart ok' "$T/rs/out.txt"
 grep "✗" "$T/rs/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "Helpers a restart cut off pick up where they left off"
+part 5 "Helpers a restart cut off pick up where they left off"
 mkdir -p "$T/hl"  # the test never reads or writes your saved helpers: they go through in-memory data
 check "trail saved, picked up once at launch with it; finished, stopped-with-Stop and a third cut-off never" bash -c "ONE_SUPPORT_DIR=$T/hl $TBIN --test-helpers | tee $T/hl/out.txt | grep -q '^helpers ok'"
 grep "✗" "$T/hl/out.txt" 2>/dev/null | sed 's/^/    /'

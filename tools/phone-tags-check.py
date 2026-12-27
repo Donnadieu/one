@@ -354,5 +354,43 @@ check("no history to read: the reply still goes to One, with nothing heard",
       len(handed()) == 1 and json.loads(handed()[0].read_text()).get("heard") == [])
 clear()
 
+print("14. Dec 27: interim acknowledgement does not become a second phone reply")
+runner_module = types.ModuleType("gateway.run_turn_runner")
+
+
+class FakeTurnRunner:
+    def __init__(self, platform):
+        self._ctx = types.SimpleNamespace(
+            source=types.SimpleNamespace(platform=types.SimpleNamespace(value=platform)), session_id="tg-interim")
+
+    def _setup_stream_consumer(self, _platform):
+        return object(), lambda text: text, lambda text, **kw: sent(text), True
+
+
+runner_module.__dict__["TurnRunner"] = FakeTurnRunner
+sys.modules["gateway.run_turn_runner"] = runner_module
+installed_final_only = getattr(m, "install_final_only", lambda: False)()
+check("the gateway's interim boundary is intercepted", installed_final_only)
+runner = FakeTurnRunner("telegram")
+consumer, delta, commentary, wanted = runner._setup_stream_consumer("telegram")
+interim = "I'll have a helper check.\n[helper: Legit Kits story | Look only: read the article.]"
+check("phone commentary and streamed deltas are held for one final acknowledgement",
+      consumer is None and delta is None and wanted and commentary(interim, already_streamed=False) is None)
+check("the interim helper line is still handed to One exactly once", len(handed()) == 1
+      and json.loads(handed()[0].read_text())["reply"] == interim)
+commentary(interim, already_streamed=False)
+check("repeated commentary does not dispatch twice", len(handed()) == 1)
+check("other platforms keep their own stream and commentary", FakeTurnRunner("acp")._setup_stream_consumer("acp")[0] is not None)
+clear()
+
+print("15. a helper status is a control, not visible text")
+status = "I'll check.\n\n[status-helper: Legit Kits story]"
+saved, out = turn(status, sid="tg-status", tid="status")
+check("raw status is hidden from Telegram", "[status-helper" not in out)
+check("One receives status with its title", len(handed()) == 1
+      and json.loads(handed()[0].read_text())["reply"] == status)
+check("the saved status remains actionable", saved == status)
+clear()
+
 print("phone-tags ok" if fails == 0 else f"phone-tags: {fails} failed")
 sys.exit(1 if fails else 0)

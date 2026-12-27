@@ -3,6 +3,28 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A goal is done when its count says so, and stops at its due date (0.9.203, Dec 27 2026)
+
+The design review's row 27 (goals as predicates). Before this, a goal ended only on the judge's opinion and the
+turn budget:
+- the count from a file or a command was used only to grant more turns, so a goal could end at 3 of 5 boxes or run
+  on at 5 of 5;
+- nothing ended a goal by time.
+
+**Picked**, in `one_goal_progress.py`:
+- **Done by its count.** When the count comes from a file or a command, it decides done. The judge's "done" below
+  the total keeps it going, told what the count says. A full count ends it, whatever the judge says. A count the
+  reply itself gives is its own word, so the judge decides there, as before.
+- **A due date.** A goal that names one ("by 2026-12-31", "due 2026-12-31 17:00") pauses once when it passes undone,
+  saying so.
+- **An expiry.** Every goal pauses once after `goals.expire_days` days running (14 by default). /goal resume carries
+  on, for another 14.
+- The app says both plainly (`Goals.timeUp`).
+
+**Rejected:**
+- An end date on every goal: most goals are open-ended, and their limit is the turn budget.
+- Stopping at the due date for good: the work so far matters, so it pauses and he decides.
+
 ## A phone yes is no wider than the keyboard one (0.9.203, Dec 27 2026)
 
 The design review's row 33 (remote approval), and its row 23 (a late yes: read the reason again). On the Mac each

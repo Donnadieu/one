@@ -30,6 +30,13 @@ ONE
 chmod +x "$A/MacOS/One"
 EOF
 chmod +x "$R/build.sh"
+# A script named explicitly with `bash tools/…` must be executed by the shell,
+# not passed to One as an app argument (the render PR exposed this in CI).
+cat > "$R/tools/shell-check.sh" <<'EOF'
+#!/bin/bash
+[ -e SHELL_FIXED ] && { echo 'shell check ok'; exit 0; }
+echo '  ✗ shell check caught the bug'; exit 1
+EOF
 # A stand-in brew, so the check never reaches the network: `brew install git-crypt` leaves a git-crypt on PATH.
 cat > "$W/bin/brew" <<EOF
 #!/bin/bash
@@ -43,6 +50,8 @@ g init -q && g add -A && g commit -qm base
 BASE=$(git rev-parse HEAD)
 echo "build/" > .gitignore && g add -A && g commit -qm "Check first: a save is backed up once" -m "Red-first: --test-github-backup"
 touch FIXED && g add -A && g commit -qm "Fix: a save is backed up once"
+g commit --allow-empty -qm "Check first: an explicit bash tools command runs" -m "Red-first: bash tools/shell-check.sh"
+touch SHELL_FIXED && g add -A && g commit -qm "Fix: the shell check passes"
 # Only this folder's tools on PATH besides the system's: no git-crypt but the one the stand-in brew makes. Nothing of
 # the red-first run this may itself be part of: its root (RED_FIRST_ROOT would point the inner run at the real
 # checkout), its compiled files, its scratch folders.
@@ -54,6 +63,8 @@ fail=0
 ok() { if eval "$2"; then echo "  ✓ $1"; else echo "  ✗ $1"; fail=1; fi; }
 ok "red on its own commit with nothing but the check's name in the trailer" "grep -q '✓ red on' '$W/out.txt'"
 ok "green on the head" "grep -q \"'--test-github-backup' is green on the head\" '$W/out.txt'"
+ok "an explicit bash tools command is red before the fix" "grep -q \"'bash tools/shell-check.sh'\" '$W/out.txt' && grep -q 'shell check caught the bug' '$W/out.txt'"
+ok "an explicit bash tools command passes after the fix" "grep -q \"'bash tools/shell-check.sh' is green on the head\" '$W/out.txt'"
 ok "red-first passes" "[ $rc = 0 ]"
 cd "$ROOT" || exit 1
 [ $fail = 0 ] && echo "red-first-check ok" || echo "red-first-check FAILED"

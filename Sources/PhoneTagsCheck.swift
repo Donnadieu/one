@@ -40,8 +40,15 @@ extension HelperStress {
         check("exactly one helper started (\(mine().count))", mine().count == 1)
         check("shown in One, marked as sent from that chat", mine().first?.phone == Messenger.botChat + ":4242")
         check("the reply is used up", ((try? fm.contentsOfDirectory(atPath: PhoneTags.inbox.path)) ?? []).isEmpty)
+        let receipt = PhoneTags.startReceipts.appendingPathComponent("r1.json")
+        check("a queued helper has no sent receipt", !fm.fileExists(atPath: receipt.path))
         let started = await wait(20) { evs().contains { $0.ev == "start" && $0.job == "PH1" } }
         check("it's at work in the engine", started)
+        let acknowledged = await wait(20) { fm.fileExists(atPath: receipt.path) }
+        let proof = (try? Data(contentsOf: receipt)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        check(
+            "the engine's real first event gives a persisted, matching receipt",
+            acknowledged && proof?["started"] as? Bool == true && (proof?["titles"] as? [String]) == ["Phone job"])
 
         print("2. the same reply again starts nothing more")
         hand("r1", reply)  // the same file again
@@ -83,7 +90,8 @@ extension HelperStress {
         print("5. a tell for nobody, and the phone's news")
         hand("r4", "[tell-helper: Nobody | hi]\nSent.")
         m.tendPhoneTags()
-        let missed = await wait(5) { sent.contains { $0.text.contains("I couldn't find a helper called \"Nobody\"") } }
+        // The Bot API stand-in captures the HTML payload, where quotes are escaped.
+        let missed = await wait(5) { sent.contains { $0.text.contains("I couldn&#39;t find a helper called &quot;Nobody&quot;") } }
         check("the phone is told there's no such helper", missed)
         m.writePhoneNews()
         let news = (try? String(contentsOf: PhoneTags.newsFile, encoding: .utf8)) ?? ""
@@ -195,6 +203,28 @@ extension HelperCheck {
         check("a long result fits one message and says where the rest is", long.count < 3600 && long.hasSuffix("under Ready for you on your Mac."))
         check("the same result gives the same mark", PhoneTags.mark(h, long) == PhoneTags.mark(h, long))
         check("a test never reaches the real phone chat", !Messenger.send("hi", to: Messenger.botChat + ":1"))
+
+        // A gateway receipt is truthful only when the session and job have reached One's trail on disk.
+        let pending = Helper(
+            title: "Persisted start", task: "Look only: check one public page.", sid: "phone-start-session", state: "working", line: "Working")
+        let rid = "persisted-phone-start-test"
+        let trail = HelperTrail.url(pending.id)
+        let ack = PhoneTags.startReceipts.appendingPathComponent("\(rid).json")
+        try? FileManager.default.createDirectory(at: trail.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: PhoneTags.startReceipts, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: ack)
+        PhoneTags.waitingByHelper[pending.id] = rid
+        PhoneTags.waitingByReply[rid] = [pending.id]
+        PhoneTags.titlesByReply[rid] = [pending.title]
+        try? "# Persisted start\n\n## The job\n\n\(pending.task)\n".write(to: trail, atomically: true, encoding: .utf8)
+        PhoneTags.started(pending.id, among: [pending])
+        check("an old trail without the session cannot acknowledge a start", !FileManager.default.fileExists(atPath: ack.path))
+        try? HelperTrail.text(pending).write(to: trail, atomically: true, encoding: .utf8)
+        PhoneTags.started(pending.id, among: [pending])
+        let started = (try? Data(contentsOf: ack)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        check(
+            "the saved session and job produce a matching start acknowledgement",
+            started?["started"] as? Bool == true && (started?["titles"] as? [String]) == [pending.title])
 
         // The phone chat's buttons come from the same cut as One's own (the plugin's split_choices, checked by
         // tools/phone-choices-check.py against these cases).

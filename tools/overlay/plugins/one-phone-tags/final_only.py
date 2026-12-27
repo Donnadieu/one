@@ -13,32 +13,41 @@ from typing import Any, Callable
 
 _MARK = "_one_phone_final_only"
 _INTERIM_LOCK = threading.Lock()
-_INTERIM: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
+_INTERIM: dict[tuple[str, str, tuple[tuple[str, str], ...]], tuple[float, str]] = {}
 
 
-def _key(session: str, text: str, hits: Callable, acted: list[str]) -> tuple[str, tuple[tuple[str, str], ...]]:
+def _key(session: str, origin: str, text: str, hits: Callable, acted: list[str]) -> tuple:
     controls = tuple((h["tag"], str(h.get("body") or "").strip()) for h in hits(text, acted))
-    return session, controls
+    return session, origin, controls
 
 
-def remember_interim(session: str, text: str, hits: Callable, acted: list[str]) -> bool:
+def interim_controls(session: str, origin: str) -> list[tuple[str, str]]:
+    """Controls handed off from this message's hidden commentary, with their original reply."""
+    with _INTERIM_LOCK:
+        now = time.monotonic()
+        return [(f"[{tag}: {body}]", reply) for (sid, mid, controls), (at, reply) in _INTERIM.items()
+                if sid == session and mid == origin and now - at <= 120
+                for tag, body in controls]
+
+
+def remember_interim(session: str, text: str, hits: Callable, acted: list[str], origin: str = "") -> bool:
     """True only for a new interim action; its later final copy is not sent twice."""
     now = time.monotonic()
-    key = _key(session, text, hits, acted)
+    key = _key(session, origin, text, hits, acted)
     with _INTERIM_LOCK:
-        for old, at in list(_INTERIM.items()):
+        for old, (at, _) in list(_INTERIM.items()):
             if now - at > 120:
                 del _INTERIM[old]
         if key in _INTERIM:
             return False
-        _INTERIM[key] = now
+        _INTERIM[key] = (now, text)
         return True
 
 
-def seen_interim(session: str, text: str, hits: Callable, acted: list[str]) -> bool:
+def seen_interim(session: str, text: str, hits: Callable, acted: list[str], origin: str = "") -> bool:
     with _INTERIM_LOCK:
-        at = _INTERIM.get(_key(session, text, hits, acted))
-        return at is not None and time.monotonic() - at <= 120
+        entry = _INTERIM.get(_key(session, origin, text, hits, acted))
+        return entry is not None and time.monotonic() - entry[0] <= 120
 
 
 def install(platform: Callable, hand_over: Callable, hits: Callable, acted: list[str], log: Callable) -> bool:
@@ -60,9 +69,10 @@ def install(platform: Callable, hand_over: Callable, hits: Callable, acted: list
             # Its later final reply can say only "already working" without the line.
             if isinstance(text, str) and hits(text, acted):
                 sid = str(getattr(self._ctx, "session_id", "") or "")
-                if not seen_interim(sid, text, hits, acted):
+                origin = str(getattr(source, "message_id", "") or "")
+                if not seen_interim(sid, text, hits, acted, origin):
                     hand_over(text, "telegram", sid, "")
-                    remember_interim(sid, text, hits, acted)
+                    remember_interim(sid, text, hits, acted, origin)
 
         return None, None, interim, True
 

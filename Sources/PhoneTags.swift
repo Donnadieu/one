@@ -31,6 +31,28 @@ enum PhoneTags {
     static var inbox: URL { dir.appendingPathComponent("inbox", isDirectory: true) }
     static var actedFile: URL { dir.appendingPathComponent("acted.json") }
     static var newsFile: URL { dir.appendingPathComponent("news.md") }
+    static var startReceipts: URL { dir.appendingPathComponent("started", isDirectory: true) }
+    @MainActor static var waitingByHelper: [UUID: String] = [:]
+    @MainActor static var waitingByReply: [String: Set<UUID>] = [:]
+    @MainActor static var titlesByReply: [String: [String]] = [:]
+    /// A receipt is written only after the helper has a session and a saved job.
+    @MainActor static func started(_ id: UUID, among helpers: [Helper]) {
+        guard let rid = waitingByHelper[id],
+            let h = helpers.first(where: { $0.id == id }), let sid = h.sid,
+            let saved = try? String(contentsOf: HelperTrail.url(id), encoding: .utf8),
+            saved.contains("Conversation: \(sid)\n"), saved.contains("## The job\n\n\(h.task)\n")
+        else { return }
+        waitingByHelper.removeValue(forKey: id)
+        waitingByReply[rid]?.remove(id)
+        guard waitingByReply[rid]?.isEmpty == true else { return }
+        let names = titlesByReply.removeValue(forKey: rid) ?? []
+        waitingByReply.removeValue(forKey: rid)
+        let file = startReceipts.appendingPathComponent("\(rid).json")
+        try? FileManager.default.createDirectory(at: startReceipts, withIntermediateDirectories: true)
+        if let data = try? JSONSerialization.data(withJSONObject: ["started": true, "titles": names]) {
+            try? data.write(to: file, options: .atomic)
+        }
+    }
     /// The same reply again within this long (a re-run turn, a file left behind) acts once.
     static let replayWindow: TimeInterval = 24 * 3600
     /// What one phone message may hold (the chat app's own limit is about 4,000).
@@ -140,7 +162,14 @@ extension Model {
             let tags = Helpers.read(r.reply)
             let from = PhoneTags.origin(r)
             YesByPhone.lastOrigin = from  // where he is: an ask that needs his yes goes here (YesLink.swift)
+            let before = Set(helpers.map(\.id))
             let misses = actOn(tags, typed: "", phone: from, heard: OwnerWords.fromPhone(r.heard, platform: r.platform))
+            let fresh = helpers.filter { !before.contains($0.id) && $0.phone == from }
+            if !fresh.isEmpty {
+                PhoneTags.waitingByReply[r.id] = Set(fresh.map(\.id))
+                PhoneTags.titlesByReply[r.id] = fresh.map(\.title)
+                for h in fresh { PhoneTags.waitingByHelper[h.id] = r.id }
+            }
             PhoneTags.log(
                 "\(r.id) from \(r.platform): \(tags.jobs.count) helper(s), \(tags.tells.count) tell(s), \(tags.stops.count) stop(s), \(tags.closes.count) clear(s)"
             )

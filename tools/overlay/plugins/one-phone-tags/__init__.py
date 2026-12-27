@@ -74,7 +74,6 @@ import asyncio
 import contextlib
 import dataclasses
 import datetime as _dt
-import hashlib
 import json
 import logging
 import os
@@ -86,7 +85,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 # The tags, cut exactly like Sources/TagLines.swift (ACTED/HIDDEN kept in step with TagLines.acted/hidden).
-from .final_only import install as install_final_only_callback, seen_interim
+from .final_only import install as install_final_only_callback, interim_controls, seen_interim
+from .start_receipt import before_choices as _before_choices, confirm, hand_over, reply_id
 from .tags import (  # noqa: F401
     ACTED, HIDDEN, MAX_CHOICES, RECEIPT, _title, heard_rows, hits, plain_line, receipts, shown, split_choices)
 
@@ -184,10 +184,6 @@ def _platform(platform: Any) -> str:
 # Hooks
 
 
-def reply_id(session_id: str, text: str) -> str:
-    return hashlib.sha256(f"{session_id}\n{text}".encode()).hexdigest()[:24]
-
-
 def _loud(line: str) -> None:
     """A miss Omar would otherwise only find on his phone: in this plugin's log and the engine's warnings too."""
     _log(line)
@@ -196,38 +192,11 @@ def _loud(line: str) -> None:
 
 
 def _hand_over(text: str, platform: str, session_id: str, turn_id: str, rid: str = "") -> None:
-    rid = rid or reply_id(session_id, text)
-    inbox = _dir() / "inbox"
-    f = inbox / f"{rid}.json"
-    if f.exists():
-        _log(f"{platform} {session_id}: the same reply again, already waiting for One ({rid})")
-        return  # the same reply again (a re-run turn): One acts on it once
-    inbox.mkdir(parents=True, exist_ok=True)
-    rec = {
-        "id": rid, "platform": platform, "chat": _session("HERMES_SESSION_CHAT_ID"), "session": session_id,
-        "turn": str(turn_id or ""), "at": time.time(), "reply": text, "heard": heard(session_id),
-    }
-    tmp = inbox / f".{rid}.tmp"
-    tmp.write_text(json.dumps(rec))
-    os.replace(tmp, f)
-    _log(f"{platform} {session_id}: reply with helper lines handed to One ({rid})")
+    hand_over(text, platform, session_id, turn_id, rid, _dir(), _session, heard, _log)
 
 
-def _before_choices(body: str, extra: list[str]) -> str:
-    """Adds lines at the end of a reply, above a last [choices: …] line (that one must stay last)."""
-    if not extra:
-        return body
-    lines = body.split("\n")
-    while lines and not lines[-1].strip(" \t"):
-        lines.pop()
-    tail = []
-    if lines and lines[-1].strip(" \t").lower().startswith("[choice"):
-        tail = ["", lines.pop()]
-        while lines and not lines[-1].strip(" \t"):
-            lines.pop()
-    head = "\n".join(lines)
-    choice = tail[1] if tail else ""
-    return (head + "\n\n" if head else "") + "\n".join(extra) + ("\n\n" + choice if choice else "")
+def _confirm(rid: str, names: list[str], timeout: float = 12) -> bool:
+    return confirm(rid, names, _dir(), timeout)
 
 
 def _claims(text: str) -> list[str]:
@@ -462,7 +431,17 @@ def transform_llm_output(response_text: Any = None, session_id: str = "", platfo
         sid = str(session_id or "")
         rid = reply_id(sid, text)  # of the reply as the model wrote it: a re-run turn is the same reply
         out = no_fake_receipts(text)
-        miss = missing_line(text)
+        origin = _session("HERMES_SESSION_MESSAGE_ID")
+        # Codex can put the only helper line in hidden commentary. Keep that control in
+        # the saved final answer so the gateway's one visible reply gets its receipt.
+        earlier = interim_controls(sid, origin) if p == "telegram" else []
+        existing = {(h["tag"], h["body"].strip()) for h in hits(out, ACTED)}
+        for control, _source in earlier:
+            h = hits(control, ACTED)[0]
+            if (h["tag"], h["body"].strip()) not in existing:
+                out = out.rstrip() + "\n\n" + control
+                existing.add((h["tag"], h["body"].strip()))
+        miss = missing_line(out if earlier else text)
         if miss:
             fixed = _correct(out, miss, sid, rid)
             if fixed == "NONE":
@@ -473,10 +452,29 @@ def transform_llm_output(response_text: Any = None, session_id: str = "", platfo
                 _log(f"{p} {sid}: the reply promised a job with no line (\"{miss['said']}\"); the correction turn "
                      f"wrote it, the person sees only the fixed reply")
                 miss = None
+        confirmations: dict[str, list[str]] = {}
+        for control, source_text in earlier:
+            for h in hits(control, ["helper"]):
+                if "|" in h["body"]:
+                    confirmations.setdefault(reply_id(sid, source_text), []).append(_title(h["body"]))
         if "[" in out and hits(out, ACTED):
-            if p != "telegram" or not seen_interim(sid, out, hits, ACTED):
-                _hand_over(out, p, sid, str(turn_id or ""), rid)
+            pending = [h for h in hits(out, ACTED)
+                       if p != "telegram" or not seen_interim(
+                           sid, f'[{h["tag"]}: {h["body"]}]', hits, ACTED, origin)]
+            if pending:
+                # A new final control is its own action. Do not replay a helper
+                # already handed off by commentary beside it.
+                handoff = out if len(pending) == len(hits(out, ACTED)) else "\n".join(
+                    f'[{h["tag"]}: {h["body"]}]' for h in pending)
+                handoff_id = rid if handoff == out else reply_id(sid, handoff)
+                _hand_over(handoff, p, sid, str(turn_id or ""), handoff_id)
+                for h in pending:
+                    if h["tag"] == "helper" and "|" in h["body"]:
+                        confirmations.setdefault(handoff_id, []).append(_title(h["body"]))
             _note_missing(ck, None)
+        if p == "telegram" and any(not _confirm(key, names) for key, names in confirmations.items()):
+            _loud(f"{p} {sid}: helper handoff not confirmed as started; no sent receipt")
+            return "I couldn't confirm the helper started. I won't claim it was sent. Please ask me to retry."
         if miss:
             _note_missing(ck, miss)
             _loud(f"{p} {session_id}: MISSING HELPER LINE: the reply says a job is starting (\"{miss['said']}\") but "

@@ -180,6 +180,11 @@ extension Model {
     }
     func pulse(sid: String, kind: String, call: String?, status: String?) {
         guard let h = helpers.first(where: { $0.sid == sid && $0.state == "working" }) else { return }
+        // A saved session alone is not a started job. The engine must emit its first
+        // turn event before the phone is told that this helper was sent.
+        if ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update"].contains(kind) {
+            PhoneTags.started(h.id, among: helpers)
+        }
         var p = pulses[h.id] ?? HelperPulse(step: "", stepAt: Date(), lastAt: Date())
         let now = Date()
         switch kind {

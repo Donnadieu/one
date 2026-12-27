@@ -36,6 +36,11 @@ m = importlib.util.module_from_spec(spec)
 sys.modules["one_phone_tags"] = m
 spec.loader.exec_module(m)
 
+# Legacy cases exercise the existing delivery grammar, independently of One's new
+# persisted-start acknowledgement. The confirmation cases below exercise the gate.
+real_confirm = m._confirm
+m._confirm = lambda rid, titles: True
+
 fails = 0
 
 
@@ -407,6 +412,40 @@ check("raw status is hidden from Telegram", "[status-helper" not in out)
 check("One receives status with its title", len(handed()) == 1
       and json.loads(handed()[0].read_text())["reply"] == status)
 check("the saved status remains actionable", saved == status)
+clear()
+
+print("16. a phone helper receipt requires One's persisted start confirmation")
+confirm_text = "Starting the check.\n[helper: Confirmed job | Look only: check one public page.]"
+confirm_id = m.reply_id("tg-confirm", confirm_text)
+ack_file = Path(home) / "one-phone" / "started" / f"{confirm_id}.json"
+ack_file.parent.mkdir(parents=True, exist_ok=True)
+m._confirm = lambda rid, titles: real_confirm(rid, titles, timeout=0.01)
+check("no acknowledgement file cannot claim a helper started", not real_confirm(confirm_id, ["Confirmed job"], timeout=0.01))
+ack_file.write_text(json.dumps({"started": False, "titles": ["Confirmed job"]}))
+check("a false persisted acknowledgement is rejected", not real_confirm(confirm_id, ["Confirmed job"], timeout=0.01))
+ack_file.write_text(json.dumps({"started": True, "titles": ["Different job"]}))
+check("a mismatched title is rejected", not real_confirm(confirm_id, ["Confirmed job"], timeout=0.01))
+ack_file.write_text(json.dumps({"started": True, "titles": None}))
+try:
+    malformed_rejected = not real_confirm(confirm_id, ["Confirmed job"], timeout=0.01)
+except TypeError:
+    malformed_rejected = False
+check("a malformed acknowledgement cannot leak helper instructions", malformed_rejected)
+saved, out = turn(confirm_text, sid="tg-confirm", tid="malformed")
+check("malformed acknowledgement hides the raw helper job in the actual phone reply",
+      "couldn't confirm" in saved and "[helper:" not in out and "Look only:" not in out)
+ack_file.write_text(json.dumps({"started": True, "titles": ["Confirmed job"]}))
+old = time.time() - 25 * 3600
+os.utime(ack_file, (old, old))
+check("an acknowledgement from before the replay window cannot confirm a new helper", not real_confirm(confirm_id, ["Confirmed job"], timeout=0.01))
+ack_file.unlink()
+saved, out = turn(confirm_text, sid="tg-confirm", tid="unconfirmed")
+check("a timeout sends a truthful failure, never a receipt or raw job", "couldn't confirm" in saved
+      and "↳ Helper sent" not in out and "[helper:" not in out)
+ack_file.write_text(json.dumps({"started": True, "titles": ["Confirmed job"]}))
+check("the matching persisted start is accepted", real_confirm(confirm_id, ["Confirmed job"], timeout=0.01))
+_, out = turn(confirm_text, sid="tg-confirm", tid="confirmed")
+check("only a confirmed start gets a sent receipt", out.endswith("↳ Helper sent: Confirmed job"))
 clear()
 
 print("phone-tags ok" if fails == 0 else f"phone-tags: {fails} failed")

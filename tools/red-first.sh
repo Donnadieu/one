@@ -7,7 +7,7 @@
 # For every such commit between the pull request's base and its head, this builds THAT commit, runs the named check
 # there and requires it to FAIL, then builds the head again and requires the check to PASS. Push the check and the fix
 # together: one run proves both, no `-red` branch, no second wait.
-#   A value starting with tools/ (or python3 tools/) runs as a command in the tree, already built: give a
+#   A value starting with tools/ (or bash tools/ or python3 tools/) runs as a command in the tree, already built: give a
 #   script --no-build.
 #   Anything else is handed to One itself: <test copy>/One <value>, with its own scratch folder.
 # A check that can't run (it doesn't exist yet, the commit doesn't compile, the test refuses) is not a red proof.
@@ -50,7 +50,7 @@ setup() {
 run_check() {
   local what=$1 name=$2 app
   ( setup "$what" "$W/$name"
-  if [[ $what == tools/* || $what == "python3 tools/"* ]]; then
+  if [[ $what == tools/* || $what == "bash tools/"* || $what == "python3 tools/"* ]]; then
     perl -e 'alarm 240; exec @ARGV' bash -c "$what" > "$W/$name.txt" 2>&1
   else
     app=$(tools/test-copy.sh "red-first-$name" "$W/$name-app.noindex") || exit 99

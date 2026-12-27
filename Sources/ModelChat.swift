@@ -210,6 +210,7 @@ extension Model {
             $0.seen = nil
         }
         pulseStart(id)
+        saveTrail(id)
         defer { if self.helpers.first(where: { $0.id == id })?.sid == sid { self.pulseEnd(id) } }
         await syncHelperBrain(id, sid: sid)  // a look-only one runs on the cheaper, faster brain (LookOnlyBrain.swift)
         // The helper's long rules go once per conversation and again when they change (NoteCache.swift).

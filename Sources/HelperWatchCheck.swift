@@ -32,5 +32,31 @@ extension HelperStress {
         check("the assistant knows to send a watch", Persona.soul(assistant: "Iris", user: "Omar").contains("Watch (every 10m):"))
         check("\"Watch (every 5m): …\" reads as a watch every 5m", HelperWatch.parse("Watch (every 5m): the build")?.every == "5m")
         check("any other job isn't one", HelperWatch.parse("Watching the news is fun") == nil && HelperWatch.parse("Look only: x") == nil)
+        await helperProbeCheck(m)
+    }
+
+    /// The design review's gap 6 (Dec 26 2026): a watch whose state a read-only command shows is checked by One running
+    /// that command, and the AI is woken only when what it prints changes, never once per tick.
+    @MainActor
+    static func helperProbeCheck(_ m: Model) async {
+        // Its check runs in Env.support, inside the folder lock.
+        let f = Env.support.appendingPathComponent("one-probe-\(UUID().uuidString.prefix(6)).txt")
+        try? "pr 9: 2 of 4 checks done, running 1m20s\n".write(to: f, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: f) }
+        m.spawnHelper(title: "Watch PR", task: "Watch (every 5s): STRESSPROBE P1 file=\(f.lastPathComponent) tell me when CI on PR 9 is green.")
+        let h = { m.helpers.first { $0.title == "Watch PR" } }
+        let wakes = { events().filter { $0.ev == "probe-wake" && $0.job == "P1" }.count }
+        _ = await wait(30) { h()?.line.hasPrefix("Watching") == true }
+        check("a watch with a read-only check: no AI loop is set", !events().contains { $0.ev == "loop-set" && $0.job == "P1" })
+        check("its CHECK line isn't in what he reads", h().map { !$0.reply.contains("CHECK:") && $0.reply.contains("First check") } == true)
+        try? "pr 9: 2 of 4 checks done, running 2m45s\n".write(to: f, atomically: true, encoding: .utf8)
+        _ = await wait(12) { h()?.line.contains("checked") == true }
+        check("only the elapsed time changed: the AI isn't woken (\(h()?.line ?? ""))", wakes() == 0 && h()?.waiting == false)
+        try? "pr 9: all 4 checks passed\ngreen\n".write(to: f, atomically: true, encoding: .utf8)
+        _ = await wait(20) { h()?.waiting == true }
+        check("what it prints changed: the AI is woken once, and finds it (\(wakes()) wakes)", wakes() == 1)
+        check(
+            "orange once, with what it found",
+            h().map { $0.waiting && $0.reply.contains("all 4 checks passed") && !$0.reply.contains("LOOP_COMPLETE") } == true)
     }
 }

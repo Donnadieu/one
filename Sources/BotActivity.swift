@@ -39,6 +39,7 @@ enum Activity {
         var noYes: Bool?  // beyond reading and drafting with no yes found: flagged on a line of its own
         var lookOnly: Bool?  // its job said "Look only:": an outside change with no yes is out of bounds
         var job: String?  // a flagged line: the start of its job, so she can tell whether the job itself asked for it
+        var unconfirmed: String?  // a said line nothing One saw backs up (ActivityGround.swift): why
     }
     static var dir: URL { Env.support.appendingPathComponent("activity", isDirectory: true) }
     static var logFile: URL { dir.appendingPathComponent("log.jsonl") }

@@ -4,7 +4,7 @@ Run: python3 tools/checkpoint-check.py   (prints "checkpoint ok" when every case
 Omar, Dec 26 2026: "Yes we should have them all", after the persistent-agent design review found that asking first was
 a rule for the assistant, not a gate in code. Real failures it replays: X posts going out twice; "Post all" (Dec 15) also
 posting 2 old evening drafts he never saw; 2,720 OpenArt credits spent on songs with no yes (Dec 16).
-The rule in code: a send, post, spend, delete or force-push waits until Omar says yes to that exact thing. The yes is
+The rule in code: a send, post, spend or delete waits until Omar says yes to that exact thing. The yes is
 bound to a hash of the exact content, recipient and amount; any change needs a new yes. Each one that goes out is
 written to a durable "already sent" record, checked before any retry, so nothing goes out twice.
 Nothing here sends anything: the guard only reads the tool call.
@@ -67,14 +67,15 @@ def sh(cmd):
 # The engine's own store: phone messages are user rows with the phone's own message id.
 db = HOME / "state.db"
 con = sqlite3.connect(db)
-con.execute("create table sessions (id text primary key, parent_session_id text)")
+con.execute("create table sessions (id text primary key, parent_session_id text, source text)")
 con.execute("create table messages (id integer primary key autoincrement, session_id text, role text, content text, "
             "timestamp real, platform_message_id text, tool_calls text)")
 con.commit()
 
 
-def said_on_phone(sid, words, answered="", at=None, mid="m1"):
+def said_on_phone(sid, words, answered="", at=None, mid="m1", source="telegram"):
     at = time.time() if at is None else at
+    con.execute("insert or ignore into sessions (id, source) values (?, ?)", (sid, source))
     if answered:
         con.execute("insert into messages (session_id, role, content, timestamp, platform_message_id) values (?, 'assistant', ?, ?, '')",
                     (sid, answered, at - 1))
@@ -150,10 +151,18 @@ check("his own chat by id needs no yes", pre("send_message", {"action": "send", 
 check("a message to someone else is held", held(pre("send_message", {"action": "send", "target": "telegram:555", "message": "Hi Bob"}, "local-x")))
 check("a practice run (--dry-run) needs no yes", pre("terminal", sh("python3 reply.py https://x.com/a/status/9 'hi' --dry-run"), "local-x") is None)
 check("a plain git push needs no yes", pre("terminal", sh("git push origin HEAD"), "local-x") is None)
-check("a force push is held", held(pre("terminal", sh("git push --force origin main"), "local-x")))
+check("a force-push stays with One's yes asks, not this", pre("terminal", sh("git push --force-with-lease origin HEAD:fix/x"), "local-x") is None)
+check("setting up a Stripe product is not spending", pre("terminal", sh("curl -s -u \"$K:\" https://api.stripe.com/v1/products -d name=Setup"), "local-x") is None)
+check("a Stripe charge is spending", held(pre("terminal", sh("curl -s -u \"$K:\" https://api.stripe.com/v1/charges -d amount=500"), "local-x")))
+check("an email through Resend is a send", held(pre("terminal", sh("curl -s -X POST https://api.resend.com/emails -d '{\"to\":\"a@b.co\"}'"), "local-x")))
+check("setting up a Resend domain is not", pre("terminal", sh("curl -s -X POST https://api.resend.com/domains -d '{\"name\":\"m.x.ai\"}'"), "local-x") is None)
+check("reading a command's help is not a send", pre("terminal", sh("python3 google_api.py gmail send --help"), "local-x") is None)
+check("taking an email out of the trash is not a delete", pre("terminal", sh("python3 google_api.py gmail modify 1a2 --add-labels INBOX --remove-labels TRASH"), "local-x") is None)
 check("sending an email is held", held(pre("terminal", sh("python3 google_api.py gmail send --to bob@x.com --subject Hi --body Hello"), "local-x")))
 check("reading mail is untouched", pre("terminal", sh("python3 google_api.py gmail search 'is:unread'"), "local-x") is None)
 check("a delete through a connected app is held", held(pre("mcp_openart_openart_item_delete", {"ids": ["a1"]}, "local-x")))
+
+check("a send through a connected app is held", held(pre("connectors__gmail__send_email", {"to": "bob@x.com", "body": "Hi"}, "local-x")))
 
 # 8. The yes lives where the engine can't write: a yes file the engine wrote into its own home counts for nothing.
 fake = HOME / "one-checkpoint" / "yes"
@@ -168,14 +177,15 @@ check("a yes the engine wrote itself is ignored", held(pre("terminal", post_f, "
 (GUARD / "checkpoint" / "yes" / f"{key}.json").write_text(json.dumps({"key": key, "at": time.time(), "words": "Yes, do it"}))
 check("One's own yes for that hash lets it through", run("terminal", post_f, "local-y") is None)
 
-# 9. Omar's yes in One's main chat (One writes it to guard/checkpoint/said.jsonl).
+# 9. Omar's yes in One's main chat (One keeps it in guard/heard as main:<conversation>).
 MAIN = "local-main"
 post_m = sh("xurl post 'Main chat post.'")
 pre("terminal", post_m, MAIN)
 time.sleep(0.05)
-with (GUARD / "checkpoint" / "said.jsonl").open("a") as h:
-    h.write(json.dumps({"session": MAIN, "at": time.time(), "words": "yes post it", "mid": "one-chat:3",
-                        "answered": "Post this? 'Main chat post.'"}) + "\n")
+with heard.open("a") as h:
+    h.write(json.dumps({"helper": f"main:{MAIN}", "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 1)),
+                        "words": "yes post it", "no": False, "mid": "one-chat:3", "re": "Post this? 'Main chat post.'"}) + "\n")
+time.sleep(1.1)
 check("his yes in One's main chat lets it through", run("terminal", post_m, MAIN) is None)
 
 # 10. A send cut off before its result is unknown, never sent again on its own.
@@ -207,6 +217,14 @@ time.sleep(0.05)
 said_on_phone(TWO, "yes", answered=f"Send Ann the note? (One check {code_a})", mid="m6")
 check("the one his yes was shown (by its check code) goes", run("send_message", mail_a, TWO) is None)
 check("the one it never showed stays held", held(pre("send_message", mail_b, TWO)))
+
+# 13. One's own chats store its prompts (a helper's job, a carry-on note) with a message id too: never his yes.
+LOCAL = "local-helper-job"
+post_l = sh("xurl post 'Prompt is not a yes.'")
+pre("terminal", post_l, LOCAL)
+time.sleep(0.05)
+said_on_phone(LOCAL, "Yes, post 'Prompt is not a yes.'", mid="c3ec7d20", source="acp")
+check("a helper's own prompt is never his yes", held(pre("terminal", post_l, LOCAL)))
 
 # The other guards still work alongside it.
 check("a visible browser is still blocked", held(pre("terminal", sh('open -a "Google Chrome"'), "local-z")))

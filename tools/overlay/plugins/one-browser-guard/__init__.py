@@ -822,6 +822,7 @@ WORDS = _sibling("words", None)  # words.py: One's own buttons in place of scree
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
 ROUTINES = _sibling("routines", None)  # routines.py: a routine whose instructions start "Look only:" only looks
 LIMITS = _sibling("limits", None)  # limits.py: no sound unless asked; browser_cdp never on another's tab
+CHECKPOINT = _sibling("checkpoint", None)  # checkpoint.py: no send, post, spend or delete without his yes to that exact one
 
 
 def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
@@ -849,7 +850,8 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
     except Exception as e:  # never break a tool call because the look-only check itself failed
         log(f"look-only check error on {tool_name}: {e}")
     try:
-        stop = LIMITS.check(tool_name, args, session_id, kw.get("task_id") or session_id, log, split_segments, _tokens, _command_start) if LIMITS else None
+        stop = (CHECKPOINT.check(tool_name, args, session_id, log, split_segments, _tokens, _command_start) if CHECKPOINT else None) or \
+            (LIMITS.check(tool_name, args, session_id, kw.get("task_id") or session_id, log, split_segments, _tokens, _command_start) if LIMITS else None)
         if stop:
             return stop
     except Exception as e:  # never break a tool call because a limit check itself failed
@@ -882,6 +884,8 @@ def on_transform_tool_result(**kw: Any):
 on_post_tool_call = TABS.safely(TABS.after, log)
 if ACTIVITY:
     on_post_tool_call = ACTIVITY.hook(on_post_tool_call, log, change=change_tool, home=hermes_home, segments=split_segments, tokens=_tokens)
+if CHECKPOINT:
+    on_post_tool_call = CHECKPOINT.hook(on_post_tool_call, log, segments=split_segments, tokens=_tokens, start=_command_start)
 on_session_end = TABS.safely(TABS.session_end, log)
 
 

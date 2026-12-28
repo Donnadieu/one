@@ -111,6 +111,7 @@ enum HelperCheck {
         nestedTags(check)
         spanTags(check)
         phoneTags(check)  // PhoneTagsCheck.swift: helper lines in a phone-chat reply
+        phoneFiles(check)  // PhoneFilesCheck.swift: PDFs and photos must really reach the chat
         // Dec 28: a finished helper's PDF was relayed as a visible MEDIA: Mac path, not a file.
         var relayed: [String] = []
         Messenger.standIn = { _, text, _ in relayed.append(text) }

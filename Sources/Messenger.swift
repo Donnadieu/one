@@ -201,28 +201,73 @@ extension Messenger {
         guard let chat = envValue("TELEGRAM_HOME_CHANNEL") else { return nil }
         return ((bot("sendMessage", ["chat_id": chat, "text": text])?["result"] as? [String: Any])?["message_id"]) as? Int
     }
-    /// Test copies: what would have gone to a phone chat (`One --test-helpers-stress phone`). Never the Bot API in a test.
+    /// Test copies: capture messages and media acknowledgements; never reach the real phone chat.
     nonisolated(unsafe) static var standIn: ((String, String, [String]) -> Void)?
-    /// A message to the phone chat a reply came from ("telegram:<chat id>", PhoneTags.swift), its choices as buttons
-    /// that send the answer back as their message. Only Telegram can be reached from One itself; others are logged.
+    nonisolated(unsafe) static var standInFile: ((String, URL, String) -> [String: Any]?)?
+
+    private static func upload(_ file: URL, chat: String, caption: String, method: String) -> [String: Any]? {
+        if let standInFile { return standInFile(chat, file, method) }
+        guard !Env.selfTest, let token = envValue(tokenKey),
+            let url = URL(string: "https://api.telegram.org/bot\(token)/\(method)"),
+            let (payload, boundary) = PhoneFiles.payload(file, chat: chat, caption: caption, method: method)
+        else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.httpBody = payload
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 90
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var out: [String: Any]?
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            out = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            done.signal()
+        }.resume()
+        _ = done.wait(timeout: .now() + 95)
+        return out
+    }
+
+    /// Out-of-band helper and assistant reports bypass Hermes's gateway MEDIA lane. Confirm each file
+    /// in the intended chat before sending any text that could say it was delivered.
     @discardableResult static func send(_ text: String, to origin: String, choices: [String] = []) -> Bool {
-        if let s = standIn {
-            s(origin, text, choices)
-            return true
-        }
-        guard !Env.selfTest else { return false }
         let p = origin.split(separator: ":", maxSplits: 1).map(String.init)
         guard p.first == botChat else {
             GatewayGuard.log("phone chat: One can't message \(p.first ?? "that chat") itself")
             return false
         }
-        guard let chat = p.count > 1 && !p[1].isEmpty ? p[1] : envValue("TELEGRAM_HOME_CHANNEL") else { return false }
-        var body: [String: Any] = ["chat_id": chat, "text": String(text.prefix(4000))]
-        if !choices.isEmpty {
-            let rows = stride(from: 0, to: choices.count, by: 2).map { k in choices[k..<min(k + 2, choices.count)].map { ["text": $0] } }
-            body["reply_markup"] = ["keyboard": rows, "one_time_keyboard": true, "resize_keyboard": true]
+        // A stand-in may name an explicit chat even without a configured production home chat.
+        guard let chat = p.count > 1 && !p[1].isEmpty ? p[1] : (standIn != nil ? "4242" : envValue("TELEGRAM_HOME_CHANNEL")) else { return false }
+        let prepared = PhoneFiles.prepare(text)
+        func message(_ words: String, choices: [String] = []) -> Bool {
+            if let s = standIn {
+                s(origin, words, choices)
+                return true
+            }
+            guard !Env.selfTest else { return false }
+            var body: [String: Any] = ["chat_id": chat, "text": String(words.prefix(4000))]
+            if !choices.isEmpty {
+                let rows = stride(from: 0, to: choices.count, by: 2).map { k in choices[k..<min(k + 2, choices.count)].map { ["text": $0] } }
+                body["reply_markup"] = ["keyboard": rows, "one_time_keyboard": true, "resize_keyboard": true]
+            }
+            let reply = bot("sendMessage", body)
+            return reply?["ok"] as? Bool == true && ((reply?["result"] as? [String: Any])?["message_id"] as? Int ?? 0) > 0
         }
-        return (bot("sendMessage", body)?["ok"] as? Bool) == true
+        if prepared.missing {
+            _ = message("I couldn't attach the file, so I haven't sent a delivery report. I'll need to try again.")
+            return false
+        }
+        for file in prepared.files {
+            let method = PhoneFiles.method(file)
+            guard
+                PhoneFiles.confirmed(
+                    upload(file, chat: chat, caption: prepared.text.components(separatedBy: "\n").first ?? "", method: method), chat: chat,
+                    method: method)
+            else {
+                _ = message("I couldn't confirm the file reached this chat. I haven't marked it delivered.")
+                return false
+            }
+        }
+        guard !prepared.text.isEmpty else { return !prepared.files.isEmpty }
+        return message(prepared.text, choices: choices)
     }
     /// The same message once the link has ended (the button goes).
     static func editLink(_ id: Int, _ text: String) {

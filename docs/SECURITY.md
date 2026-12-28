@@ -403,6 +403,12 @@ each enforced in code rather than by convention:
   line, `one-phone-tags` makes one extra call to the same main model the chat runs on (the engine's own
   `call_llm`, no tools) with that chat's last 12 messages, asking only for the missing line; nothing it answers is
   sent anywhere but back into that same reply, and a job it names still goes through One like any other helper line.
+- Direct phone turns and scheduled runs already use Hermes's gateway `MEDIA:` extractor. One's separate helper-result
+  relay did not. `PhoneFiles.prepare` removes deliberate local-file directives from One-authored reports, rejects
+  missing, protected, unreadable or oversized files, and `Messenger.send` sends PDF documents and image photos as
+  multipart attachments to the same chat. It checks the chat ID, message ID and file ID in the phone API reply
+  before sending success text. A failed upload leaves the result unmarked and sends only a path-free failure notice.
+  Tests use a stand-in API and files in the test copy, not the owner's chat or files.
 
 ## One account at a time (0.9.108)
 

@@ -34,6 +34,8 @@ enum PhoneTags {
     static let replayWindow: TimeInterval = 24 * 3600
     /// What one phone message may hold (the chat app's own limit is about 4,000).
     static let maxResult = 3200
+    /// A report is only marked sent after the chat confirms the attachment and message.
+    static var sending: Set<UUID> = []
 
     /// Replies waiting, oldest first. One that can't be read comes back with nil (removed, logged).
     static func pending() -> [(URL, PhoneReply?)] {
@@ -61,9 +63,16 @@ enum PhoneTags {
     /// buttons. nil when there's nothing to say (still working, picked back up, stopped on purpose).
     static func report(_ h: Helper) -> (text: String, choices: [String])? {
         let parts = Choices.split(Helpers.strip(h.reply))
-        var body = parts.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let full = parts.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let directives = full.components(separatedBy: "\n").filter { $0.trimmingCharacters(in: .whitespaces).uppercased().hasPrefix("MEDIA:") }
+        var body = full
         let long = body.count > maxResult
-        if long { body = String(body.prefix(maxResult)).trimmingCharacters(in: .whitespacesAndNewlines) + "…" }
+        if long {
+            let cut = String(body.prefix(max(0, maxResult - directives.joined(separator: "\n").count - 20)))
+            body =
+                cut.components(separatedBy: "\n").dropLast().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                + "…\n" + directives.joined(separator: "\n")
+        }
         let said = body.isEmpty ? "" : "\n\n" + body
         let more = long ? "\n\nThe whole report is under Ready for you on your Mac." : ""
         switch h.state {
@@ -145,10 +154,20 @@ extension Model {
     func phoneDone(_ id: UUID) {
         guard let h = helpers.first(where: { $0.id == id }), let from = h.phone, let r = PhoneTags.report(h) else { return }
         let mark = PhoneTags.mark(h, r.text)
-        guard h.phoneTold != mark else { return }
-        update(id) { $0.phoneTold = mark }
-        sendPhone(r.text, to: from, choices: r.choices)
-        writePhoneNews()
+        guard h.phoneTold != mark, !PhoneTags.sending.contains(id) else { return }
+        PhoneTags.sending.insert(id)
+        Task.detached {
+            let delivered = Messenger.send(r.text, to: from, choices: r.choices)
+            await MainActor.run {
+                PhoneTags.sending.remove(id)
+                if delivered {
+                    self.update(id) { $0.phoneTold = mark }
+                } else {
+                    PhoneTags.log("file or result not confirmed in the phone chat; result not marked delivered")
+                }
+                self.writePhoneNews()
+            }
+        }
     }
 
     func sendPhone(_ text: String, to origin: String, choices: [String] = []) {

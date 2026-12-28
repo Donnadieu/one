@@ -111,6 +111,16 @@ enum HelperCheck {
         nestedTags(check)
         spanTags(check)
         phoneTags(check)  // PhoneTagsCheck.swift: helper lines in a phone-chat reply
+        // Dec 28: a finished helper's PDF was relayed as a visible MEDIA: Mac path, not a file.
+        var relayed: [String] = []
+        Messenger.standIn = { _, text, _ in relayed.append(text) }
+        let absent = "Correct plea letter is done.\n\nMEDIA: /missing/letter-for-pen-signature-corrected-2026-12-28.pdf"
+        check(
+            "a helper's missing PDF is not reported done or exposed as a Mac path",
+            !Messenger.send(absent, to: Messenger.botChat + ":4242")
+                && !relayed.joined().contains("MEDIA:") && !relayed.joined().contains("/missing/")
+                && !relayed.joined().contains("is done"))
+        Messenger.standIn = nil
         scope(check)  // ScopeCheckCheck.swift: the instruction check on the Dec 7 jobs
         postScope(check)  // PostScopeCheck.swift: a yes to post covers only the message it answered (Dec 15)
 

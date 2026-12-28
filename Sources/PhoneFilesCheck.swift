@@ -55,6 +55,16 @@ extension HelperCheck {
         check("its file still uploads after text is shortened", Messenger.send(shortened, to: to) && uploads.count == 1)
         messages = []
         uploads = []
+        for source in ["assistant", "bot", "routine"] {
+            messages = []
+            uploads = []
+            check(
+                "\(source) report uses the same attachment gate",
+                Messenger.send("\(source) report.\n\(pdf.path)", to: to) && uploads.count == 1
+                    && !messages.joined().contains(pdf.path))
+        }
+        messages = []
+        uploads = []
         check(
             "a missing PDF sends no false done or Mac path",
             !Messenger.send("Correct plea letter is done.\nMEDIA:/missing/letter.pdf", to: to)

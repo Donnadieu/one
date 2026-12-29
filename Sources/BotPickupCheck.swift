@@ -38,10 +38,18 @@ extension HelperStress {
         print("2. Dec 28: Iris passes it a message from the phone chat")
         hand("b2", "[tell-helper: GM VCFG | STRESSJOB BP1T secs=1 resume the approved launch]\n\nPassed on.")
         m.tendPhoneTags()
-        let picked = await wait(30) { sent.contains { $0.text.contains("GM VCFG") && $0.text.contains("picked up") } }
+        // This check has no main loop (setUp watching: false): it tends the phone chat itself, as the app's 2 s loop does
+        // (ModelTending.swift). The "picked up" line goes on a tend after BotPickup.settle, never on its own.
+        let picked = await wait(30) {
+            m.tendPhoneTags()
+            return sent.contains { $0.text.contains("GM VCFG") && $0.text.contains("picked up") }
+        }
         check("the phone chat hears GM VCFG picked the message up (\(sent.map(\.text)))", picked)
         check("in the chat it came from", sent.contains { $0.to == Messenger.botChat + ":4242" && $0.text.contains("picked up") })
-        try? await Task.sleep(for: .seconds(3))
+        _ = await wait(3) {
+            m.tendPhoneTags()  // more tends never say it twice
+            return false
+        }
         check("once (\(sent.filter { $0.text.contains("picked up") }.count))", sent.filter { $0.text.contains("picked up") }.count == 1)
         Messenger.standIn = nil
         print(fails == 0 ? "bot pickup ok" : "bot pickup FAILED (\(fails))")

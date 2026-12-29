@@ -22,9 +22,11 @@ extension HelperStress {
         var sent: [(to: String, text: String, choices: [String])] { PhoneSent.all }
         let fm = FileManager.default
         try? fm.removeItem(at: PhoneTags.dir)
-        func hand(_ id: String, _ reply: String) {
+        func hand(_ id: String, _ reply: String, chat: String = "4242", words: String = "") {
             try? fm.createDirectory(at: PhoneTags.inbox, withIntermediateDirectories: true)
-            let r = PhoneReply(id: id, platform: Messenger.botChat, chat: "4242", session: "phone-1", at: Date().timeIntervalSince1970, reply: reply)
+            let heard = words.isEmpty ? nil : [PhoneHeard(at: Date().timeIntervalSince1970, words: words, mid: id)]
+            let r = PhoneReply(
+                id: id, platform: Messenger.botChat, chat: chat, session: "phone-1", at: Date().timeIntervalSince1970, reply: reply, heard: heard)
             if let d = try? JSONEncoder().encode(r) { try? d.write(to: PhoneTags.inbox.appendingPathComponent("\(id).json")) }
         }
         func evs() -> [Event] { events() }
@@ -89,6 +91,58 @@ extension HelperStress {
         let news = (try? String(contentsOf: PhoneTags.newsFile, encoding: .utf8)) ?? ""
         check("the news names the helpers and where they came from", news.contains("Phone job, sent from this chat") && news.contains("Ask job"))
         check("and asks to pass the answer on", news.contains("[tell-helper: Ask job | their answer]"))
+
+        print("6. Iris asks a bot from the phone; its own answer returns to that conversation")
+        let room = Env.support.appendingPathComponent("bot-reply-check", isDirectory: true)
+        try? fm.createDirectory(at: room, withIntermediateDirectories: true)
+        try? "title: Work\nprivate: false\n".write(to: room.appendingPathComponent("room.yaml"), atomically: true, encoding: .utf8)
+        let info = BotInfo(name: "GM VCFG", color: "teal", room: "Work", roomPath: room.path, job: "Report test status")
+        var bot = Helper(title: info.name, task: info.job, sid: await Engine.shared.openSession(), state: "done", line: "Done")
+        bot.bot = info
+        m.helpers.append(bot)
+        hand("bot-one", "[tell-helper: GM VCFG | STRESSJOB BR1 secs=1 report live ad status]\nPassed on.", words: "Ask GM VCFG for live ad status")
+        m.tendPhoneTags()
+        let first = await wait(30) { sent.contains { $0.to == Messenger.botChat + ":4242" && $0.text.contains("DONE BR1") } }
+        check(
+            "the bot answered the originating phone chat without a separate status helper",
+            first && m.helpers.filter { $0.title == "GM VCFG" }.count == 1)
+        check("the bot still owns its answer", m.helpers.first { $0.id == bot.id }?.log?.joined().contains("DONE BR1") == true)
+        let count = sent.filter { $0.text.contains("DONE BR1") }.count
+        m.tendPhoneTags()
+        check("the same bot answer is sent once", sent.filter { $0.text.contains("DONE BR1") }.count == count && count == 1)
+
+        print("7. simultaneous conversations and a later request keep their own answers")
+        hand(
+            "bot-two", "[tell-helper: GM VCFG | STRESSJOB BR2 secs=2 second question]\nPassed on.", chat: "4243",
+            words: "Ask GM VCFG the second question")
+        hand("bot-three", "[tell-helper: GM VCFG | STRESSJOB BR3 secs=1 third question]\nPassed on.", words: "Ask GM VCFG the third question")
+        m.tendPhoneTags()
+        let both = await wait(40) {
+            sent.contains { $0.to == Messenger.botChat + ":4243" && $0.text.contains("DONE BR2") }
+                && sent.contains { $0.to == Messenger.botChat + ":4242" && $0.text.contains("DONE BR3") }
+        }
+        check(
+            "each answer reaches exactly the chat that asked it",
+            both
+                && !sent.contains {
+                    $0.to == Messenger.botChat + ":4243" && $0.text.contains("DONE BR3")
+                        || $0.to == Messenger.botChat + ":4242" && $0.text.contains("DONE BR2")
+                })
+        check("an earlier reply is not sent again with the later one", sent.filter { $0.text.contains("DONE BR1") }.count == 1)
+
+        print("8. a private bot cannot leak its room into Iris's chat")
+        let privateRoom = Env.support.appendingPathComponent("private-bot-check", isDirectory: true)
+        try? fm.createDirectory(at: privateRoom, withIntermediateDirectories: true)
+        let privateInfo = BotInfo(name: "Diary", color: "rose", room: "Private", roomPath: privateRoom.path, job: "Listen")
+        var diary = Helper(title: "Diary", task: "Listen", sid: await Engine.shared.openSession(), state: "done", line: "Done")
+        diary.bot = privateInfo
+        m.helpers.append(diary)
+        hand("bot-private", "[tell-helper: Diary | STRESSJOB PRIVATE1 secs=1 secret details]\nPassed on.", words: "Ask Diary what it found")
+        m.tendPhoneTags()
+        try? await Task.sleep(for: .seconds(2))
+        check(
+            "without naming the private room, no private answer leaves it",
+            !sent.contains { $0.text.contains("DONE PRIVATE1") } && !evs().contains { $0.job == "PRIVATE1" })
         Messenger.standIn = nil
         print(fails == 0 ? "phone-tags ok" : "phone-tags FAILED (\(fails))")
         return fails == 0 ? 0 : 1

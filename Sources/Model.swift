@@ -286,6 +286,8 @@ final class Model: ObservableObject {
     /// Everything the main assistant says, in one first-in, first-out line (SayQueue.swift).
     var outbox: [Outgoing] = []
     var outboxRunning = false
+    /// The handoffs her last handoff turn acted on or raised (HandoffsModel.swift).
+    var chiefTaken: [Handoff] = []
     /// Good morning / status report batches already reported.
     var routinesTold: Set<UUID> = []
     @Published var working: String?

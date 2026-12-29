@@ -143,6 +143,9 @@ extension HelperStress {
         check(
             "without naming the private room, no private answer leaves it",
             !sent.contains { $0.text.contains("DONE PRIVATE1") } && !evs().contains { $0.job == "PRIVATE1" })
+        m.writePhoneNews()
+        let privateNews = (try? String(contentsOf: PhoneTags.newsFile, encoding: .utf8)) ?? ""
+        check("the generic phone news does not expose a private bot's chat", !privateNews.contains("Diary"))
         hand(
             "bot-private-named", "[tell-helper: Diary | STRESSJOB PRIVATE2 secs=1 room question]\nPassed on.", words: "Ask Diary in the Private room")
         m.tendPhoneTags()

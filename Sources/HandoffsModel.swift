@@ -199,6 +199,7 @@ extension Model {
     /// A message to a bot went into its turn: every handoff it carries is picked up now, once. The sender's chat and
     /// Iris's note get the receipt with the time.
     func handoffTaken(_ engine: String, now: Date = Date()) {
+        botPickedUp(engine, now: now)  // a message passed from the phone chat, picked up too (BotPickup.swift)
         let ids = Handoffs.ids(in: engine)
         guard !ids.isEmpty else { return }
         var all = Handoffs.load()

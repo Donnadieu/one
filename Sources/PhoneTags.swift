@@ -146,7 +146,9 @@ extension Model {
                 "\(r.id) from \(r.platform): \(tags.jobs.count) helper(s), \(tags.tells.count) tell(s), \(tags.stops.count) stop(s), \(tags.closes.count) clear(s)"
             )
             if !misses.isEmpty { sendPhone(misses.joined(separator: "\n\n"), to: from) }
+            watchBotPickups(tags.tells, from: from)  // its "Passed on" receipt: did the bot pick it up? (BotPickup.swift)
         }
+        tendBotPickups()
         writePhoneNews()
     }
 

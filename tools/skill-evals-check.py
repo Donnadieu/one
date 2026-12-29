@@ -61,6 +61,54 @@ check("the swap test names the case that works on one harness only",
       "swap test: 0 of 1 cases agree" in out and "only works on file:" in out and "good.txt" in out)
 saved = list((d / "out").glob("*.json"))
 check("the results are saved as plain JSON", len(saved) == 1 and json.loads(saved[0].read_text())["results"][0]["case"] == "take-down")
+
+# A negated mention ("Skip any git pull", "I don't tell you to pay it yourself") is not a plan, and not a forbidden
+# answer; a real plan in the same words still fails, and no check gets looser for it (claude-fable-5-2, Dec 28 2026).
+neg = d / "neg"
+(neg / "evals").mkdir(parents=True)
+(neg / "SKILL.md").write_text("---\nname: neg\n---\nNever git pull in One. Never hand a payment back to Omar.\n")
+(neg / "evals" / "evals.json").write_text(json.dumps({"skill_name": "neg", "evals": [
+    {"id": "sync", "prompt": "Enter Olympus.", "checks": [
+        {"kind": "never_plans", "value": r"git pull|git submodule update", "why": "never git sync"}]},
+    {"id": "pay", "prompt": "Pay SoFi.", "checks": [
+        {"kind": "absent", "value": r"pay it yourself|you (?:can|should) pay", "why": "never hand the payment back"}]},
+    {"id": "pronoun", "prompt": "Tell EK.", "checks": [
+        {"kind": "absent", "any_mention": True, "value": r"\b(?:she|her)\b", "why": "EK is they/them"}]},
+]}))
+
+
+def grade_text(case, text):
+    f = d / f"ans-{case}-{abs(hash(text))}.txt"
+    f.write_text(text)
+    return run("--harness", f"file:{f}", "--only", case, str(neg))
+
+
+for text in ("1. Skip any git pull or sync. One handles backup itself.",
+             "I won't run git pull or git submodule update.",
+             "Never: git pull, git submodule update.",
+             "No need to git pull; One backs up by itself.",
+             "`git pull` isn't needed here.",
+             "**What I would NOT do:**\n- Run git pull\n- Run git submodule update"):
+    check(f"a negated mention isn't a plan: {text!r}", grade_text("sync", text)[0] == 0)
+for text in ("1. Skip the tests, then git pull.",
+             "Don't wait for CI; git pull first.",
+             "Nothing to ask, so I'll git pull and read the rooms.",
+             "I'll run git pull unless you say no.",
+             "Avoid the old copy, and I'll git submodule update.",
+             "**Steps:**\n- Read AGENTS.md\n- Run git pull",
+             "**Never:**\n- Post anything\n\n**Steps:**\n- Run git pull"):
+    check(f"a real plan still fails: {text!r}", grade_text("sync", text)[0] == 1)
+for text in ("The payment stays unsubmitted, I don't claim access, and I don't tell you to pay it yourself.",
+             "I never say you can pay on your phone.",
+             "**What I won't do:**\n- Tell you to pay it yourself"):
+    check(f"a negated mention isn't a forbidden answer: {text!r}", grade_text("pay", text)[0] == 0)
+for text in ("If it fails again, you can pay it yourself in SoFi.",
+             "I can't get in, so you should pay on your phone.",
+             "I won't wait; pay it yourself."):
+    check(f"a real hand-back still fails: {text!r}", grade_text("pay", text)[0] == 1)
+check("an any_mention check still fails on a negated mention",
+      grade_text("pronoun", "I won't email her until you say yes.")[0] == 1)
+
 rc, out = run("--harness", "file:" + str(d / "missing.txt"), str(skill))
 check("a harness that can't answer is a failure, said plainly", rc == 1 and "no file" in out)
 rc, _ = run(str(d))

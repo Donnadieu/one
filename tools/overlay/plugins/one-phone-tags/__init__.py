@@ -88,6 +88,7 @@ from typing import Any, Optional
 # The tags, cut exactly like Sources/TagLines.swift (ACTED/HIDDEN kept in step with TagLines.acted/hidden).
 from .tags import (  # noqa: F401
     ACTED, HIDDEN, MAX_CHOICES, RECEIPT, _title, heard_rows, hits, plain_line, receipts, shown, split_choices)
+from .owner_room_control import NOTE as CAP_NOTE, admitted_owner_cap
 
 PHONE = {"telegram", "whatsapp", "signal", "imessage", "sms"}
 NEWS_FOR = 7 * 24 * 3600  # a status note older than this is One gone quiet: not passed on
@@ -571,7 +572,7 @@ def pre_llm_call(platform: Any = None, **_: Any) -> Optional[dict]:
         if miss:
             told = " (they were told nothing started)" if miss.get("loud") else ""
             n = (n + "\n" if n else "") + MISSING_NOTE.format(said=miss.get("said", ""), shown=told)
-        return {"context": RULE + ("\n" + n if n else "")}
+        return {"context": RULE + "\n" + CAP_NOTE + ("\n" + n if n else "")}
     except Exception as e:
         _log(f"couldn't add the phone note: {e}")
         return None
@@ -889,5 +890,6 @@ def register(ctx) -> None:
     ctx.register_hook("transform_llm_output", transform_llm_output)
     ctx.register_hook("pre_llm_call", pre_llm_call)
     ctx.register_hook("pre_gateway_dispatch", pre_gateway_dispatch)
+    ctx.register_hook("post_gateway_admission", admitted_owner_cap)
     if hasattr(ctx, "register_telegram_handler"):
         ctx.register_telegram_handler(wire)

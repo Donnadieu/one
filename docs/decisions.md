@@ -3,6 +3,20 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A room's spending limit: the owner's own words, approved by a code only he sees (0.9.202, Dec 29 2026)
+
+Dec 28: Omar had to leave One to raise Co-Founder's daily spending limit from $0 to $500 (`caps.money_per_day_usd`).
+
+**Picked:** `Room limit <room> $<dollars> <how long>` (today, hours, days, until a date, or keep), typed or tapped in
+One's main chat or his paired phone chat, handled by One itself before any assistant turn (Hermes's
+`post_gateway_admission` hook on the phone). One asks back the room, old and new dollars and the end with a one-use
+code that only reaches his screen (the app bubble, or One's own Bot API message), saves that one line, and reads the
+saved value back from the file. Append-only audit. A timed change goes back to where the room started; a hand edit
+since is left alone. The assistant may only offer the line as a tap choice.
+**Rejected:** `/room-cap` (the gateway answers an unknown /command itself, so the phone never reached One), the code
+in the hook's reply (it would enter the engine's conversation), and letting the assistant edit `policy.yaml` after a
+yes in chat (an agent's account of a yes is not the owner's yes).
+
 ## A shared room's backup starts again from GitHub's latest, never a rebase (0.9.198, Dec 25 2026)
 
 Dec 25: One told Omar's phone "Co-Founder couldn't be backed up to GitHub: GitHub has newer changes from another

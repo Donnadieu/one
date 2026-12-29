@@ -2,11 +2,6 @@
 . "$(dirname "$0")/ci-only.sh"  # tests run in CI only, never on the person's Mac
 # One preflight: must pass before every release.
 #   tools/preflight.sh           quick checks (about 1 minute, no login, no network except the updater check)
-#   (a fresh engine install into an empty folder needs a machine with no One on it: that is
-#    .github/workflows/fresh-install.yml, not a flag here)
-#   tools/preflight.sh --ci      accepted and ignored. It used to skip the checks that need One's
-#                                installed engine, but every venue passed it, so those checks ran
-#                                nowhere: they live in .github/workflows/fresh-install.yml now.
 #   tools/preflight.sh --quick   skip the slow helpers stress check
 #   tools/preflight.sh --part N  only the checks of part N (1..PARTS). CI runs every part side by side, each on its
 #                                own runner, so a pull request's check finishes in under 3 minutes (Omar, Dec 2
@@ -174,6 +169,9 @@ part 3 "Guards (enforced in code)"
 mkdir -p "$T/g/support" "$T/g/cloud"
 check "shared rooms, experimental connections, friction log, rooms carry no third-party kit (a new co-founder room is a normal room; an older one is untouched)" bash -c "ONE_SUPPORT_DIR=$T/g/support ONE_CLOUD_DIR=$T/g/cloud $TBIN --test-guards | tee $T/g/out.txt | grep -q '^guards ok'"
 grep "✗" "$T/g/out.txt" 2>/dev/null | sed 's/^/    /'
+mkdir -p "$T/owner-cap"
+check "a room's daily spending limit, owner only (app and phone): exact room, dollars and end asked back; nothing saved without their own approval; wrong room, replay and stranger refused; saved value read back; a timed change goes back" bash -c "ONE_SUPPORT_DIR=$T/owner-cap $TBIN --test-owner-room-controls | tee $T/owner-cap/out.txt | grep -q '^owner-room-controls app ok'"
+grep "✗" "$T/owner-cap/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/lg"
 check "shortcut guard: a link to itself, to its own folder and a file pointing at itself are removed and logged (3 lines); links elsewhere stay" bash -c "ONE_SUPPORT_DIR=$T/lg $TBIN --test-link-guard | tee $T/lg/out.txt | grep -q '^link guard ok'"
 grep "✗" "$T/lg/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -340,6 +338,8 @@ grep "✗" "$T/keeper.txt" 2>/dev/null | sed 's/^/    /'
 check "phone messages sent while One was off: the last 2 hours answered, older ones listed in one note and never acted on" /usr/bin/python3 tools/missed-messages-check.py
 check "phone setup by code (Connections › Phone, Hermes's own routes): the code, then saved for whoever scanned it with their chat as home; a phone chat already set up is never replaced or asked about; no token or id printed; Hermes's helper restart never run" /usr/bin/python3 tools/phone-setup-check.py
 check "helper lines in a phone-chat reply (engine): handed to One once, saved as written (never a receipt), never shown (a receipt on the way out), the same cut as One's chat, never One's own chat or helpers; every phone turn carries the helper news; a reply that promises a job with no line gets one silent correction turn, and a note only if that fails (the Nov 17 and Nov 28 replies)" /usr/bin/python3 tools/phone-tags-check.py
+check "room spending limit from the phone (engine plugin): the owner's own chat goes to One before any agent turn, with its message id; strangers, groups, bots and other chats can't; the assistant is told to offer it, never to edit a policy" /usr/bin/python3 tools/owner-room-controls-check.py
+check "owner-cap phone edge bundled" test -f "$APP/Contents/Resources/one-phone-tags/owner_room_control.py"
 check "choices in a Telegram reply (engine plugin): One's own cut, tap buttons under the reply, a tap is typing that answer once, old buttons stop, nobody else can tap, other chats untouched" /usr/bin/python3 tools/phone-choices-check.py
 check "a turn the engine's restart cut (engine plugin): One's line, never 'will not be run again'; a phone message kept on disk and sent again exactly once when Telegram is back (cut again: once more, then one plain line); stale or moved-on ones left alone; plain shutdown words on the phone" /usr/bin/python3 tools/restart-replay-plugin-check.py
 check "the restart-replay plugin bundled" test -f "$APP/Contents/Resources/one-restart-replay/__init__.py"

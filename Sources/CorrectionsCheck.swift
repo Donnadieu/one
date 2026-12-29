@@ -28,6 +28,13 @@ import Foundation
 ///                                 its words, then done (HelperWakeCheck.swift). Red on 0.9.166 (the words were dropped).
 ///   2026-12-03 watch-and-tell     A "Watch (every 10m):" helper sets Hermes's /loop, stays quiet until the check that
 ///                                 finds it, then turns orange once (HelperWatchCheck.swift). Red on 0.9.166.
+///   2026-12-29 mac-ask-reaches-phone  A helper started on the Mac that asks for his yes, or finishes, also tells his
+///                                 phone chat, once; answered on the Mac, the phone hears it's settled; answered on the
+///                                 phone, the helper hears it; a phone helper gets one message (PhoneMirrorCheck.swift).
+///                                 Red on 0.9.199 (only the chat it was started from heard it).
+///   2026-12-29 promised-report    A helper ending with "I'll report once it finishes" gets Hermes's /loop: its result says
+///                                 One checks back, quiet checks, then one report on the Mac and the phone
+///                                 (LaterPromiseCheck.swift). Red on 0.9.199 (nothing was set, it never reported).
 ///   2026-11-30 gmail-connect      Picking Gmail in Connections › Email signs in with Google and never goes to the Mac's
 ///                                 Mail app; Mac Mail only when picked; Outlook, iCloud and Yahoo each count only their
 ///                                 own account in Mail; each says which one and reads a message (ConnectFlowCheck.swift).
@@ -157,6 +164,12 @@ extension HelperStress {
         // 2026-12-03 watch-and-tell
         print("2026-12-03 watch-and-tell: a helper that watches through Hermes's /loop speaks once")
         await helperWatchCheck(m)
+        // 2026-12-29 mac-ask-reaches-phone
+        print("2026-12-29 mac-ask-reaches-phone: a Mac helper's ask and result reach his phone chat too, settled on both")
+        await macAskPhoneCheck(m)
+        // 2026-12-29 promised-report
+        print("2026-12-29 promised-report: a helper that ends with \"I'll report once it finishes\" really reports")
+        await promisedReportCheck(m)
 
         // 2026-11-29 setup-taps
         print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")

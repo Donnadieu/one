@@ -12,8 +12,8 @@ How the owner says it: `Room limit <room> $<dollars> <how long>` (how long: `tod
 4. [x] Write failing then passing checks for missing approval, wrong room, replay and spoofed/agent-supplied input.
 5. [x] Add the authenticated gateway edge for Telegram; run its RED/GREEN checks. Other connected channels fail closed.
 6. [x] Confirm expiry restores the former cap without changing other policy lines; define the collision rule for later manual edits.
-7. [ ] Run formatter, local checks, build and CI tests; fix failures.
-8. [ ] Commit signed, push branch, open signed PR and check CI. Record it on One's pending-yes list.
+7. [x] Run formatter, local checks, build and CI tests; fix failures.
+8. [x] Commit signed, push branch, open signed PR and check CI. Record it on One's pending-yes list.
 9. [ ] With Omar's permission for any merge/release/install not already granted, update the running app and verify installed version.
 10. [ ] Ask Omar for a harmless phone approval test on a throwaway room/cap (no actual spend); verify request, approval, audit, readback and unchanged Co-Founder $500 cap.
 
@@ -35,4 +35,7 @@ Decisions made on the second pass (Dec 28-29 2026):
 - The app request check is commit `3b5e3be` (`Donnadieu G`, GitHub verified) in draft PR #310; the old helper's first feature commit is `1caa2b0`.
 - Second pass: red commit `56fda22` (both checks, `Red-first: --test-owner-room-controls` and `Red-first: python3 tools/owner-room-controls-check.py`). Python RED observed locally on the old plugin (`AssertionError: the owner's request goes to One`, exit 1); GREEN locally after the fix: 6 ✓ lines, `owner-room-controls ingress ok`, and `phone-tags ok` still. The Swift check runs only in CI (tests never run on this Mac). The full tree typechecks with no errors (`swiftc -typecheck`, 119 s).
 - The pending-yes row for #310 is in Technology Room. The production Co-Founder cap ($500) and ads were not edited.
+- `make check` passed (13 s). Full local build: `compiled in 458 s`, `built build/app.noindex/One.app`.
+- CI on head `5599303`: all 5 parts, build and rules green. Red-first in part 3: `--test-owner-room-controls` red on `0da9574` and `5a0a359` (`owner-room-controls app FAILED`), `python3 tools/owner-room-controls-check.py` red on `5a0a359`; all three green on the head (`red-first ok (3)`). First CI run caught the phone note's own `[choices:` text confusing the phone-choices check; fixed in `5599303`.
+- Omar's yes (via Iris, Dec 29): merge, release, install after #309 ships (0.9.200, installed), rebased on the latest main, checks green again, and no other One release running. #314 (phone formatting) releases as 0.9.201, so this is 0.9.202, released after it. The 0.9.202 and 0.9.203 tags on this Mac are old rolled-back local tags, never on GitHub.
 - Known limit: while a phone turn is running, the gateway may hold a new message for that turn instead of offering it to the hook; send `Room limit …` again after the reply lands.

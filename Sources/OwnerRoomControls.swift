@@ -112,10 +112,10 @@ enum OwnerRoomControls {
             lifetime: lifetime, expires: expires, code: code, opened: Date())
         pending[who.key] = p  // a new ask replaces the older one: its code stops working
         let until = expires.map { "until \(when($0))" } ?? "and keep it until you change it"
+        let yes = "Room limit approve \(code)"  // in the words too: Dec 29 the button alone went unseen and Omar typed Yes
         let words =
             "Change \(label)'s daily spending limit from $\(edit.previous) to $\(amount), \(until)? "
-            + "Nothing else in its rules changes. This ask is good for 5 minutes."
-        let yes = "Room limit approve \(code)"
+            + "Nothing else in its rules changes. To approve, tap or send: \(yes) (good for 5 minutes)."
         _ = audit(event("asked", p, who))
         guard who.phone else { return words + "\n[choices: \(yes) | Room limit cancel]" }
         guard Messenger.send(words, to: "\(who.channel):\(who.chat)", choices: [yes, "Room limit cancel"]) else {

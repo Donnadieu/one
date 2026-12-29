@@ -96,7 +96,7 @@ enum PhoneTags {
 
     /// The note every phone-chat turn carries (the plugin adds it): how the helpers are doing.
     static func news(_ hs: [Helper], line: (Helper) -> String) -> String {
-        let shown = hs.filter { $0.stopping != true }.suffix(12)
+        let shown = hs.filter { $0.stopping != true && $0.bot.map(Bots.isPrivate) != true }.suffix(12)
         guard !shown.isEmpty else { return "" }
         var lines = ["Helpers right now (One keeps this up to date):"]
         for h in shown {

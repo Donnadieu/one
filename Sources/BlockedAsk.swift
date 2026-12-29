@@ -127,6 +127,10 @@ enum BlockedAsk {
         "\n\n(One app note, not from the user: they said yes and One is showing them the window of that tab. Wait for them: check the tab's title every 10 seconds, for up to 8 minutes, until it's past the check, then carry on with the job exactly as asked, from where you stopped. Never swap in another method.)"
     static let doneNote =
         "(One app note, not from the user: they did the check in the window. Carry on with the job exactly as asked, from where you stopped. Never swap in another method.)"
+    static func noWindowNote(_ why: String) -> String {
+        "(One app note, not from the user: the window for that step couldn't open on the Mac: \(why.isEmpty ? "no reason given" : why) "
+            + "Tell them that in one short line, and that the job is waiting on that one step. Never swap in another method.)"
+    }
 
     static let settle: TimeInterval = 8  // Cloudflare often clears itself in a few seconds: only a check that stays up is asked about
 
@@ -218,11 +222,13 @@ extension Model {
     func blockedAnswered(_ id: String, _ answer: String) {
         guard let hid = BlockedAsk.helperFor.removeValue(forKey: id) else { return }
         BlockedAsk.log("answer \(answer) for \(id)")
-        guard answer == "done", let h = helpers.first(where: { $0.id == hid }), let sid = h.sid else { return }
+        guard answer == "done" || answer == "no_window", let h = helpers.first(where: { $0.id == hid }), let sid = h.sid else { return }
+        // Issue 308: a window that couldn't open is said to the helper with its reason, never left unsaid.
+        let note = answer == "done" ? BlockedAsk.doneNote : BlockedAsk.noWindowNote(HumanStep.answerWhy(id))
         if h.state == "working" {
-            Task { _ = await Engine.shared.steer(Helpers.forHelper(BlockedAsk.doneNote), session: sid) }
+            Task { _ = await Engine.shared.steer(Helpers.forHelper(note), session: sid) }
         } else {
-            Task { await self.runHelper(hid, BlockedAsk.doneNote, images: []) }
+            Task { await self.runHelper(hid, note, images: []) }
         }
     }
 }

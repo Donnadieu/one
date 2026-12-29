@@ -30,6 +30,8 @@ struct HumanStepAsk: Identifiable, Equatable {
     var phone = false  // a retry whose last code came from their phone chat: asked there again, not on the Mac
     var retry = false  // the code before didn't work
     var box = true  // a code card with a box; false = the box didn't work, the card offers the window
+    var why = ""  // the window couldn't open: why, in plain words, on the card (issue 308)
+    var over = false  // and the helper was told: the card stays only to say so, until Got it
 }
 
 enum HumanStep {
@@ -46,20 +48,29 @@ enum HumanStep {
         try? d.write(to: dir.appendingPathComponent("heard-\(safe).json"), options: .atomic)
     }
 
-    /// Requests the engine is waiting on: no answer yet, less than an hour old. One's own ask (BlockedAsk) stays up while
-    /// it's unanswered, up to `holdFor`: it's held, never posted again (Dec 18 2026: localitybiz.com asked every hour).
+    /// Requests the engine is waiting on: no answer yet, less than an hour old. One's own ask (BlockedAsk), and a step
+    /// whose question went to their phone chat, stay up while unanswered, up to `holdFor`: held, never posted again
+    /// (Dec 18 2026: localitybiz.com asked every hour), and a late yes still finds it (Dec 28 2026: GM VCFG's Google
+    /// sign-in, yes an hour later). Only the newest ask for a page counts. The engine's rule is the same
+    /// (`open_request`, tools/overlay/tools/one_ask_hold.py).
     static func pending() -> [HumanStepAsk] {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
+        let all: [[String: Any]] = names.sorted().filter { $0.hasSuffix(".request.json") }.compactMap {
+            guard let d = try? Data(contentsOf: dir.appendingPathComponent($0)) else { return nil }
+            return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        }
+        var newest: [String: Double] = [:]  // target -> the newest ask's time
+        for j in all { if let t = j["target_id"] as? String, !t.isEmpty { newest[t] = max(newest[t] ?? 0, (j["created"] as? Double) ?? 0) } }
         var out: [HumanStepAsk] = []
-        for n in names.sorted() where n.hasSuffix(".request.json") {
-            guard let d = try? Data(contentsOf: dir.appendingPathComponent(n)),
-                let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                let id = j["id"] as? String, let port = j["port"] as? Int, let target = j["target_id"] as? String
-            else { continue }
+        for j in all {
+            guard let id = j["id"] as? String, let port = j["port"] as? Int, let target = j["target_id"] as? String else { continue }
             if fm.fileExists(atPath: dir.appendingPathComponent("\(id).answer.json").path) { continue }
+            let created = (j["created"] as? Double) ?? 0
+            if created < newest[target] ?? 0 { continue }  // a newer ask for the same page replaced it
             let own = j["ask"] as? Bool ?? false
-            if Date().timeIntervalSince1970 - ((j["created"] as? Double) ?? 0) > (own ? holdFor : 3600) { continue }
+            let age = Date().timeIntervalSince1970 - created
+            if age > 3600, age > holdFor || !(own || phoneAsked(id)) { continue }
             let site = j["site"] as? String ?? "the site"
             let kind = j["kind"] as? String ?? "check"
             out.append(
@@ -69,6 +80,11 @@ enum HumanStep {
                     phone: j["phone"] as? Bool ?? false, retry: (j["try"] as? Int ?? 1) > 1, box: j["box"] as? Bool ?? true))
         }
         return out
+    }
+
+    /// Its question went to their phone chat (PhoneSession's audit line; the engine reads the same).
+    static func phoneAsked(_ id: String) -> Bool {
+        ((try? String(contentsOf: dir.appendingPathComponent("\(id).audit.jsonl"), encoding: .utf8)) ?? "").contains("link sent to their phone chat")
     }
 
     static let asking = [
@@ -110,6 +126,14 @@ enum HumanStep {
     }
 
     /// "done" or "away". The engine reads it and carries on.
+    /// The reason One gave with its answer (`answer(_:_:extra:)` with "why"), or "".
+    static func answerWhy(_ id: String) -> String {
+        guard let d = try? Data(contentsOf: dir.appendingPathComponent("\(id).answer.json")),
+            let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return "" }
+        return j["why"] as? String ?? ""
+    }
+
     static func answer(_ id: String, _ a: String, extra: [String: Any] = [:]) {
         var j: [String: Any] = ["answer": a, "by": "one", "at": Date().timeIntervalSince1970]
         j.merge(extra) { _, new in new }
@@ -147,11 +171,12 @@ extension Model {
             // Never put a window in front on its own: their tap on "Show the window" is the yes (BrowserGuard rule).
             if !Voice.shared.muted { enqueue(.line(bubble: nil, spoken: a.line)) }  // after whatever is being said, never into it
         }
-        for a in humanSteps where !now.contains(where: { $0.id == a.id }) { closeHumanStep(a.id) }
+        for a in humanSteps where !a.over && !now.contains(where: { $0.id == a.id }) { closeHumanStep(a.id) }
     }
 
     /// Done or I'm not at the Mac, from the chat card or the window itself.
     func answerHumanStep(_ id: String, _ answer: String) {
+        if humanSteps.first(where: { $0.id == id })?.over == true { return closeHumanStep(id) }  // already answered: Got it
         // A robot check in a real window: One closes it and answers once the browser is hidden again.
         if HumanCheck.request(id, answer) { return }
         // A code with "I'm not at the Mac": the card always closes, at once and for good. With a phone chat the ask goes
@@ -178,18 +203,33 @@ extension Model {
             return
         }
         if HumanStep.takesCode(a.kind) { HumanStep.markWindow(a.id) }  // the engine stops typing into the tab meanwhile
-        if HumanCheck.wanted(a),
-            HumanCheck.begin(
-                a,
-                finished: { [weak self] answer in
-                    self?.closeHumanStep(a.id)
-                    self?.blockedAnswered(a.id, answer)
-                })
-        {
+        guard HumanCheck.wanted(a) else { return }
+        let why = HumanCheck.begin(
+            a,
+            finished: { [weak self] answer in
+                if answer == "no_window" { return self?.noWindow(a, HumanStep.answerWhy(a.id)) ?? () }
+                self?.closeHumanStep(a.id)
+                self?.blockedAnswered(a.id, answer)
+            })
+        guard let why else { return }
+        // Never One's own picture of the hidden tab instead (0.9.113). Issue 308: the card says why, and unless it's only
+        // another window in the way, the helper is told too (it was a log line only).
+        HumanCheck.log("\(a.site): the window couldn't open for this browser (port \(a.port)): \(why)")
+        if why == HumanCheck.busyWhy {
+            if let i = humanSteps.firstIndex(where: { $0.id == a.id }) { humanSteps[i].why = why }
             return
         }
-        // Never One's own picture of the hidden tab instead (0.9.113): the card stays, and so does the phone.
-        HumanCheck.log("\(a.site): the window couldn't open for this browser (port \(a.port)); the card stays")
+        HumanStep.answer(a.id, "no_window", extra: ["why": why])
+        noWindow(a, why)
+    }
+
+    /// The window couldn't open and the helper was told: the card stays, saying why, until Got it.
+    func noWindow(_ a: HumanStepAsk, _ why: String) {
+        var c = humanSteps.first(where: { $0.id == a.id }) ?? a
+        c.why = why.isEmpty ? HumanCheck.noWindow(openError: nil) : why
+        c.over = true
+        if let i = humanSteps.firstIndex(where: { $0.id == a.id }) { humanSteps[i] = c } else { humanSteps.append(c) }
+        blockedAnswered(a.id, "no_window")
     }
 
     /// The code from the card's box: to the engine, which types it into the still-open tab and submits.
@@ -244,7 +284,15 @@ struct HumanStepCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(a.line).font(.headline).fixedSize(horizontal: false, vertical: true)
-            if HumanStep.takesCode(a.kind) && !a.box {
+            if !a.why.isEmpty {  // the window couldn't open: why, in plain words (issue 308)
+                Text(a.why).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            if a.over {
+                HStack {
+                    Button("Got it") { answer("got_it") }.buttonStyle(.borderedProminent)  // only takes the card away
+                    Spacer()
+                }
+            } else if HumanStep.takesCode(a.kind) && !a.box {
                 // The box didn't work: the person tries it themselves, in the real window on the same page.
                 HStack {
                     Button("Show the window") { Model.shared.showHumanStep(a) }.buttonStyle(.borderedProminent)

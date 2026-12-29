@@ -703,6 +703,8 @@ ENDED = {
     "message": ("The person sent you a message while you waited (in 'message'). Read it and act on it now. The page is "
                 "still open on this step; One's ask is closed."),
     "stopped": "This helper was stopped. Do nothing more on this step.",
+    "no_window": ("One couldn't open the window on the Mac (why: in 'why'; issue 308). Tell the person that in one short "
+                  "line with phone_fallback, say the job waits on this one step, and stop. Call hand_off again when they say so."),
     "tab_closed": "The tab this step was on was closed, so the ask is over. Don't ask again; tell the person plainly in one line.",
     "code_failed": ("Two codes didn't work, so One stopped asking. Don't ask a third time by yourself: tell the person "
                     "plainly in one line that the site refused both codes, and ask whether to send a new code or stop."),
@@ -735,13 +737,7 @@ def _ended(answer: str, site: str, **extra: Any) -> dict:
 
 
 def _open_request(target_id: str) -> Optional[dict]:
-    d = handoff_dir()
-    for f in d.glob("*.request.json"):
-        r = _read_json(f)
-        if r and r.get("target_id") == target_id and not (d / f"{r['id']}.answer.json").exists() \
-                and time.time() - float(r.get("created", 0)) < 3600:
-            return r
-    return None
+    return _hold.open_request(handoff_dir(), target_id)  # open while its phone question is (one_ask_hold.py)
 
 
 def hand_off(kind: str = "", task_id: Optional[str] = None, why: str = "", wait: Optional[float] = None,
@@ -756,6 +752,8 @@ def hand_off(kind: str = "", task_id: Optional[str] = None, why: str = "", wait:
         current = str(r.get("result") or "").strip('"') if r.get("success") else ""
     except Exception:
         pass
+    late = _open_request(target_id) if port is None and target_id else None  # a late yes from a chat with no browser
+    port = ("127.0.0.1", int(late["port"])) if late and late.get("port") else port
     if port is None:
         site = _site(current) or "the site"
         k = kind or "check"
@@ -847,7 +845,8 @@ def hand_off(kind: str = "", task_id: Optional[str] = None, why: str = "", wait:
         return _ended(answer, site)
     if answer in ENDED:
         ans = _read_json(handoff_dir() / f"{req['id']}.answer.json") or {}
-        return _ended(answer, site, **({"message": str(ans.get("text") or "")} if answer == "message" else {}))
+        return _ended(answer, site, **({"message": str(ans.get("text") or "")} if answer == "message" else {}),
+                      **({"why": str(ans.get("why") or ""), "phone_fallback": req["phone_fallback"]} if answer == "no_window" else {}))
     # A robot check is done in a plain Chrome window: One closes the hidden browser for it, then starts it again and
     # reopens the page in a new tab. Carry on there; the old tab is gone.
     ans = _read_json(handoff_dir() / f"{req['id']}.answer.json") or {}
@@ -892,8 +891,8 @@ def _wait(req: dict, ws: str, start_url: str, seconds: float, port: int = 0) -> 
                 return "away"
             if got == "message":
                 return "message"
-            if got in ("cancelled", "no_code"):
-                return "cancelled"
+            if got in ("cancelled", "no_code", "no_window"):
+                return "no_window" if got == "no_window" else "cancelled"
             return "done"
         if _stopped():
             return "stopped"
@@ -1143,8 +1142,8 @@ def code_step(tab: dict, site: str, port: int, why: str, seconds: float, session
                                     session=session, fmt=fmt,
                                     phone=source == "phone", attempt=n + 1)
                 continue
-            if got in ("cancelled", "no_code"):
-                return ended(got)
+            if got in ("cancelled", "no_code", "no_window"):  # no_window: its why and the site's own route (issue 308)
+                return ended(got, why=str(a.get("why") or ""), phone_fallback=req["phone_fallback"])
             if got == "done":
                 moved = _after_code(ws, 2.0)  # Done with no code: did the page move on by itself?
                 return result(moved, source) if moved["moved"] else ended("cancelled")

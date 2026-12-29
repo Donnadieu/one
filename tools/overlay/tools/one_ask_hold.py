@@ -83,6 +83,34 @@ def held(d: Path, task_id: str, site: str, now: Optional[float] = None) -> Optio
     return {**newest, "open": not (a and a.get("answer"))}
 
 
+PHONE_SENT = "link sent to their phone chat"  # PhoneSession.swift's audit line: the step's question is on their phone
+
+
+def open_request(d: Path, target_id: str, now: Optional[float] = None) -> Optional[dict]:
+    """The step already asked for this page that nobody has answered yet (``hand_off`` waits on it again), or None.
+
+    Open for an hour, or for ``HOLD_SECONDS`` once its question went to their phone chat: on Dec 28 2026 GM VCFG's
+    Google sign-in link went out at 8:43 PM and Omar's "Yes, show it" came at 9:47 PM. Only the newest ask for the page
+    counts (a newer one, answered or not, replaces it). The same rule as ``HumanStep.pending`` on the Mac."""
+    now = time.time() if now is None else now
+    newest: Optional[dict] = None
+    for f in d.glob("*.request.json"):
+        r = _read(f)
+        if r and target_id and r.get("target_id") == target_id and r.get("id") \
+                and (newest is None or float(r.get("created") or 0) > float(newest.get("created") or 0)):
+            newest = r
+    if newest is None or (d / f"{newest['id']}.answer.json").exists():
+        return None
+    age = now - float(newest.get("created") or 0)
+    if age < 3600:
+        return newest
+    try:
+        phone = PHONE_SENT in (d / f"{newest['id']}.audit.jsonl").read_text()
+    except OSError:
+        phone = False
+    return newest if phone and age < HOLD_SECONDS else None
+
+
 def note(req: dict, site_name: str, asking: str) -> dict:
     """What the helper hears instead of a second ask."""
     mins = max(1, int((time.time() - float(req.get("created") or 0)) / 60))

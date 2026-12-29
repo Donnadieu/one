@@ -13,8 +13,9 @@ import Foundation
 ///   passes on only taps, scrolls, typed text and Enter/Backspace/Tab (`allowed`); anything else is dropped and
 ///   logged. If the tab goes to another site (not the step's own site or its sign-in hosts), the stream ends;
 ///   a sign-in window the page itself opens (Google, Apple, Microsoft) is shown too, until it closes;
-/// - a short life: the link works for 10 minutes, or until the step is done (Done, the page moved on, or answered
-///   at the Mac); then the server and the tunnel stop and the phone chat message says it ended;
+/// - one step's life: the link works until the step is done (Done, Not now, the page moved on, or answered at the
+///   Mac), up to `HumanStep.holdFor`; then the server and the tunnel stop and the phone chat message says it ended.
+///   (It was 10 minutes: GM VCFG's Google sign-in link ended at 8:53 PM on Dec 28 2026, Omar said yes at 9:47 PM.);
 /// - one phone: the first phone to open it is the only one (PhoneServer refuses a second);
 /// - sealed: everything on the wire is AES-GCM with a key that lives only in the link's `#` part, which browsers
 ///   never send to any server, so the tunnel or relay in between sees only noise;
@@ -25,7 +26,7 @@ import Foundation
 /// Mac; without it the helper gives the site's own phone route, as before. (In the cloud a relay replaces the tunnel:
 /// design doc, section 5.)
 enum PhoneHandoff {
-    static let life: TimeInterval = 600
+    static var life: TimeInterval { HumanStep.holdFor }  // as long as its question is open (HumanStep.pending)
     static let waitBeforeSending: TimeInterval = 60
     static let awayAfter: TimeInterval = 300
     static let keys: Set<String> = ["Enter", "Backspace", "Tab"]
@@ -188,7 +189,8 @@ enum PhoneHandoff {
     static func message(title: String, site: String, kind: String) -> String {
         let what =
             kind == "code" ? "needs a code" : kind == "sign_in" ? "needs you to sign in" : kind == "check" ? "needs a quick check" : "needs you"
-        return "\(site.capitalizedFirst) \(what) for \(title). Tap to open the page. Works once, for 10 minutes."
+        return
+            "\(site.capitalizedFirst) \(what) for \(title). Tap to open the page whenever you're ready: it works once, and stays open until it's done."
     }
 }
 

@@ -319,11 +319,11 @@ mkdir -p "$T/ml"
 check "each AI's Smartest/Balanced/Fastest are its newest models, none retired; a retired saved choice or routine pin moves to the maker's replacement" bash -c "ONE_SUPPORT_DIR=$T/ml $TBIN --test-model-lineup | tee $T/ml/out.txt | grep -q '^model lineup ok'"
 grep -q "^model lineup ok" "$T/ml/out.txt" 2>/dev/null || grep "✗" "$T/ml/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "Blocked on a step only you can do: ask, never substitute"
+part 5 "Blocked on a step only you can do: ask, never substitute"
 mkdir -p "$T/bl"; check "a code box beats a passive captcha badge (Greenhouse's 8 boxes, Dec 8); a captcha on screen is still a robot check (real headless Chrome); one ask per site from a helper or routine, held while unanswered (Dec 18: localitybiz hourly, Amex 10 codes)" bash -c "/usr/bin/python3 tools/handoff-probe-check.py && /usr/bin/python3 tools/ask-hold-check.py"
+part 3
 check "rule in SOUL and every helper turn (first, follow-up, picked back up); One spots a robot check, asks Can I show you the window?, turns that helper orange, shows nothing by itself" bash -c "ONE_SUPPORT_DIR=$T/bl $TBIN --test-blocked | tee $T/bl/out.txt | grep -q '^blocked ok'"
 grep "✗" "$T/bl/out.txt" 2>/dev/null | sed 's/^/    /'
-
 part 2 "The Mac stays awake while One works, and sleeps as usual after"
 mkdir -p "$T/ka" "$T/ka2"
 check "a fake helper holds one plain-words no-idle-sleep assertion (screen can still sleep), more work renames it, 300 flips leak nothing, done lets go; SOUL and every prompt say lid open = keeps going" bash -c "ONE_SUPPORT_DIR=$T/ka $TBIN --test-keep-awake | tee $T/ka/out.txt | grep -q '^keep awake ok'"
@@ -398,7 +398,7 @@ if mine; then
   kill $GWP 2>/dev/null
 fi
 
-part 3 "The hidden browser comes back with its saved sign-ins"
+part 4 "The hidden browser comes back with its saved sign-ins"
 mkdir -p "$T/br"
 check "same profile and port, hidden, never from a test copy; Claude sign-in read from its cookie; an expired Chrome connection raises one needs-you item and clears on reconnect" bash -c "ONE_SUPPORT_DIR=$T/br $TBIN --test-browser | tee $T/br/out.txt | grep -q '^browser ok'"
 grep "FAIL" "$T/br/out.txt" 2>/dev/null | sed 's/^/    /'

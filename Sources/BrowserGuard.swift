@@ -84,6 +84,19 @@ enum BrowserGuard {
     static func clean<S: StringProtocol>(_ s: S) -> String {
         String(s.split(separator: "#").first ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
     }
+
+    /// One's plugins only ever turn themselves ON with `config set plugins.enabled <the list they read + theirs>`.
+    /// `hermesRun` runs those one at a time, merged with config.yaml as it is right then: two that read the file at the
+    /// same moment both stay on (Dec 28 2026, 10:07 PM: three phone plugins were off at an engine start). Nil: not one.
+    static let pluginWrites = NSLock()
+    static func mergedPluginWrite(_ args: [String], config: String) -> [String]? {
+        guard args.count >= 4, Array(args[0..<3]) == ["config", "set", "plugins.enabled"] else { return nil }
+        let now = enabledPlugins(config)
+        let asked = enabledPlugins("plugins:\n  enabled: \(args[3])\n")
+        var out = args
+        out[3] = "[" + (now + asked.filter { !now.contains($0) }).map { "\"\($0)\"" }.joined(separator: ", ") + "]"
+        return out
+    }
     /// `browser.headed` as written, or nil when it isn't set.
     static func headed(_ config: String) -> String? {
         var inBrowser = false

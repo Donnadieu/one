@@ -96,5 +96,36 @@ enum GatewayCheck {
         let on = BrowserGuard.enabledPlugins((try? String(contentsOf: cfg, encoding: .utf8)) ?? "")
         check("two plugins turned on at the same moment both stay on (\(on))", Set(on) == ["one-stop", "one-usage-meter", "one-phone-tags"])
         check("the list keeps its order, nothing twice", on.first == "one-stop" && on.count == 3)
+        check(
+            "any other engine command goes as written",
+            BrowserGuard.mergedPluginWrite(["config", "set", "plugins.disabled", "[]", "--force"], config: "") == nil)
+
+        // The phone chat itself waits for its plugins, then reads its own log (the real Dec 28 lines).
+        check("its plugins off: it waits for them", Messenger.pluginsMissing("plugins:\n  enabled: [\"one-stop\"]\n") == Messenger.phonePlugins)
+        check(
+            "its plugins on: it starts",
+            Messenger.pluginsMissing("plugins:\n  enabled:\n  - one-missed-messages\n  - one-phone-tags\n").isEmpty)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let log = """
+            2026-12-28 22:07:30,881 INFO hermes_cli.plugins: Plugin discovery complete: 69 found, 61 enabled
+            2026-12-28 22:07:37,762 INFO gateway.run_plugin_rewire: [Phone] Wired native handlers from plugin 'one-restart-replay'
+            2026-12-28 22:34:26,003 INFO hermes_cli.plugins: Plugin discovery complete: 69 found, 64 enabled
+            2026-12-28 22:34:30,672 INFO gateway.run_plugin_rewire: [Phone] Wired native handlers from plugin 'one-phone-tags'
+            2026-12-28 22:34:30,672 INFO gateway.run_plugin_rewire: [Phone] Wired native handlers from plugin 'one-restart-replay'
+            """
+        check(
+            "10:07 PM: another plugin wired, not this one: it didn't load",
+            Messenger.phoneTagsLoaded(log, since: f.date(from: "2026-12-28 22:07:29")!) == false)
+        check("10:34 PM: it loaded", Messenger.phoneTagsLoaded(log, since: f.date(from: "2026-12-28 22:34:24")!) == true)
+        check("not connected yet: no answer yet", Messenger.phoneTagsLoaded(log, since: f.date(from: "2026-12-28 22:40:00")!) == nil)
+        check("first time: it starts the phone chat again", Messenger.afterMissing(reloads: 0, routinesAtWork: []) == .reload)
+        check("never while a routine runs in it", Messenger.afterMissing(reloads: 0, routinesAtWork: ["Morning brief"]) == .wait)
+        check("still missing after that: the person is told", Messenger.afterMissing(reloads: 1, routinesAtWork: []) == .tell)
+        check(
+            "in plain words, with what to do",
+            Messenger.notLoadedNote.contains("won't start") && Messenger.notLoadedNote.contains("on the Mac")
+                && !Messenger.notLoadedNote.contains("plugin"))
     }
 }

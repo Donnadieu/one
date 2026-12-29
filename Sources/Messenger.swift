@@ -57,11 +57,26 @@ enum Messenger {
         }
         guard configured else { return note("no bot set up") }
         guard !EngineUpgrade.running else { return note("waits: the engine is being updated (EngineUpgrade.swift)") }
-        if let p = proc, p.isRunning { return note("helper running (started by One)") }
+        if let p = proc, p.isRunning {
+            checkLoaded(p)
+            return note("helper running (started by One)")
+        }
         if helperAlive { return note("helper running") }
         // Don't hammer: one start per minute at most (a bad token would otherwise loop).
         if let t = lastStart, Date().timeIntervalSince(t) < 60 { return }
         guard let hp = Env.hermesPath else { return note("no engine yet") }
+        // It loads its plugins once, at its start: never before the phone chat's own are on (Dec 28 2026, 10:07 PM).
+        let missing = pluginsMissing((try? String(contentsOf: Env.hermesHome.appendingPathComponent("config.yaml"), encoding: .utf8)) ?? "")
+        if !missing.isEmpty {
+            let asked = pluginsAsked ?? Date()
+            if pluginsAsked == nil {
+                pluginsAsked = asked
+                Task { await sync() }
+            }
+            if Date().timeIntervalSince(asked) < 30 { return note("waits: turning on \(missing.joined(separator: ", ")) first") }
+            GatewayGuard.log("phone chat: \(missing.joined(separator: ", ")) still off after 30 s; starting anyway (checked after the start)")
+        }
+        pluginsAsked = nil
         lastStart = Date()
         let p = Process()
         // Same folder lock as the engine: the helper runs the same tools.
@@ -87,6 +102,84 @@ enum Messenger {
         guard let p = proc, p.isRunning else { return }
         p.terminate()
         proc = nil
+    }
+
+    // MARK: Its plugins loaded (Dec 28 2026)
+
+    /// 10:07 PM to 10:34 PM, Dec 28 2026: the phone chat ran without one-phone-tags, so every helper line Iris wrote
+    /// there showed as plain text and started nothing, and nobody was told. One now turns the phone chat's plugins on
+    /// before it starts it, reads its log once Telegram is connected, starts it again once if the plugin didn't load,
+    /// and tells the person plainly if it still didn't.
+    nonisolated(unsafe) static var pluginsAsked: Date?
+    nonisolated(unsafe) static var checkedPID: pid_t = 0
+    nonisolated(unsafe) static var reloads = 0
+
+    /// The phone chat's own plugins not on in config.yaml.
+    static func pluginsMissing(_ config: String) -> [String] {
+        let on = BrowserGuard.enabledPlugins(config)
+        return phonePlugins.filter { !on.contains($0) }
+    }
+
+    /// Did the engine started at `since` load one-phone-tags? From gateway.log: once Telegram is connected the engine
+    /// wires every plugin's chat handlers at the same moment ("Wired native handlers from plugin 'one-restart-replay'"),
+    /// so another plugin wired and not this one means it didn't load. Nil: not connected yet.
+    static func phoneTagsLoaded(_ log: String, since: Date) -> Bool? {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        var wired = false
+        for line in log.split(separator: "\n") where line.contains("Wired native handlers from plugin '") {
+            guard let t = f.date(from: String(line.prefix(19))), t >= since.addingTimeInterval(-2) else { continue }
+            if line.contains("plugin '\(PhoneTags.plugin)'") { return true }
+            wired = true
+        }
+        return wired ? false : nil
+    }
+
+    /// What to do when it didn't load: start it again once (not while a routine runs in it), then tell the person.
+    enum Missing: Equatable { case reload, wait, tell }
+    static func afterMissing(reloads: Int, routinesAtWork: [String]) -> Missing {
+        reloads > 0 ? .tell : routinesAtWork.isEmpty ? .reload : .wait
+    }
+    static let notLoadedNote =
+        "Heads up: my phone chat came back without the part that starts helpers, so a helper asked for here won't "
+        + "start. Ask me on the Mac for now; I'll fix it at the next restart."
+
+    static func checkLoaded(_ p: Process) {
+        let pid = p.processIdentifier
+        guard checkedPID != pid, let since = lastStart, Date().timeIntervalSince(since) > 20 else { return }
+        let file = Env.hermesHome.appendingPathComponent("logs/gateway.log")
+        guard let h = try? FileHandle(forReadingFrom: file) else { return }
+        defer { try? h.close() }
+        let end = (try? h.seekToEnd()) ?? 0
+        try? h.seek(toOffset: end > 400_000 ? end - 400_000 : 0)
+        let log = String(decoding: h.readDataToEndOfFile(), as: UTF8.self)
+        guard let loaded = phoneTagsLoaded(log, since: since) else {
+            if Date().timeIntervalSince(since) > 900 { checkedPID = pid }  // Telegram never came up: nothing to read
+            return
+        }
+        if loaded {
+            checkedPID = pid
+            if reloads > 0 { GatewayGuard.log("phone chat: helper lines work again after starting it again") }
+            reloads = 0
+            return
+        }
+        switch afterMissing(reloads: reloads, routinesAtWork: Routines.inFlight()) {
+        case .wait: return
+        case .reload:
+            checkedPID = pid
+            reloads += 1
+            GatewayGuard.log("phone chat: \(PhoneTags.plugin) didn't load in helper \(pid); turning it on and starting it again")
+            Task {
+                await sync()
+                p.terminate()
+                lastStart = nil
+            }
+        case .tell:
+            checkedPID = pid
+            GatewayGuard.log("phone chat: \(PhoneTags.plugin) didn't load again in helper \(pid); the person is told")
+            tell(notLoadedNote)
+        }
     }
 
     // MARK: Messages sent while One was off (0.9.99)

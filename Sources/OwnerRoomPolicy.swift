@@ -8,9 +8,13 @@ enum OwnerRoomPolicy {
         let updated: String
     }
 
+    /// The one room with a policy whose name is `input` ("Technology", "technology room" and "technology-room" are the
+    /// same room). nil when none or more than one match: a guess could change the wrong room's money.
     static func room(named input: String) -> SearchRoom? {
+        let want = bare(input)
+        guard !want.isEmpty else { return nil }
         let matches = BrainRooms.all().filter { item in
-            item.name != "assistant" && normalized(item.name) == normalized(input)
+            item.name != "assistant" && bare(item.name) == want
                 && FileManager.default.fileExists(atPath: item.folder.appendingPathComponent("policy.yaml").path)
         }
         return matches.count == 1 ? matches[0] : nil
@@ -18,6 +22,17 @@ enum OwnerRoomPolicy {
 
     static func normalized(_ text: String) -> String {
         text.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    static func bare(_ text: String) -> String {
+        let n = normalized(text)
+        return n.hasSuffix("room") && n.count > 4 ? String(n.dropLast(4)) : n
+    }
+
+    /// "technology-room" → "Technology Room"; a shared room keeps its own title.
+    static func label(_ room: SearchRoom) -> String {
+        guard !room.shared else { return room.name }
+        return room.name.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
     static func cap(in policy: String) -> Int? { change(policy, to: 0)?.previous }

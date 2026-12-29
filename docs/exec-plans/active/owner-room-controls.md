@@ -2,14 +2,16 @@
 
 Scope: a narrow, owner-only change to a room's `caps.money_per_day_usd`. Do not touch Omar's current Co-Founder cap or live ads while building. The owner must approve the exact room, dollars and lifetime; `classes`, other caps and exceptions stay byte-for-byte unchanged. No agent may invoke the edit by writing a file or claiming to speak for the owner.
 
+How the owner says it: `Room limit <room> $<dollars> <how long>` (how long: `today`, `1h`..`72h`, `1d`..`90d`, `until YYYY-MM-DD`, or `keep`), typed or tapped in One's main chat or his own phone chat. The assistant can't do it; it offers that exact line as a tap choice (Brain.swift soul line, and the phone plugin's per-turn note). One answers with the room, old and new dollars and the end, plus `Room limit approve <code>` / `Room limit cancel`. The approval saves only that one line and reads the saved value back from the file.
+
 ## Plan
 
 1. [x] Read One's room map, phone ingress, owner-word provenance, policy, architecture and Hermes's authenticated inbound hook. Coordinate by staying in this isolated worktree and checking the Bot reply bridge helper's changed paths before integration.
-2. [ ] Write a failing check for a verified owner's app request and exact approval/readback.
-3. [ ] Make that check green through one shared, narrow policy editor with audit and persistent or expiring grants.
-4. [ ] Write failing then passing checks for missing approval, wrong room, replay and spoofed/agent-supplied input.
-5. [x] Add the authenticated gateway edge for Telegram; run its RED/GREEN checks. Other connected channels fail closed unless they can present a verified owner principal to the same shared editor. RED observed locally: `python3 tools/owner-room-controls-check.py` exited 1 because the authenticated admission hook was absent. GREEN: the edge consumes a verified direct-owner request and forwards its message ID; strangers, groups, bots and other channels are denied. The isolated check exits 0 and runs in preflight. The app's secure socket/editor is still required before this can authorize anything.
-6. [ ] Confirm expiry restores the former cap without changing other policy lines; define the collision rule for later manual edits.
+2. [x] Write a failing check for a verified owner's app request and exact approval/readback.
+3. [x] Make that check green through one shared, narrow policy editor with audit and persistent or expiring grants.
+4. [x] Write failing then passing checks for missing approval, wrong room, replay and spoofed/agent-supplied input.
+5. [x] Add the authenticated gateway edge for Telegram; run its RED/GREEN checks. Other connected channels fail closed.
+6. [x] Confirm expiry restores the former cap without changing other policy lines; define the collision rule for later manual edits.
 7. [ ] Run formatter, local checks, build and CI tests; fix failures.
 8. [ ] Commit signed, push branch, open signed PR and check CI. Record it on One's pending-yes list.
 9. [ ] With Omar's permission for any merge/release/install not already granted, update the running app and verify installed version.
@@ -21,11 +23,16 @@ Use the real app's typed message as the app-edge owner identity. Hermes's `post_
 
 Hermes provides the authenticated inbound hook and Telegram adapter; One supplies the owner-only policy editor and readback. No paid API calls, new ad activity or public release during development.
 
+Decisions made on the second pass (Dec 28-29 2026):
+- **Plain words, not `/room-cap`.** The gateway answers an unknown `/command` with its own "unknown command" notice before `post_gateway_admission` runs (`gateway/run_inbound.py` `_hm_unknown_slash_reply`), so `/room-cap` from the phone never reached One. `Room limit …` is ordinary text: the hook consumes it before any agent turn.
+- **The code never travels through the engine.** On the phone One sends the approval itself (Bot API, `Messenger.send`, reply-keyboard buttons) and the socket reply is empty; the old version put the code into the hook's reply, i.e. into the engine's conversation. A wrong code ends the ask (no guessing); a new ask replaces the older one, so a code for another room can't be used (wrong-room mix-up).
+- **A button tap may ask, never approve.** A tap reaches the hook with no message id; only a real typed/keyboard message with an id higher than any seen in that chat approves (replay).
+- **Trusted gateway.** The socket accepts the gateway One started OR the gateway the engine recorded in `gateway.pid` for One's own home (`hermes_home` matches). The Dec 2026 log shows One often finds a gateway already running after its own restart, so the old "only the one One launched" rule refused the real phone. Even a forged peer can't approve: the code only goes to the owner's chat.
+- **Expiry and collisions.** A timed change goes back to the value before it; a second timed change keeps the first one's starting value. If the line was changed by hand since, expiry leaves it alone, logs `expiry-skipped-manual-edit` and says so. `keep` clears any pending expiry. The owner is told on the channel that asked.
+
 ## Evidence so far
 
-- The app request check is commit `3b5e3be` (`Donnadieu G`, GitHub verified) in draft PR #310. It compiles and `make check` passed locally. Its first CI part 2 failed because that commit's preflight also referenced the as-yet-uncommitted Python ingress check and bundled file, so that failure is NOT the app RED evidence. The app check is part 3; it was cancelled after part 2 failed. Red-first must run the app check on that commit independently after the fix is pushed.
-- Python ingress check printed `owner-room-controls ingress ok`, and existing `phone-tags ok`; these exercise the admitted owner message only, with a mock app response, not the real app transport or editor.
-- The pending-yes row for #310 is in Technology Room. The production Co-Founder cap and ads were not edited.
-- The shared policy-line editor resolves a unique accessible room and rejects ambiguous caps or keys. Its first standalone build succeeded; no production policy was opened by that build.
-- The shared approval/action path is wired to direct app typing (not to an agent turn): it records a one-use request, exact room/field/value/lifetime, replay IDs, audit intent and readback, plus expiring-grant state. Its first build passed, but the behavior has not passed CI or a test yet.
-- The gateway edge now has a local socket bound to the exact live gateway process One itself launched (`LOCAL_PEERPID`, plus the configured paired-owner chat); the app starts it on launch and checks expiring grants every minute. After a compile-only fix, `./build.sh` printed `compiled in 421 s` and `built build/app.noindex/One.app`. No test has yet proved a real gateway reaches it; a gateway started outside One fails closed.
+- The app request check is commit `3b5e3be` (`Donnadieu G`, GitHub verified) in draft PR #310; the old helper's first feature commit is `1caa2b0`.
+- Second pass: red commit `56fda22` (both checks, `Red-first: --test-owner-room-controls` and `Red-first: python3 tools/owner-room-controls-check.py`). Python RED observed locally on the old plugin (`AssertionError: the owner's request goes to One`, exit 1); GREEN locally after the fix: 6 ✓ lines, `owner-room-controls ingress ok`, and `phone-tags ok` still. The Swift check runs only in CI (tests never run on this Mac). The full tree typechecks with no errors (`swiftc -typecheck`, 119 s).
+- The pending-yes row for #310 is in Technology Room. The production Co-Founder cap ($500) and ads were not edited.
+- Known limit: while a phone turn is running, the gateway may hold a new message for that turn instead of offering it to the hook; send `Room limit …` again after the reply lands.

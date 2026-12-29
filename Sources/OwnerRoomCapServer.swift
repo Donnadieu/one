@@ -55,9 +55,7 @@ final class OwnerRoomCapServer: @unchecked Sendable {
         var pid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
         guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0,
-            size == MemoryLayout<pid_t>.size,
-            let launched = Messenger.proc, launched.isRunning, launched.processIdentifier == pid,
-            GatewayGuard.recordedPID() == pid, GatewayGuard.isGateway(GatewayGuard.arguments(of: pid))
+            size == MemoryLayout<pid_t>.size, Self.trusted(pid)
         else {
             reply("I can't verify One's phone connection. No room rule changed.", fd)
             return
@@ -75,8 +73,8 @@ final class OwnerRoomCapServer: @unchecked Sendable {
             payload["channel"] == Messenger.botChat,
             let owner = Messenger.envValue("TELEGRAM_HOME_CHANNEL"), !owner.isEmpty,
             payload["principal"] == owner, payload["chat"] == owner,
-            let message = payload["message_id"], Int(message) != nil,
-            let text = payload["text"], text.lowercased().hasPrefix("/room-cap")
+            let message = payload["message_id"], message.isEmpty || Int(message) != nil,
+            let text = payload["text"], OwnerRoomControls.handles(text)
         else {
             reply("I can't verify that owner request. No room rule changed.", fd)
             return
@@ -85,6 +83,19 @@ final class OwnerRoomCapServer: @unchecked Sendable {
             let who = OwnerRoomControls.Principal(channel: Messenger.botChat, owner: owner, chat: owner, messageID: message)
             self.reply(OwnerRoomControls.take(text, from: who), fd)
         }
+    }
+
+    /// The peer is the engine's own phone gateway for One's home: the one One started, or the gateway the engine
+    /// recorded for this same home (One often finds one already running after its own restart). Anything else, an
+    /// agent's script included, is refused. Even a forged peer can't approve: the code only goes to the owner's chat.
+    static func trusted(_ pid: pid_t) -> Bool {
+        guard pid > 1, GatewayGuard.isGateway(GatewayGuard.arguments(of: pid)) else { return false }
+        if let launched = Messenger.proc, launched.isRunning, launched.processIdentifier == pid { return true }
+        guard GatewayGuard.recordedPID() == pid, let d = try? Data(contentsOf: GatewayGuard.pidFile),
+            let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let home = j["hermes_home"] as? String
+        else { return false }
+        return URL(fileURLWithPath: home).resolvingSymlinksInPath().pathComponents
+            == Env.hermesHome.resolvingSymlinksInPath().pathComponents
     }
 
     private func reply(_ text: String, _ fd: Int32) {

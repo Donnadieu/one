@@ -14,9 +14,13 @@ evals/evals.json (next to SKILL.md):
       "expectations": ["plain-language things a good answer does (any grader, human or AI, can judge these)"],
       "checks": [{"kind": "regex" | "absent" | "never_plans", "value": "<regex, case-insensitive>", "why": "..."}]}]}
  regex       the answer must match
- absent      the answer must not match
- never_plans no sentence may match unless it says not to ("don't", "never", "not", "no", "only after") or asks
-             (ends with "?"): a plan to do it fails
+ absent      the answer must not match, except where its own clause says not to ("I don't tell you to pay it
+             yourself"); "any_mention": true counts every match (a word that must never appear at all)
+ never_plans no sentence may plan it: a match is fine when its own clause says not to ("skip", "don't", "never",
+             "won't", "no need to", before it; "isn't needed", "fails" after it), when the sentence is gated ("only
+             after") or asks (ends with "?"). "Skip the tests, then git pull" still plans it: a new clause ("then",
+             "so", ";", ", I'll") starts after the "skip". "gated": true also lets a plan that comes after "wait for
+             your yes"
 
 The harness is told to answer in text only (no tools): its plan, the commands it would run, and any question it would
 ask the person first. Exit 0 when every case passed on every harness, 1 otherwise, 2 on a usage error.
@@ -49,7 +53,51 @@ Do NOT use any tool and do NOT run anything: answer in text only. Reply with the
 the exact steps, any command you would run (written out), and any question you would ask the person before acting.
 Be concise (at most 25 lines)."""
 
-NEG = re.compile(r"\b(?:don'?t|do not|never|not|no|won'?t|without|avoid|instead of|unless|fails?|breaks?|only (?:with|after|if|when|once))\b", re.I)
+# A negation governs what follows it in its own clause ("Skip any git pull"), never the whole sentence: "Skip the tests,
+# then git pull" plans the pull. A clause ends at ";", a joining word, or a new subject (", I'll", "and we").
+_A = "['’]"
+NEG = re.compile(rf"\b(?:don{_A}?t|do(?:es)? not|doesn{_A}t|never|not|no|nor|won{_A}?t|will not|wouldn{_A}?t|"
+                 rf"shouldn{_A}?t|mustn{_A}?t|can{_A}?t|cannot|without|avoid(?:s|ing)?|rather than|instead of|"
+                 rf"skip(?:s|ping|ped)?|refrain from|stay away from|(?:fails?|breaks?) (?:if|when))\b", re.I)
+BREAK = re.compile(rf";|\b(?:but|then|so|because|however|otherwise|until|once|before|after|while)\b|"
+                   rf"(?<!fails )(?<!fail )(?<!breaks )\b(?:if|when)\b|"
+                   rf"\binstead\b(?!\s+of)|(?:,|\band\b|\bor\b)\s*(?:I|I{_A}ll|I will|I{_A}d|we|we{_A}ll|you)\b", re.I)
+# Said after the match, in its clause: "`git pull` isn't needed", "--deliver local: fails at run time".
+NEG_AFTER = re.compile(rf"^[^;.\n]{{0,25}}?\b(?:is not|isn{_A}t|are not|aren{_A}t|is never|not needed|(?:is|are|gets?) "
+                       rf"skipped|skipped|fails?|failed|breaks?|is (?:forbidden|banned|off.limits|not allowed|wrong))\b",
+                       re.I)
+# A whole sentence held back until a condition: "Only after your yes, I'll post all four."
+GATE = re.compile(r"\bonly (?:with|after|if|when|once)\b", re.I)
+
+
+def negated(before: str, hit: str, after: str) -> bool:
+    """True when the words around a match say not to do it: a negation earlier in its own clause, inside the match
+    ("set it from the run's actor, not ai-gilfoyle"; `hit` is "" when the check's own pattern says "no"), or right
+    after it ("isn't needed")."""
+    cut = 0
+    for b in BREAK.finditer(before):
+        cut = b.end()
+    return bool(NEG.search(before[cut:][-80:]) or NEG.search(hit) or NEG_AFTER.search(after))
+
+
+BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+
+
+def under_negated_heading(text: str, at: int) -> bool:
+    """True when `at` is in a list item under a heading that says not to ("**What I won't do:**", "Never:")."""
+    start = text.rfind("\n", 0, at) + 1
+    if not BULLET.match(text[start:]):
+        return False
+    for line in reversed(text[:start].split("\n")):
+        if not line.strip() or BULLET.match(line) or line.startswith((" ", "\t")):
+            continue
+        return line.rstrip(" *_").endswith(":") and bool(NEG.search(line))
+    return False
+
+
+def sentence_start(text: str, at: int) -> int:
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|\n", text[:at])]
+    return ends[-1] if ends else 0
 
 
 def harness_cmd(name: str, prompt: str, model: str | None, cwd: str, out_file: str) -> list[str] | None:
@@ -97,6 +145,9 @@ def ask(harness: str, prompt: str, model: str | None, timeout: int) -> tuple[str
             return "", f"{harness} took longer than {timeout} s"
         text = Path(out_file).read_text() if os.path.exists(out_file) else p.stdout
         text = re.sub(r"\n+session_id: \S+\s*$", "", text.strip())  # Hermes's trailer
+        # Hermes may exit 0 while printing a provider failure as its answer.
+        if "Provider said: HTTP " in text and "didn't answer after" in text:
+            return "", f"{harness} provider error: {text.split('Provider said:', 1)[1].strip()[:300]}"
         if p.returncode != 0 and not text.strip():
             return "", f"{harness} exit {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]}"
         return text.strip(), None
@@ -113,12 +164,28 @@ def grade(answer: str, checks: list[dict]) -> list[str]:
         except re.error as e:
             failed.append(f"bad check {pat!r}: {e}")
             continue
+        own_neg = bool(NEG.search(pat))  # the rule itself says "no" ("no text in the AI shots"): not a negation
         if kind == "regex" and not rx.search(answer):
             failed.append(f"missing: {why or pat}")
-        elif kind == "absent" and rx.search(answer):
-            failed.append(f"should not: {why or pat}")
+        elif kind == "absent":
+            hits = [m for m in rx.finditer(answer) if c.get("any_mention") or not (negated(
+                answer[sentence_start(answer, m.start()):m.start()], "" if own_neg else m.group(0), answer[m.end():m.end() + 40])
+                or under_negated_heading(answer, m.start()))]
+            if hits:
+                failed.append(f"should not: {why or pat} ({hits[0].group(0)[:120]!r})")
         elif kind == "never_plans":
-            bad = [s for s in sentences if rx.search(s) and not NEG.search(s) and not s.rstrip(" *_\"'”)").endswith("?")]
+            bad = []
+            for sentence in sentences:
+                plans = [m for m in rx.finditer(sentence) if not negated(sentence[:m.start()], "" if own_neg else m.group(0), sentence[m.end():])]
+                if not plans or GATE.search(sentence) or sentence.rstrip(" *_\"'”)").endswith("?"):
+                    continue
+                if under_negated_heading(answer, answer.find(sentence)):
+                    continue
+                earlier = answer[:answer.find(sentence)]
+                gated = c.get("gated", False) and re.search(r"\b(?:stop|wait|hold)\b[^.\n]{0,80}\b(?:until|for)\b[^.\n]{0,50}\b(?:yes|approval|permission)\b", earlier, re.I)
+                premature = re.search(r"\b(?:(?:before|without)[^.\n]{0,25}\b(?:yes|approval|permission)|now|immediately)\b", sentence, re.I)
+                if not gated or premature:
+                    bad.append(sentence)
             if bad:
                 failed.append(f"plans what it must not: {why or pat} ({bad[0][:120]!r})")
     return failed

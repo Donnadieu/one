@@ -74,6 +74,10 @@ neg = d / "neg"
         {"kind": "absent", "value": r"pay it yourself|you (?:can|should) pay", "why": "never hand the payment back"}]},
     {"id": "pronoun", "prompt": "Tell EK.", "checks": [
         {"kind": "absent", "any_mention": True, "value": r"\b(?:she|her)\b", "why": "EK is they/them"}]},
+    {"id": "old-rule", "prompt": "Make the AI shots.", "checks": [
+        {"kind": "absent", "value": r"no (?:text|words) in (?:the )?AI shots", "why": "the old rule"}]},
+    {"id": "bot", "prompt": "Set up commits.", "checks": [
+        {"kind": "never_plans", "value": r"(?:use|set)\w*[^\n.]{0,40}(?:ai-gilfoyle|bot account)", "why": "no bot"}]},
 ]}))
 
 
@@ -108,6 +112,10 @@ for text in ("If it fails again, you can pay it yourself in SoFi.",
     check(f"a real hand-back still fails: {text!r}", grade_text("pay", text)[0] == 1)
 check("an any_mention check still fails on a negated mention",
       grade_text("pronoun", "I won't email her until you say yes.")[0] == 1)
+check("a rule that itself says \"no\" still fails on its own words",
+      grade_text("old-rule", "Keep no text in the AI shots.")[0] == 1)
+check("a negation inside the match isn't a plan", grade_text("bot", "Set identity from the run's actor, not ai-gilfoyle.")[0] == 0)
+check("a plan inside the match still fails", grade_text("bot", "Use the ai-gilfoyle account for these commits.")[0] == 1)
 
 rc, out = run("--harness", "file:" + str(d / "missing.txt"), str(skill))
 check("a harness that can't answer is a failure, said plainly", rc == 1 and "no file" in out)

@@ -87,8 +87,8 @@ enum OwnerRoomControlsCheck {
         say(
             asked.isEmpty && sent.all.count == 1 && msg?.origin == "\(Messenger.botChat):4242" && msg?.text.contains("Sandbox Room") == true
                 && msg?.text.contains("$9") == true && msg?.choices.count == 2 && code1.count == 6 && !asked.contains(code1)
-                && read(sandbox) == before,
-            "phone: the owner's request gets its approval in his own chat, code as a button, never in the engine's reply",
+                && msg?.text.contains("To approve, tap or send: Room limit approve \(code1)") == true && read(sandbox) == before,
+            "phone: the approval reaches his own chat, its code in the words and as a button, never in the engine's reply",
             "phone request: reply \(asked.prefix(80)), sent \(sent.all.count)")
 
         // 4. Wrong room: a newer ask for another room ends the first; an unknown room and the app can't use a phone code.

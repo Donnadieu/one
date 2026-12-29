@@ -15,7 +15,7 @@ How the owner says it: `Room limit <room> $<dollars> <how long>` (how long: `tod
 7. [x] Run formatter, local checks, build and CI tests; fix failures.
 8. [x] Commit signed, push branch, open signed PR and check CI. Record it on One's pending-yes list.
 9. [ ] With Omar's permission for any merge/release/install not already granted, update the running app and verify installed version.
-10. [ ] Ask Omar for a harmless phone approval test on a throwaway room/cap (no actual spend); verify request, approval, audit, readback and unchanged Co-Founder $500 cap.
+10. [ ] (Dec 29, first phone try: the ask reached his chat in 1 s and was logged, but its words never said how to approve; the code sat only on a reply-keyboard button, he typed Yes, nothing changed. 0.9.203 puts the code in the words.) Ask Omar for a harmless phone approval test on a throwaway room/cap (no actual spend); verify request, approval, audit, readback and unchanged Co-Founder $500 cap.
 
 ## Design constraints
 

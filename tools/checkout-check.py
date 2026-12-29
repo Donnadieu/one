@@ -217,6 +217,8 @@ r = co.classify_checkout("403 Forbidden: this page is not available in the new a
 check("a 403 is the site refusing, check email and order list first", r["result"] == "refused" and "order list" in r["next"])
 r = co.classify_checkout("Thanks for shopping", "https://shop.example/order-received/")
 check("a thank-you address with no number is a success too", r["result"] == "success")
+r = co.classify_checkout("Thank you for your order! Total charged: $403.00 (502 points earned)")
+check("a price or points that look like an error code don't make a success a refusal", r["result"] == "success", str(r))
 r = co.classify_checkout("Processing…")
 check("anything else is unknown: don't press again", r["result"] == "unknown" and "Don't press" in r["next"])
 

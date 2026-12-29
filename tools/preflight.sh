@@ -522,7 +522,7 @@ check "the engine can't change the browser guard" bash -c "grep -F '(deny file-w
 rm -f "$SUP/guard/allow/preflight-probe.json"
 
 part 3 "No browser window without their yes"
-check "visible launches blocked (open -a, AppleScript, no --headless), logged, one window per yes" /usr/bin/python3 tools/browser-guard-check.py
+check "visible launches blocked, logged, one window per yes; browser_exec never on a blank browser; a card reaches payment frames, the order's result is read" bash -c "/usr/bin/python3 tools/browser-guard-check.py && /usr/bin/python3 tools/checkout-check.py"
 check "a bot's or helper's routine edits, posts, messages, installs and room changes are noted; reading and its own scratch aren't" /usr/bin/python3 tools/activity-check.py
 check "no hand-made restart or reinstall of One while it's open or a routine is at work; One --update allowed" /usr/bin/python3 tools/restart-guard-check.py
 # The real engine LOADS the browser guard: .github/workflows/fresh-install.yml (tools/browser-guard-engine-check.sh).

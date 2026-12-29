@@ -161,6 +161,11 @@ enum BrowserKeeper {
         // A robot check is open in a plain Chrome window on this profile: leave it alone until it's done.
         if HumanCheck.active != nil { return log("a human check window is open on the saved profile; the hidden browser waits") }
         let up = alive(p.port)
+        // The engine's browser tools must use this browser, never launch a blank one (Dec 29 2026).
+        if up, planOverride == nil {
+            _ = BrowserGuard.keepTools(
+                port: p.port, config: (try? String(contentsOf: Env.hermesHome.appendingPathComponent("config.yaml"), encoding: .utf8)) ?? "")
+        }
         // Their own Chrome's copy: refreshed before every start and when the assistant asks.
         if MyChrome.tend(p, alive: up) { return }
         if up {
@@ -292,6 +297,9 @@ enum BrowserKeeper {
             return 2
         }
         print("browser: port \(p.port), saved profile \(p.profile)")
+        let cfg = (try? String(contentsOf: Env.hermesHome.appendingPathComponent("config.yaml"), encoding: .utf8)) ?? ""
+        let tools = BrowserGuard.toolsProblem(config: cfg, port: p.port)
+        if let tools { print("browser: NEEDS A FIX " + tools) }
         if MyChrome.isCopy(p) { print("browser: a copy of your own Chrome's sign-ins, \(MyChrome.copiedLine)") }
         let c = await cookies(p.port)
         if c == nil {
@@ -307,18 +315,20 @@ enum BrowserKeeper {
             print("\(site): \(s)")
             if !s.hasPrefix("signed in") { code = 1 }
         }
-        return code
+        return tools == nil ? code : 1
     }
 
     /// Added to every prompt while a local browser is set up.
-    static let checkoutRule = ""  // stub for the checks (the fix is the next commit)
+    /// Every bot and helper, and the main chat: a purchase with a saved card follows the shared recipe (Dec 29 2026).
+    static let checkoutRule =
+        "Buying or booking with a saved card: load the skill online-checkout-saved-card first and follow it. browser_vault fill also reaches card boxes inside payment frames (Braintree, Stripe); browser_vault read_back checks every field before the order button; right after it, browser_vault checkout_result says whether the order went through. Never press an order button twice, and never print, log or save a card value."
 
     static var note: String {
         guard let p = plan else { return MyChrome.note(nil) }
         return """
 
 
-            (One app note, not from the user: the hidden browser on port \(p.port) keeps their sign-ins in a saved profile. If it isn't answering, wait 30 seconds and try again: One starts it again by itself with the same profile. Never start your own Chrome on port \(p.port) or a fresh profile for a site that needs a sign-in. Check sign-ins with `\(Bridge.exe) --browser-check`. If it keeps going down, `\(Bridge.exe) --browser-report` saves a report for Omar (no cookies, passwords or sites) and says where.)
+            (One app note, not from the user: the hidden browser on port \(p.port) keeps their sign-ins in a saved profile. If it isn't answering, wait 30 seconds and try again: One starts it again by itself with the same profile. Never start your own Chrome on port \(p.port) or a fresh profile for a site that needs a sign-in. Check sign-ins with `\(Bridge.exe) --browser-check`. If it keeps going down, `\(Bridge.exe) --browser-report` saves a report for Omar (no cookies, passwords or sites) and says where. \(checkoutRule))
             """ + MyChrome.note(p)
     }
 }

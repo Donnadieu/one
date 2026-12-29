@@ -106,7 +106,15 @@ enum ChromeCheck {
     static func current() async -> Result {
         let p = BrowserKeeper.plan
         let live: [[String: Any]]? = MyChrome.isCopy(p) ? await BrowserKeeper.cookies(p!.port) : nil
-        return evaluate(report: report, live: live, connected: MyChrome.isCopy(p), otherBrowser: p != nil)
+        var r = evaluate(report: report, live: live, connected: MyChrome.isCopy(p), otherBrowser: p != nil)
+        // The sign-ins are no use to a helper whose browser tools don't reach this browser (Dec 29 2026).
+        let cfg = (try? String(contentsOf: Env.hermesHome.appendingPathComponent("config.yaml"), encoding: .utf8)) ?? ""
+        if let p, r.code != 2, let tools = BrowserGuard.toolsProblem(config: cfg, port: p.port) {
+            r.ok = false
+            r.code = 1
+            r.lines.append(tools)
+        }
+        return r
     }
 
     /// Right after Connect: nil when the sign-ins really work, else what to do, in plain words.

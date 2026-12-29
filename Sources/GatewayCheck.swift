@@ -58,7 +58,74 @@ enum GatewayCheck {
                 Messenger.tend()
                 return Messenger.proc == nil
             }())
+        pluginWritesCheck(check)
         print(fails == 0 ? "gateway ok" : "gateway: \(fails) failed")
         return fails == 0 ? 0 : 1
+    }
+
+    /// Dec 28 2026, 10:07 PM: the phone chat's engine started with one-phone-tags, one-missed-messages and
+    /// one-usage-meter missing from `plugins.enabled`, the last three One's start-up turns on. Every One plugin turns
+    /// itself on by reading config.yaml and writing the whole list back, so two that read it at the same time lose one
+    /// of the two. A stand-in engine writes the list it's given, the way `hermes config set` does.
+    static func pluginWritesCheck(_ check: (String, Bool) -> Void) {
+        let cfg = Env.hermesHome.appendingPathComponent("config.yaml")
+        try? FileManager.default.createDirectory(at: Env.hermesHome, withIntermediateDirectories: true)
+        let engine = Env.support.appendingPathComponent("plugin-writes-engine.sh")
+        let script = """
+            #!/bin/bash
+            # config set plugins.enabled <list> --force: write the list as given (slowly, like the real one)
+            [ "$1 $2 $3" = "config set plugins.enabled" ] || exit 0
+            sleep 0.4
+            printf 'plugins:\\n  enabled: %s\\n' "$4" > '\(cfg.path)'
+            """
+        try? script.write(to: engine, atomically: true, encoding: .utf8)
+        chmod(engine.path, 0o755)
+        setenv("ONE_TEST_ENGINE", engine.path, 1)
+        defer { unsetenv("ONE_TEST_ENGINE") }
+        try? "plugins:\n  enabled: [\"one-stop\"]\n".write(to: cfg, atomically: true, encoding: .utf8)
+        // Both read the file before either wrote: each asks for what it read plus its own plugin.
+        let done = DispatchSemaphore(value: 0)
+        for p in ["one-usage-meter", "one-phone-tags"] {
+            Task.detached {
+                _ = await hermesRun(["config", "set", "plugins.enabled", "[\"one-stop\", \"\(p)\"]", "--force"])
+                done.signal()
+            }
+        }
+        done.wait()
+        done.wait()
+        let on = BrowserGuard.enabledPlugins((try? String(contentsOf: cfg, encoding: .utf8)) ?? "")
+        check("two plugins turned on at the same moment both stay on (\(on))", Set(on) == ["one-stop", "one-usage-meter", "one-phone-tags"])
+        check("the list keeps its order, nothing twice", on.first == "one-stop" && on.count == 3)
+        check(
+            "any other engine command goes as written",
+            BrowserGuard.mergedPluginWrite(["config", "set", "plugins.disabled", "[]", "--force"], config: "") == nil)
+
+        // The phone chat itself waits for its plugins, then reads its own log (the real Dec 28 lines).
+        check("its plugins off: it waits for them", Messenger.pluginsMissing("plugins:\n  enabled: [\"one-stop\"]\n") == Messenger.phonePlugins)
+        check(
+            "its plugins on: it starts",
+            Messenger.pluginsMissing("plugins:\n  enabled:\n  - one-missed-messages\n  - one-phone-tags\n").isEmpty)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let log = """
+            2026-12-28 22:07:30,881 INFO hermes_cli.plugins: Plugin discovery complete: 69 found, 61 enabled
+            2026-12-28 22:07:37,762 INFO gateway.run_plugin_rewire: [Phone] Wired native handlers from plugin 'one-restart-replay'
+            2026-12-28 22:34:26,003 INFO hermes_cli.plugins: Plugin discovery complete: 69 found, 64 enabled
+            2026-12-28 22:34:30,672 INFO gateway.run_plugin_rewire: [Phone] Wired native handlers from plugin 'one-phone-tags'
+            2026-12-28 22:34:30,672 INFO gateway.run_plugin_rewire: [Phone] Wired native handlers from plugin 'one-restart-replay'
+            """
+        check(
+            "10:07 PM: another plugin wired, not this one: it didn't load",
+            Messenger.phoneTagsLoaded(log, since: f.date(from: "2026-12-28 22:07:29")!) == false)
+        check("10:34 PM: it loaded", Messenger.phoneTagsLoaded(log, since: f.date(from: "2026-12-28 22:34:24")!) == true)
+        check("not connected yet: no answer yet", Messenger.phoneTagsLoaded(log, since: f.date(from: "2026-12-28 22:40:00")!) == nil)
+        check("first time: it starts the phone chat again", Messenger.afterMissing(reloads: 0, routinesAtWork: []) == .reload)
+        check("never while a routine runs in it", Messenger.afterMissing(reloads: 0, routinesAtWork: ["Morning brief"]) == .wait)
+        check("still missing after that: the person is told", Messenger.afterMissing(reloads: 1, routinesAtWork: []) == .tell)
+        check(
+            "in plain words, with what to do",
+            Messenger.notLoadedNote.contains("won't start") && Messenger.notLoadedNote.contains("on the Mac")
+                && !Messenger.notLoadedNote.contains("plugin"))
     }
 }

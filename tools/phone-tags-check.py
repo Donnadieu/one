@@ -323,5 +323,39 @@ check("no history to read: the reply still goes to One, with nothing heard",
       len(handed()) == 1 and json.loads(handed()[0].read_text()).get("heard") == [])
 clear()
 
+print("14. Dec 28 8:31 PM: a mid-turn message (sent before the engine's 'continue now' nudge) is cut and handed over too")
+# The engine sends that text through agent/stream_delivery.py `_deliver_interim`, never transform_llm_output or the
+# gateway's send step: its [tell-helper: GM VCFG | …] line reached the phone as written and started nothing.
+sent14 = []
+
+
+class StreamDeliveryMixin:  # the engine's own shape: (visible, *, already_streamed, record, asks_clarify=False)
+    def _deliver_interim(self, visible, *, already_streamed, record, asks_clarify=False):
+        sent14.append(visible)
+
+
+sys.modules["agent.stream_delivery"] = types.SimpleNamespace(StreamDeliveryMixin=StreamDeliveryMixin)
+m.install_delivery()  # what every phone turn runs first (pre_gateway_dispatch)
+agent = StreamDeliveryMixin()
+agent.platform, agent.session_id = "telegram", "tg-14"
+said14 = ("You're right. I'm putting the approved launch back in motion with GM now.\n\n"
+          "[tell-helper: GM VCFG | Omar says go: resume the approved launch now.]")
+agent._deliver_interim(said14, already_streamed=False, record=[said14])
+check("the mid-turn message reached the phone", len(sent14) == 1)
+check("without its helper line", bool(sent14) and "[tell-helper" not in sent14[0] and "GM VCFG |" not in sent14[0])
+check("with One's receipt in its place", bool(sent14) and "Passed on to GM VCFG" in sent14[0])
+check("and the line went to One, once", len(handed()) == 1)
+agent._deliver_interim(said14, already_streamed=False, record=[said14])
+check("the same message again is not handed over twice", len(handed()) == 1)
+agent.platform = "local"
+agent._deliver_interim("[helper: X | y]", already_streamed=False, record=["x"])
+check("One's own chat's mid-turn text is left alone", sent14[-1] == "[helper: X | y]")
+clear()
+agent.platform = "telegram"
+agent._deliver_interim("[stop-helper: Old job]", already_streamed=False, record=["x"])
+check("a mid-turn message that was only a line still says something plain", bool(sent14[-1].strip()))
+clear()
+sys.modules.pop("agent.stream_delivery", None)
+
 print("phone-tags ok" if fails == 0 else f"phone-tags: {fails} failed")
 sys.exit(1 if fails else 0)

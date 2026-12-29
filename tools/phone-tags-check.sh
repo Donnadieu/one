@@ -21,6 +21,13 @@ env -i GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" HOME="$HOME" USER="$USER" LOGNAME="$
 rc=$?
 cat "$S/out.txt"
 grep -q '^phone-tags ok' "$S/out.txt" || rc=1
+# A bot told something from the phone: the phone hears whether it picked it up (Sources/BotPickupCheck.swift).
+mkdir -p "$S/support2"
+env -i GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="${TMPDIR:-/tmp}" \
+  LANG="${LANG:-en_US.UTF-8}" ONE_SUPPORT_DIR="$S/support2" ONE_TEST_ENGINE="$S/fake-engine.py" ONE_FAKE_ENGINE_LOG="$S/engine2.jsonl" \
+  perl -e "alarm 200; exec @ARGV" "$APP/Contents/MacOS/One" --test-helpers-stress pickup > "$S/out2.txt" 2>>"$S/err.txt" || rc=1
+cat "$S/out2.txt"
+grep -q '^bot pickup ok' "$S/out2.txt" || rc=1
 for p in $(pgrep -f "$S/"); do kill "$p" 2>/dev/null; done
 defaults delete "$ID" >/dev/null 2>&1
 if [ $rc = 0 ]; then echo "phone-tags-check ok"; [ -n "${KEEP:-}" ] || rm -rf "$S"; else echo "phone-tags-check FAILED (logs in $S)"; tail -20 "$S/err.txt"; fi

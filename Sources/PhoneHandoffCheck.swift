@@ -57,6 +57,45 @@ enum PhoneHandoffCheck {
                 && (PhoneHandoff.cdp(.tap(0.5, 0.25), w: 400, h: 800)[1].1["y"] as? Double) == 200
                 && PhoneHandoff.cdp(.text("12"), w: 1, h: 1).first?.0 == "Input.insertText")
         check("the audit never keeps what was typed", PhoneHandoff.auditWords(.text("123456")) == "typed 6 characters")
+        // Dec 28 2026: GM VCFG's Google sign-in (d95fc7f1f15b) went to the phone at 8:43 PM, its link ended at 8:53 PM
+        // ("expired"), and Omar's "Yes, show it" at 9:47 PM found nothing left to reopen.
+        check("the phone link lives as long as its question is open, not 10 minutes", PhoneHandoff.life >= HumanStep.holdFor)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: HumanStep.dir, withIntermediateDirectories: true)
+        func request(_ id: String, minutesAgo: Double, target: String, phone: Bool, answered: Bool = false) {
+            let j: [String: Any] = [
+                "id": id, "created": Date().timeIntervalSince1970 - minutesAgo * 60, "site": "accounts.google.com", "kind": "check",
+                "port": 9223, "target_id": target, "url": "https://accounts.google.com/v3/signin/identifier", "session": "local-gm",
+            ]
+            try? JSONSerialization.data(withJSONObject: j).write(to: HumanStep.dir.appendingPathComponent("\(id).request.json"))
+            if phone {
+                try? Data(#"{"event":"link sent to their phone chat","t":1}"#.utf8).write(
+                    to: HumanStep.dir.appendingPathComponent("\(id).audit.jsonl"))
+            }
+            if answered { try? Data(#"{"answer":"done","by":"person"}"#.utf8).write(to: HumanStep.dir.appendingPathComponent("\(id).answer.json")) }
+        }
+        request("late1", minutesAgo: 65, target: "GTAB", phone: true)
+        request("late2", minutesAgo: 65, target: "OTAB", phone: false)
+        check("an hour on, a step whose phone question is still open is still waiting", HumanStep.pending().contains { $0.id == "late1" })
+        check("one that never went to the phone ends after the hour, as before", !HumanStep.pending().contains { $0.id == "late2" })
+        request("late3", minutesAgo: 5, target: "GTAB", phone: false, answered: true)
+        check("a newer ask for the same page, answered, ends the old one", !HumanStep.pending().contains { $0.id == "late1" })
+        for n in (try? fm.contentsOfDirectory(atPath: HumanStep.dir.path)) ?? [] where n.hasPrefix("late") {
+            try? fm.removeItem(at: HumanStep.dir.appendingPathComponent(n))
+        }
+        // Issue 308 (EK, Dec 28 2026): the sign-in window never opened for a helper, and nobody was told why.
+        request("nowin1", minutesAgo: 1, target: "NTAB", phone: false)
+        let noWin = HumanStepAsk(
+            id: "nowin1", site: "accounts.google.com", kind: "sign_in", line: "", port: 9444, target: "NTAB", url: "https://accounts.google.com/")
+        Model.shared.showHumanStep(noWin)  // port 9444: no hidden browser of One's is on it, so no window can open
+        let told =
+            (try? JSONSerialization.jsonObject(with: Data(contentsOf: HumanStep.dir.appendingPathComponent("nowin1.answer.json")))) as? [String: Any]
+        check(
+            "issue 308: a window that can't open tells the helper why (got \(told?["answer"] ?? "nothing"))",
+            told?["answer"] as? String == "no_window" && !((told?["why"] as? String) ?? "").isEmpty)
+        for n in (try? fm.contentsOfDirectory(atPath: HumanStep.dir.path)) ?? [] where n.hasPrefix("nowin") {
+            try? fm.removeItem(at: HumanStep.dir.appendingPathComponent(n))
+        }
         // 2. One page: its own site and its sign-in hosts only.
         check(
             "one page: its own site stays (www.amazon.com, amazon.com/ap/mfa)",
@@ -123,8 +162,9 @@ enum PhoneHandoffCheck {
         let s = PhoneSession(ask: ask, title: "Order paper towels")
         check("starts and sends one message with the link", s.start() && sent.v.count == 1)
         check(
-            "in plain words: \"Amazon.com needs a code for Order paper towels … Works once, for 10 minutes.\"",
-            sent.v.first?.0.contains("needs a code for Order paper towels") == true && sent.v.first?.0.contains("10 minutes") == true)
+            "in plain words: \"Amazon.com needs a code for Order paper towels … it stays open until it's done.\"",
+            sent.v.first?.0.contains("needs a code for Order paper towels") == true && sent.v.first?.0.contains("10 minutes") == false
+                && sent.v.first?.0.contains("until") == true)
         guard let link = sent.v.first?.1, let base = link.split(separator: "/h/").first, let port = UInt16(base.split(separator: ":").last ?? ""),
             let room = link.split(separator: "/h/").last?.split(separator: "#").first
         else {

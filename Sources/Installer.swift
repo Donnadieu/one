@@ -301,6 +301,15 @@ enum Installer {
 func hermesRun(_ args: [String], timeout: TimeInterval = 90, input: String? = nil) async -> (Int32, String) {
     await withCheckedContinuation { cont in
         DispatchQueue.global().async {
+            // A plugin turning itself on: one at a time, merged with the file as it is now (BrowserGuard.swift).
+            var args = args
+            let merging = BrowserGuard.mergedPluginWrite(args, config: "") != nil
+            if merging {
+                BrowserGuard.pluginWrites.lock()
+                let cfg = (try? String(contentsOf: Env.hermesHome.appendingPathComponent("config.yaml"), encoding: .utf8)) ?? ""
+                args = BrowserGuard.mergedPluginWrite(args, config: cfg) ?? args
+            }
+            defer { if merging { BrowserGuard.pluginWrites.unlock() } }
             guard let hp = Env.hermesPath else {
                 cont.resume(returning: (-1, "hermes not found"))
                 return

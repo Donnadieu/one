@@ -664,3 +664,14 @@ an ask Hermes sends with no allow option.
   it may see everything (Omar for Co-Founder: EK may see all of it); `hold <room>` turns it back on.
 - A bot whose `bot.md` is missing gets it written again from One's own bot list at launch (`Bots.mendCards`); a
   missing memory.md is not replaced (the old one may be held).
+
+## Turning One's engine plugins on never turns another off (Dec 28 2026)
+
+One's guard plugins (the browser guard, ask-first, spending limits, the phone chat's one-phone-tags and others) each
+turn themselves on with `hermes config set plugins.enabled <list>`, a read, then a write of the whole list. On Dec 28
+2026 at 10:07 PM two of those ran at once and the later write dropped what the earlier one added: the phone chat started
+without one-phone-tags, one-missed-messages and the usage meter. `hermesRun` (Sources/Installer.swift) now runs every
+`plugins.enabled` write one at a time (`BrowserGuard.pluginWrites`) and merges it with the list on disk at that moment
+(`BrowserGuard.mergedPluginWrite`), so a write only ever adds; nothing is turned off this way. The phone chat waits until
+its own plugins are on before it starts, and checks its log once connected (`Messenger.checkLoaded`): it starts itself
+again once if one-phone-tags didn't load, and tells the person plainly if it still didn't. Check: `--test-gateway`.

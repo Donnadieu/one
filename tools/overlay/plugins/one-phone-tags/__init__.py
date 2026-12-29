@@ -506,10 +506,24 @@ def deliver(text: Any, platform: Any) -> Any:
 _DELIVER_MARK = "_one_phone_delivery"
 
 
+def _cut_interim(agent: Any, text: Any) -> Any:
+    """A mid-turn phone message (tags.wrap_interim): its helper lines go to One, the person gets the cut and receipts."""
+    p = _platform(getattr(agent, "platform", None))
+    if p not in PHONE or not isinstance(text, str) or "[" not in text or not hits(text, HIDDEN):
+        return text
+    sid = str(getattr(agent, "session_id", "") or "")
+    if hits(text, ACTED):
+        _hand_over(text, p, sid, "", reply_id(sid, text))
+        _log(f"{p} {sid}: a mid-turn message's helper lines handed to One, cut on the way out")
+    return deliver(text, p)
+
+
 def install_delivery() -> bool:
     """Wraps the gateway's last step before a reply is sent (gateway/run.py, imported by name at each call) once, so
     the cut and the receipts reach the phone but never the saved chat. Only the gateway that is already running: never
     imported here (that starts a whole runtime; anywhere else the reply is cut and saved as before)."""
+    from .tags import wrap_interim  # mid-turn messages too (Dec 28 2026): they never reach the step below
+    wrap_interim(sys.modules.get("agent.stream_delivery"), _cut_interim)
     gr = sys.modules.get("gateway.run")
     cur = getattr(gr, "_sanitize_gateway_final_response", None) if gr is not None else None
     if cur is None:
@@ -547,6 +561,7 @@ def pre_llm_call(platform: Any = None, **_: Any) -> Optional[dict]:
         p = _platform(platform)
         if p not in PHONE:
             return None
+        install_delivery()  # the agent is loaded by now: its mid-turn messages are cut too (tags.wrap_interim)
         n = news()
         ck = _chat_key(_session("HERMES_SESSION_CHAT_ID"), _session("HERMES_SESSION_THREAD_ID"))
         offered = _offered.pop(ck, None) if p == "telegram" else None

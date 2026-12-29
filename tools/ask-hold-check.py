@@ -44,6 +44,7 @@ LOCALITY = "https://localitybiz.com/28334046/jimmy%27s-barber-shop-allentown"
 AMEX_CODE = "https://www.americanexpress.com/en-us/account/two-step-verification/verify?mfaId=d3ae74f"
 AMEX_LOGIN = "https://www.americanexpress.com/en-us/account/login?DestPage=https%3A%2F%2Fglobal.americanexpress.com%2Fdashboard"
 OTHER = "https://www.example.org/verify"
+GOOGLE = "https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fads.google.com%2Fnav%2Flogin"
 
 
 class World:
@@ -59,8 +60,9 @@ class World:
                                    if ws in self.tabs else {"kind": "unknown"})
         hs._page_eval = lambda ws, expr, timeout=5.0: ""
         hs._tab_gone = lambda port, target_id: target_id not in self.tabs
-        hs._own.own_tab = lambda host, port, tid, target_id="": (
-            {"id": self.current[tid], "url": self.tabs[self.current[tid]]["url"]} if self.current.get(tid) in self.tabs else None)
+        hs._own.own_tab = lambda host, port, tid, target_id="": (  # the one it named, else its own (one_own_tab.py)
+            {"id": target_id or self.current[tid], "url": self.tabs[target_id or self.current[tid]]["url"]}
+            if (target_id or self.current.get(tid)) in self.tabs else None)
         hs._own.others_tabs = lambda tid: frozenset(k for k in self.tabs if k != self.current.get(tid))
         hs._own.bring_forward = lambda *a, **k: True
         hs._own.note = lambda *a, **k: None
@@ -182,6 +184,40 @@ def main():
         hs.hand_off("code", "local-helper-c", wait=0)
         check(f"a code they typed, then a new code step: a new ask (got {len(w.asks('americanexpress.com'))})",
               len(w.asks("americanexpress.com")) == 2)
+        print("5. a sign-in whose phone question is still open, answered an hour later (Google, Dec 28 2026)")
+        d = w.fresh("late-yes")
+        gtab = w.open("local-gm", GOOGLE, "check")
+        hs.hand_off("check", "local-gm", wait=0)
+        first = w.asks("accounts.google.com")
+        (d / f"{first[0]['id']}.audit.jsonl").write_text(json.dumps({"event": "link sent to their phone chat", "t": 1}) + "\n")
+        w.age(first[0], 66 * 60)  # 8:42 PM to 9:48 PM, nobody answered the link yet
+        r = hs.hand_off("check", "local-gm", wait=0)
+        check(f"the helper's next try waits on the same step, not a held note (got {r.get('answer') or r.get('error_type')})",
+              r.get("error_type") == "still_waiting" and len(w.asks("accounts.google.com")) == 1)
+        real_port = hs._local_port
+        hs._local_port = lambda tid: None if tid == "tg-iris" else real_port(tid)  # the phone chat has no browser of its own
+        r = hs.hand_off("check", "tg-iris", wait=0, target_id=gtab)
+        check(f"his late yes in the phone chat reopens that same step (got {r.get('answer') or r.get('error_type')})",
+              r.get("error_type") == "still_waiting" and len(w.asks("accounts.google.com")) == 1)
+        w.answer(first[0], "done", by="person")
+        r = hs.hand_off("check", "tg-iris", wait=0, target_id=gtab)
+        check(f"once it's answered there's nothing to reopen from there (got {r.get('error_type')})",
+              r.get("error_type") == "no_local_browser")
+        hs._local_port = real_port
+
+        print("6. the window couldn't open on the Mac (issue 308, Dec 28 2026)")
+        w.fresh("no-window")
+        w.open("local-ek", GOOGLE, "sign_in")
+
+        def no_window():
+            time.sleep(0.5)
+            w.answer(w.asks("accounts.google.com")[0], "no_window", why="Google Chrome isn't in Applications on this Mac.")
+
+        threading.Thread(target=no_window, daemon=True).start()
+        r = hs.hand_off("sign_in", "local-ek", wait=4)
+        check(f"the helper hears the window couldn't open, not done or away (got {r.get('answer')})", r.get("answer") == "no_window")
+        check("with the real reason, to tell the person", "Chrome isn't in Applications" in str(r.get("why", "")))
+        check("and a way to do it without the window", bool(r.get("phone_fallback")))
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("ask hold ok" if fails == 0 else f"ask hold FAILED ({fails})")

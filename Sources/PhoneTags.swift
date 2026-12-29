@@ -141,12 +141,15 @@ extension Model {
             let tags = Helpers.read(r.reply)
             let from = PhoneTags.origin(r)
             YesByPhone.lastOrigin = from  // where he is: an ask that needs his yes goes here (YesLink.swift)
+            // Watched before the tells go: an idle bot's turn takes its message inside actOn (FollowUps.nextUpForHelper).
+            watchBotPickups(tags.tells, from: from)  // its "Passed on" receipt: did the bot pick it up? (BotPickup.swift)
             let misses = actOn(tags, typed: "", phone: from, heard: OwnerWords.fromPhone(r.heard, platform: r.platform))
             PhoneTags.log(
                 "\(r.id) from \(r.platform): \(tags.jobs.count) helper(s), \(tags.tells.count) tell(s), \(tags.stops.count) stop(s), \(tags.closes.count) clear(s)"
             )
             if !misses.isEmpty { sendPhone(misses.joined(separator: "\n\n"), to: from) }
         }
+        tendBotPickups()
         writePhoneNews()
     }
 

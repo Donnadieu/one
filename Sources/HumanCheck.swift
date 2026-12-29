@@ -87,12 +87,28 @@ enum HumanCheck {
         log(HiddenBrowser.launch(app: app, arguments: a).map { "couldn't start port \(port) again: \($0)" } ?? "port \(port) started again, hidden")
     }
 
-    /// Their tap on Show the window. False when this browser can't be swapped (then the live view is used).
-    @MainActor static func begin(_ a: HumanStepAsk, finished: @escaping @MainActor (String) -> Void) -> Bool {
-        if active?.id == a.id { return true }
+    /// Why no window can open for this step, in plain words for the card (and the helper), or nil. Issue 308 (EK, Dec 28
+    /// 2026): `begin` returned false and only a log line knew why. `busy`: another step's window is up (try again after).
+    static func cantOpen(busy: Bool, browser: WindowBrowser?, app: String?) -> String? {
+        if busy { return "Another step's window is open on this Mac. Finish that one first, then tap Show the window again." }
+        if app == nil { return "The window needs Google Chrome in Applications, and it isn't there on this Mac." }
+        if browser == nil { return "This step's browser isn't one of One's hidden browsers, so it can't be shown in a window." }
+        return nil
+    }
+    static let busyWhy = cantOpen(busy: true, browser: nil, app: nil) ?? ""
+    /// What the step is answered when Chrome was asked twice and no window showed (it was "away": the helper told the
+    /// person they weren't at the Mac). `openError`: what macOS said, if anything.
+    static func noWindow(openError: String?) -> String {
+        "Chrome didn't open its window on this Mac" + (openError.map { " (macOS said: \($0))" } ?? "") + "."
+    }
+
+    /// Their tap on Show the window. Nil when it opens; else why it can't, in plain words.
+    @MainActor static func begin(_ a: HumanStepAsk, finished: @escaping @MainActor (String) -> Void) -> String? {
+        if active?.id == a.id { return nil }
         let running = HiddenBrowser.ourPorts().map { (port: $0.port, args: HiddenBrowser.args($0.pid)) }
-        guard active == nil, let p = windowBrowser(port: a.port, keeper: BrowserKeeper.plan, running: running), let app = BrowserKeeper.chromeApp
-        else { return false }
+        let found = windowBrowser(port: a.port, keeper: BrowserKeeper.plan, running: running)
+        if let why = cantOpen(busy: active != nil, browser: found, app: BrowserKeeper.chromeApp) { return why }
+        guard let p = found, let app = BrowserKeeper.chromeApp else { return busyWhy }
         let url = a.url.hasPrefix("http") ? a.url : "https://\(a.site)/"
         active = Session(
             id: a.id, site: a.site, url: url, profile: p.profile, port: a.port, kind: a.kind, target: a.target, started: Date(), pid: nil,
@@ -102,7 +118,7 @@ enum HumanCheck {
             let answer = await run(app: app)
             await MainActor.run { finished(answer) }
         }
-        return true
+        return nil
     }
 
     /// Done or I'm not at the Mac from the chat card while the window is up.
@@ -122,16 +138,15 @@ enum HumanCheck {
         await closeHidden(port: s.port, profile: s.profile)
         let wport = windowPort(kind: s.kind, hiddenPort: s.port)
         let first = kept == nil || wport == nil ? s.url : "about:blank"
-        if let e = BrowserKeeper.openApp(headedArguments(profile: s.profile, url: first, app: app, port: wport)) {
-            log("couldn't open the window: \(e)")
-        }
+        var openError = BrowserKeeper.openApp(headedArguments(profile: s.profile, url: first, app: app, port: wport))
+        if let e = openError { log("couldn't open the window: \(e)") }
         for _ in 0..<20 where s.pid == nil {
             try? await Task.sleep(for: .milliseconds(500))
             s.pid = mainChrome(profile: s.profile)
         }
         if s.pid == nil {
             log("\(s.site): the window didn't open; trying once more")
-            _ = BrowserKeeper.openApp(headedArguments(profile: s.profile, url: s.url, app: app, port: wport))
+            openError = BrowserKeeper.openApp(headedArguments(profile: s.profile, url: s.url, app: app, port: wport)) ?? openError
             for _ in 0..<20 where s.pid == nil {
                 try? await Task.sleep(for: .milliseconds(500))
                 s.pid = mainChrome(profile: s.profile)
@@ -157,8 +172,8 @@ enum HumanCheck {
         let shown = s
         await MainActor.run { HumanCheckCard.show(id: shown.id, site: shown.site, url: shown.url, kind: shown.kind, pid: shown.pid) }
         var answer = "done"
-        var why = s.pid == nil ? "the window didn't open" : "time limit"
-        if s.pid == nil { answer = "away" }
+        var why = s.pid == nil ? noWindow(openError: openError) : "time limit"
+        if s.pid == nil { answer = "no_window" }  // the helper hears why, never "away" (issue 308)
         let cookies = s.profile + "/Default/Cookies"
         var movedSince: Date?
         while s.pid != nil, Date().timeIntervalSince(s.started) < waitLimit {

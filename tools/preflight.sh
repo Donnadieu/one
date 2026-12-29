@@ -430,7 +430,7 @@ mkdir -p "$T/pg"
 check "real step words, its time past 30 s, a slow command, no progress after 6 quiet min (never stopped), plan line, a build waiting its turn" bash -c "ONE_SUPPORT_DIR=$T/pg $TBIN --test-progress | tee $T/pg/out.txt | grep -q '^progress ok'"
 grep "✗" "$T/pg/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "Helper lines from the phone chat act like in One's own chat (stand-in engine, no cost; Nov 15 replayed)"
+part 2 "Helper lines from the phone chat act like in One's own chat (stand-in engine, no cost; Nov 15 replayed)"  # part 2 since Dec 29 2026: part 3 hit 3 min 1 s
 LIMIT=240 check "one helper per phone reply, never twice; a tell reaches it; its result and its question (buttons) go back to that chat once" \
   bash -c "tools/phone-tags-check.sh --no-build > '$T/pt.txt' 2>&1"
 grep "✗" "$T/pt.txt" 2>/dev/null | sed 's/^/    /'

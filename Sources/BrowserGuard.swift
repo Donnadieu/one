@@ -118,7 +118,7 @@ enum BrowserGuard {
     }
 
     /// What `hermes config set` must change so the guard is on and the browser tools stay hidden.
-    static func configFixes(_ config: String) -> [[String]] {
+    static func configFixes(_ config: String, keeperPort: Int? = nil) -> [[String]] {
         var fixes: [[String]] = []
         let on = enabledPlugins(config)
         if !on.contains(plugin) {
@@ -135,6 +135,11 @@ enum BrowserGuard {
     }
 
     /// Called before every engine start (`ensureEngine`).
+    // Stubs for the checks (the fix is the next commit).
+    static func toolsProblem(config: String, port: Int) -> String? { nil }
+    nonisolated(unsafe) static var lastToolsFix: Date?
+    static func keepTools(port: Int, config: String, now: Date = Date()) -> Bool { false }
+
     static func sync() async {
         let ok = installPlugin()
         let cfgFile = Env.hermesHome.appendingPathComponent("config.yaml")

@@ -311,6 +311,8 @@ enum BrowserKeeper {
     }
 
     /// Added to every prompt while a local browser is set up.
+    static let checkoutRule = ""  // stub for the checks (the fix is the next commit)
+
     static var note: String {
         guard let p = plan else { return MyChrome.note(nil) }
         return """

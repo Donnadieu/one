@@ -360,7 +360,7 @@ part 3 "Helpers: look only, own repo copies, earlier results, restarts that don'
 mkdir -p "$T/hw"
 check "look-only marks (engine can't write them, only their message lifts one), a worktree for a repo another helper is in (removed after, unsaved work kept), today's related results, long turns kept while active, the chat waited for through a slow restart, restarts between steps" bash -c "ONE_SUPPORT_DIR=$T/hw $TBIN --test-helper-work | tee $T/hw/out.txt | grep -q '^helper work ok'"
 grep "✗" "$T/hw/out.txt" 2>/dev/null | sed 's/^/    /'
-check "a look-only helper can't commit, push, tag, release, install or post; other helpers and plain reading are untouched" /usr/bin/python3 tools/look-only-check.py
+check "a look-only helper can't commit, push, tag, release, install or post; other helpers and plain reading are untouched; the 3rd identical step in a row in one turn gets a note to stop and change approach, a wait one background command with notify (Dec 28: 109 repeats), never a watch's check per wake-up or a background poll" bash -c "/usr/bin/python3 tools/look-only-check.py && /usr/bin/python3 tools/repeat-nudge-check.py"
 
 part 3 "Folder approval ledger (every new grant needs a yes in the conversation first)"
 mkdir -p "$T/fa"

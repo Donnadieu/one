@@ -100,7 +100,9 @@ extension Model {
         for s in tags.closes { if let miss = closeHelpers(named: s) { misses.append(miss) } }
         // "[tell-helper: Title | message]": passes a message into that helper's thread, just as typing in its orb
         // would. After the stops/closes, so a helper stopped or cleared in the same reply is never told anything.
-        for (name, msg) in tags.tells { if let miss = tellHelpers(named: name, message: msg, heard: heard) { misses.append(miss) } }
+        for (name, msg) in tags.tells {
+            if let miss = tellHelpers(named: name, message: msg, heard: heard, replyTo: phone ?? BotReply.app) { misses.append(miss) }
+        }
         // A helper line with a stopped helper's title picks that orb back up: never a second, dead orb.
         let (fresh, back) = HelperControl.revive(tags.jobs, among: helpers)
         for (id, job) in back { if let miss = resumeHelper(id, extra: job) { misses.append(miss) } }

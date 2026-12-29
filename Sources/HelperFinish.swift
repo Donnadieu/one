@@ -171,6 +171,7 @@ extension Model {
             resumeWhenReady(after: end == .busy ? 20 : 3)
         } else {
             phoneDone(id)  // stopped for good: a phone chat that sent it is told (PhoneTags.swift)
+            botAnswered(id, failed: true)  // a relayed question also gets a plain failure in its original chat
             if let b = h.routine { Task { await deliverRoutine(b) } }
         }
         return true

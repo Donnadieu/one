@@ -41,5 +41,6 @@
 - [decisions.md](decisions.md): design decisions that are easy to undo by accident, newest first
 - [QUALITY_SCORE.md](QUALITY_SCORE.md): per-area grading
 - [exec-plans/README.md](exec-plans/README.md): active and completed plans, tech debt
+- [Bot reply bridge](exec-plans/active/bot-reply-bridge.md): return a bot's answer to the originating phone chat
 - [first-time-user-test.md](first-time-user-test.md): the kit for watching one non-technical
   friend install and use One with no help, and filing every stuck moment into the friction log

@@ -4,7 +4,8 @@
 # Dec 8 2026 (PR #241): `Red-first: --test-github-backup` couldn't run on the red commit ("refusing": no stand-in
 # GitHub, no git-crypt in part 3), so its red proved nothing, and the PR carried a 300-character trailer that set it
 # all up by hand. This builds a throwaway repo with a stand-in One and a stand-in build, runs the real red-first.sh
-# on it, and needs: the check red on its own commit, green on the head, with nothing but its name in the trailer.
+# on it, and needs: the check red on its own commit, green on the head, with nothing but its name in the trailer,
+# and run on the head once however many red commits name it.
 #   tools/red-first-check.sh
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -42,6 +43,9 @@ g() { git -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false "$@";
 g init -q && g add -A && g commit -qm base
 BASE=$(git rev-parse HEAD)
 echo "build/" > .gitignore && g add -A && g commit -qm "Check first: a save is backed up once" -m "Red-first: --test-github-backup"
+# A second red commit naming the same check: the head is the same, so the check runs on it once (Dec 29 2026: three
+# phone-tags commits ran it three times on the head and part 3 ran out of its 15 minutes).
+echo "more" > more.txt && g add -A && g commit -qm "Check first: and once more" -m "Red-first: --test-github-backup"
 touch FIXED && g add -A && g commit -qm "Fix: a save is backed up once"
 # Only this folder's tools on PATH besides the system's: no git-crypt but the one the stand-in brew makes. Nothing of
 # the red-first run this may itself be part of: its root (RED_FIRST_ROOT would point the inner run at the real
@@ -54,6 +58,7 @@ fail=0
 ok() { if eval "$2"; then echo "  ✓ $1"; else echo "  ✗ $1"; fail=1; fi; }
 ok "red on its own commit with nothing but the check's name in the trailer" "grep -q '✓ red on' '$W/out.txt'"
 ok "green on the head" "grep -q \"'--test-github-backup' is green on the head\" '$W/out.txt'"
+ok "a check named by two red commits runs once on the head" "[ \"\$(grep -c 'is green on the head' '$W/out.txt')\" = 1 ]"
 ok "red-first passes" "[ $rc = 0 ]"
 cd "$ROOT" || exit 1
 [ $fail = 0 ] && echo "red-first-check ok" || echo "red-first-check FAILED"

@@ -10,6 +10,12 @@ import Foundation
 /// her note keeps the gate (sends, posts, spends, deletes, merges, installs wait for a yes); a line nobody could take
 /// wakes her too; her own handoff line to herself starts nothing; one bot handing her things over and over is held
 /// after three in half an hour (raised once, then quiet).
+/// Omar, Dec 29 2026, 3:18 and 3:24 PM: Pegasus (Personal Room, private) handed her a job twice and she was told only
+/// "a bot in the private room handed you something; tell Omar in one line", so she did nothing ("If they deliver
+/// something to you, what is the point of that if you're not doing anything"). Proven in `privateHandoffCheck`: she acts
+/// on a private room's job in his own main chat, he sees the same text there, his own phone chat gets it whole with what
+/// she did when he's away, any other chat a headline, nothing reaches the phone when he's at the Mac, and the same job
+/// handed again starts no second turn.
 extension HelperStress {
     @MainActor
     static func handoffWakeCheck(_ m: Model) async {
@@ -103,8 +109,87 @@ extension HelperStress {
         try? await Task.sleep(for: .seconds(2.5))
         check("a fifth starts no turn at all (it stays flagged for her next one)", handTurns().count == n && !sent("HJOB-L3"))
 
+        await privateHandoffCheck(m, turns: turns, sent: sent)
         _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
         m.helpers = []
         try? fm.removeItem(at: Env.support.appendingPathComponent("handoff-wake"))
+    }
+
+    /// Dec 29 2026: a private room's bot hands her a job. She acts on it in his own main chat; his own phone chat gets it
+    /// whole with what she did when he's away, any other chat a headline; at the Mac nothing goes to the phone.
+    @MainActor
+    static func privateHandoffCheck(_ m: Model, turns: (String) -> [Event], sent: (String) -> Bool) async {
+        let fm = FileManager.default
+        let keepAway = YesByPhone.away
+        let keepOrigin = YesByPhone.lastOrigin
+        let keepStandIn = Messenger.standIn
+        PhoneSent.clear()
+        Messenger.standIn = { to, text, choices in PhoneSent.add((to, text, choices)) }
+        defer {
+            YesByPhone.away = keepAway
+            YesByPhone.lastOrigin = keepOrigin
+            Messenger.standIn = keepStandIn
+        }
+        let room = Env.support.appendingPathComponent("handoff-wake/personal-room", isDirectory: true)
+        try? fm.createDirectory(at: room.appendingPathComponent("memory"), withIntermediateDirectories: true)
+        try? "title: Personal Room\nprivate: true\n".write(to: room.appendingPathComponent("room.yaml"), atomically: true, encoding: .utf8)
+        let b = BotInfo(name: "Pegasus", color: "sky", room: "Personal Room", roomPath: room.path, job: "Book the family trip")
+        Bots.writeCard(b)
+        var peg = Helper(title: "Pegasus", task: b.job, sid: "s-pegasus", state: "done", line: "")
+        peg.bot = b
+        peg.seen = true
+        m.helpers.append(peg)
+        func hand(_ job: String) {
+            m.update(peg.id) { $0.reply = "I can't finish the order.\n[handoff: Iris | \(job)]" }
+            m.noteActivity(peg.id)
+        }
+        func phone(_ tag: String) -> [(to: String, text: String, choices: [String])] {
+            PhoneSent.all.filter { $0.text.contains("handed") && ($0.text.contains(tag) || $0.text.contains("private room")) }
+        }
+
+        print("   f. a private room's bot hands her a job while he's at the Mac (Dec 29, 3:18 PM)")
+        _ = await wait(10) { !m.thinking && m.outbox.isEmpty && !m.outboxRunning }
+        YesByPhone.away = { false }
+        hand("The browser tool is broken for my chat; send a helper titled HJOB-PRIV to fix it so I can finish the order he said yes to")
+        _ = await wait(15) { sent("HJOB-PRIV") }
+        check("she acts on it: the helper it asked for is sent (\(turns("HJOB-PRIV").count) turn(s))", sent("HJOB-PRIV"))
+        check(
+            "he sees the same job in his main chat", m.bubbles.contains { !$0.fromMe && $0.text.contains("HJOB-PRIV") && $0.text.contains("Pegasus") }
+        )
+        _ = await wait(10) { !m.thinking && m.outbox.isEmpty && !m.outboxRunning }
+        check("at the Mac, nothing goes to the phone", phone("HJOB-PRIV").isEmpty)
+
+        print("   g. the same job handed again: no second turn")
+        hand("The browser tool is broken for my chat; send a helper titled HJOB-PRIV to fix it so I can finish the order he said yes to")
+        try? await Task.sleep(for: .seconds(2))
+        check("one turn for it, not two (\(turns("HJOB-PRIV").count))", turns("HJOB-PRIV").count == 1)
+
+        print("   h. away from the Mac: his own phone chat gets it whole, with what she did")
+        _ = await wait(10) { !m.thinking && m.outbox.isEmpty && !m.outboxRunning }
+        YesByPhone.away = { true }
+        YesByPhone.lastOrigin = nil  // his own chat (the bot's home chat)
+        hand("Follow-up: send a helper titled HJOB-PRIVB for the card filler")
+        _ = await wait(20) { sent("HJOB-PRIVB") && !phone("HJOB-PRIVB").isEmpty }
+        let own = phone("HJOB-PRIVB")
+        check("she acts on it", sent("HJOB-PRIVB"))
+        check("one message to his own chat (\(own.map(\.to)))", own.count == 1 && own.first?.to.hasPrefix(Messenger.botChat + ":") == true)
+        check(
+            "with the whole job, who sent it, and what she did",
+            own.first.map { $0.text.contains("for the card filler") && $0.text.contains("Pegasus") && $0.text.contains("On it") } == true)
+
+        print("   i. away, but the chat he last wrote from isn't his own: a headline only there")
+        _ = await wait(10) { !m.thinking && m.outbox.isEmpty && !m.outboxRunning }
+        PhoneSent.clear()
+        YesByPhone.lastOrigin = Messenger.botChat + ":-100777"
+        hand("Another: send a helper titled HJOB-PRIVC, SECRET-ORDER-117")
+        _ = await wait(20) { sent("HJOB-PRIVC") && PhoneSent.all.contains { $0.text.contains("handed") } }
+        let other = PhoneSent.all.filter { $0.text.contains("handed") }
+        check("she still acts on it in his main chat", sent("HJOB-PRIVC"))
+        check(
+            "that chat hears only that a private room's bot handed her something (\(other.count))",
+            other.count == 1 && other.first?.text.contains("private room") == true)
+        check(
+            "never the job or the bot's name",
+            !other.contains { $0.text.contains("SECRET-ORDER-117") || $0.text.contains("HJOB-PRIVC") || $0.text.contains("Pegasus") })
     }
 }

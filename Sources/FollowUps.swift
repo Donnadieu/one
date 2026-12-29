@@ -27,6 +27,7 @@ struct FollowUp: Identifiable, Equatable, Codable {
     var helper: UUID?
     var hidden = false
     var state: State = .next
+    var botReply: BotReply?  // only a phone question to a bot; never steer it into an unrelated running turn
     /// Sent again after a restart cut its turn (TurnJournal.swift): how many times so far.
     var tries = 0
     var display: String { c.display }
@@ -47,10 +48,10 @@ struct FollowUp: Identifiable, Equatable, Codable {
 
 @MainActor
 extension Model {
-    func followUp(_ c: Composed, helper: UUID?, hidden: Bool) {
+    func followUp(_ c: Composed, helper: UUID?, hidden: Bool, botReply: BotReply? = nil) {
         // A helper waiting on a hand-off reads this now, not after the wait (HumanStep.swift).
         if let h = helper, !hidden { endHumanSteps(session: helpers.first { $0.id == h }?.sid, "message", text: c.typed) }
-        followUps.append(FollowUp(c: c, helper: helper, hidden: hidden))
+        followUps.append(FollowUp(c: c, helper: helper, hidden: hidden, botReply: botReply))
         pumpFollowUps()
         if let h = helper { nextUpForHelper(h) } else { nextUpReady() }
     }
@@ -68,7 +69,8 @@ extension Model {
 
     /// Can this message go into a running turn right now?
     func canSteer(_ f: FollowUp) -> Bool {
-        guard !paused, isReady, !f.hidden, f.images.isEmpty, editingFollowUp != f.id, Date() >= (steerRetryAt[f.steerKey] ?? .distantPast)
+        guard !paused, isReady, !f.hidden, f.botReply == nil, f.images.isEmpty, editingFollowUp != f.id,
+            Date() >= (steerRetryAt[f.steerKey] ?? .distantPast)
         else { return false }
         if let h = f.helper {
             return helperLive.contains(h) && helpers.first { $0.id == h }.map { $0.state == "working" && !asleep($0) } == true
@@ -169,6 +171,8 @@ extension Model {
         guard !batch.isEmpty else { return }
         followUps.removeAll { f in batch.contains { $0.id == f.id } }
         update(id) {
+            $0.state = "working"  // reserve this bot's next turn before another phone reply can start one beside it
+            $0.botReply = batch.first?.botReply
             $0.asked = batch.map(\.display).joined(separator: "\n")
             $0.toldState = nil  // asked something new: its next finish gets its own notice
             HelperTrail.took(batch.map(\.engine).joined(separator: "\n\n"), into: &$0, start: true)
@@ -184,7 +188,9 @@ extension Model {
         var out: [FollowUp] = []
         for f in followUps where f.helper == helper {
             if f.state != .next || f.id == editingFollowUp { break }
+            if f.botReply != nil, !out.isEmpty { break }  // an answer belongs to one request, not a mixed batch
             out.append(f)
+            if f.botReply != nil { break }
         }
         return out
     }

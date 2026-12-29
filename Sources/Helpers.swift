@@ -60,6 +60,7 @@ struct Helper: Identifiable, Codable {
     var limitChoice: String?  // their answer for this job only: "switch" or "wait"
     var phone: String?  // sent from a phone chat ("<platform>:<chat>"): its result goes back there (PhoneTags.swift)
     var phoneTold: String?  // what the phone was last sent about it (one message per result)
+    var botReply: BotReply?  // the originating phone question answered by this exact turn (HelperTell.swift)
     var routineNews: String?  // a bot's routine reported in its chat: the next thing they say to it carries it (BotRoute.swift)
     var bot: BotInfo?  // kept as a bot: never on the constellation, never cleared by "all" (Bots.swift)
     var heldUntil: Date?  // a bot just made waits for its onboarding until then (BotOnboardingModel.swift)

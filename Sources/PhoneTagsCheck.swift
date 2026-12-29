@@ -143,6 +143,32 @@ extension HelperStress {
         check(
             "without naming the private room, no private answer leaves it",
             !sent.contains { $0.text.contains("DONE PRIVATE1") } && !evs().contains { $0.job == "PRIVATE1" })
+        hand(
+            "bot-private-named", "[tell-helper: Diary | STRESSJOB PRIVATE2 secs=1 room question]\nPassed on.", words: "Ask Diary in the Private room")
+        m.tendPhoneTags()
+        let named = await wait(30) { sent.contains { $0.to == Messenger.botChat + ":4242" && $0.text.contains("DONE PRIVATE2") } }
+        check("when Omar names the private room, its answer goes only to his originating chat", named)
+
+        print("9. a late answer and a stopped bot do not leave a silent or repeated receipt")
+        let old = BotReply(origin: Messenger.botChat + ":4243", asked: Date().addingTimeInterval(-BotReply.timeout - 1))
+        m.update(bot.id) {
+            $0.botReply = old
+            $0.state = "working"
+        }
+        m.tendBotReplies()
+        let timeout = await wait(5) { sent.contains { $0.to == Messenger.botChat + ":4243" && $0.text.contains("didn't answer in time") } }
+        check("the chat that asked is told when its bot times out", timeout)
+        m.update(bot.id) {
+            $0.reply = "A late answer"
+            $0.state = "done"
+        }
+        m.botAnswered(bot.id)
+        check("a late answer stays in the bot chat rather than reaching the phone", !sent.contains { $0.text.contains("A late answer") })
+        let failed = BotReply(origin: Messenger.botChat + ":4243")
+        m.update(bot.id) { $0.botReply = failed }
+        m.botAnswered(bot.id, failed: true)
+        let failure = await wait(5) { sent.contains { $0.to == Messenger.botChat + ":4243" && $0.text.contains("couldn't answer this time") } }
+        check("a bot failure is reported plainly to its own originating chat", failure)
         Messenger.standIn = nil
         print(fails == 0 ? "phone-tags ok" : "phone-tags FAILED (\(fails))")
         return fails == 0 ? 0 : 1

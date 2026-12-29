@@ -1,5 +1,15 @@
 import Foundation
 
+/// One question Iris sent to a bot. The receipt travels with the queued message and the bot's turn,
+/// not with its last answer: two phone chats can ask the same bot without borrowing each other's answer.
+struct BotReply: Codable, Equatable {
+    var id = UUID()
+    var origin: String
+    var asked = Date()
+    static let timeout: TimeInterval = 10 * 60
+    func expired(at now: Date) -> Bool { now.timeIntervalSince(asked) >= Self.timeout }
+}
+
 // MARK: - Passing a message to a working (or finished) helper (Omar: "tell Switch AI bug to skip the tests",
 // "let all helpers know I'm going to bed"). The main chat can only start, stop or clear a helper with its tags;
 // typing inside its orb already sends it a message while it works. [tell-helper: …] reuses that exact path,
@@ -11,14 +21,18 @@ enum HelperTell {
         "\n\n(One app note, not from the user: when they say \"tell <helper> …\", \"let <helper> know …\" or \"tell all helpers …\", "
             + "add a line exactly like [tell-helper: <its exact title> | <the message>] or [tell-helper: all | <the message>], "
             + "and confirm in one short line, like \"Sent to Switch AI bug.\" Never invent a message they didn't ask for. "
-            + "Match titles case-insensitively; if the name is unclear, ask which one.)"
+            + "Match titles case-insensitively; if the name is unclear, ask which one. When they ask you about one of their bots, "
+            + "ask that bot with [tell-helper: <bot name> | the question], not a new status helper. A bot's answer to a phone question returns to that same chat; "
+            + "don't say only 'Passed on' as the final answer or ask them to open the bot's orb. Private rooms stay private unless they named the room.)"
     }
     /// The same rule in the assistant's SOUL (`Persona.write`).
     static let soul =
         "When they say \"tell <helper> …\", \"let <helper> know …\" or \"tell all helpers …\", add a line exactly like "
         + "[tell-helper: Flight to Quebec | Skip the tests, I just need the flight] or [tell-helper: all | I'm going to bed], "
         + "and confirm in one short line, like \"Sent to Flight to Quebec.\" Never invent a message they didn't ask for. "
-        + "Match titles case-insensitively; if the name is unclear, ask which one."
+        + "Match titles case-insensitively; if the name is unclear, ask which one. When they ask about a bot, ask it with "
+        + "[tell-helper: <bot name> | the question] instead of starting a status helper. Say you'll bring its answer back; "
+        + "One returns the bot's answer to the originating phone chat, while its own chat is kept. Private rooms require the room to be named."
 
     /// Pull "[tell-helper: Title | message]" lines out of the assistant's reply. Like a helper line, the whole tag is
     /// opaque: it runs to the "]" that balances its own "[" (TagLines.swift), so a [choices: …] tag, a link or code
@@ -54,7 +68,7 @@ enum HelperTell {
 extension Model {
     /// The assistant wrote "[tell-helper: Title | message]" (or "all"): deliver that message into the matched
     /// helper's thread(s). Returns a plain line if nothing matched.
-    func tellHelpers(named name: String, message: String, heard: [Said] = []) -> String? {
+    func tellHelpers(named name: String, message: String, heard: [Said] = [], phone: String? = nil) -> String? {
         let ids = HelperTell.match(name, in: helpers)
         if ids.isEmpty {
             let n = name.lowercased().trimmingCharacters(in: .whitespaces)
@@ -62,9 +76,15 @@ extension Model {
             return HelperTell.notFound(name)
         }
         for id in ids {
-            let title = helpers.first { $0.id == id }?.title ?? name
+            guard let h = helpers.first(where: { $0.id == id }) else { continue }
+            if phone != nil, let bot = h.bot, Bots.isPrivate(bot),
+                !OwnerWords.recent(heard).contains(where: { $0.words.localizedCaseInsensitiveContains(bot.room) })
+            {
+                return "That bot is in a private room. Name the room in your request here, or ask it in its own chat."
+            }
+            let title = h.title
             // ScopeCheck.swift; `said` ties a passed-on yes to their own message (YesLink.swift)
-            tellHelper(id, message: message, note: scopeFlag(id, title: title, text: message, said: heard, kind: "tell"), said: heard)
+            tellHelper(id, message: message, note: scopeFlag(id, title: title, text: message, said: heard, kind: "tell"), said: heard, phone: phone)
         }
         return nil
     }
@@ -72,7 +92,7 @@ extension Model {
     /// Delivers one message into a helper's thread, exactly as if they'd typed it in its orb — the same path
     /// (FollowUps.swift) typing there uses, so it's queued while the helper works and run right away otherwise
     /// (which reopens it if it had already finished or stopped, same as opening its orb and typing would).
-    func tellHelper(_ id: UUID, message: String, note: String = "", said: [Said] = []) {
+    func tellHelper(_ id: UUID, message: String, note: String = "", said: [Said] = [], phone: String? = nil) {
         guard helpers.contains(where: { $0.id == id }) else { return }
         if let c = Goals.command(message) {
             // A /goal command passed on ("/goal resume", "/goal turns 50") runs as one in that helper, the same as typed in
@@ -87,6 +107,10 @@ extension Model {
         let mark = "From \(who), via \(assistantName): "
         let c = Composed(display: mark + message, engine: mark + message + note, images: [], typed: message)
         heardRelayed(id, message, said: said)  // their words, passed on: their yes only when tied to their own message (YesLink.swift)
-        followUp(c, helper: id, hidden: false)
+        let botReply = helpers.first(where: { $0.id == id })?.bot.flatMap { _ -> BotReply? in
+            guard let phone, let chat = phone.split(separator: ":", maxSplits: 1).last, !chat.isEmpty else { return nil }
+            return BotReply(origin: phone)
+        }
+        followUp(c, helper: id, hidden: false, botReply: botReply)
     }
 }

@@ -235,7 +235,8 @@ enum HelperStress {
     static func run(_ phase: String) async -> Int32 {
         guard
             let m = await setUp(
-                watching: !["phone", "restartwait", "restartwait-after", "corrections", "replay", "replay-after", "replay-again"].contains(phase))
+                watching: !["phone", "pickup", "restartwait", "restartwait-after", "corrections", "replay", "replay-after", "replay-again"].contains(
+                    phase))
         else { return 2 }
         let t0 = Date()
         func at() -> String { String(format: "%5.1fs", Date().timeIntervalSince(t0)) }
@@ -247,6 +248,8 @@ enum HelperStress {
             return await correctionsCheck(m)  // CorrectionsCheck.swift: Omar's corrections, each as its scenario
         case "phone":
             return await phoneCheck(m)  // PhoneTagsCheck.swift: helper lines in a phone-chat reply
+        case "pickup":
+            return await botPickupCheck(m)  // BotPickupCheck.swift: the phone hears whether a bot picked a message up
         case "restartwait":
             return await restartWaitCheck(m)  // RestartWaitCheck.swift: a helper waiting for One to restart
         case "restartwait-after":

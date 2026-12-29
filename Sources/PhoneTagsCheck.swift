@@ -155,6 +155,11 @@ extension HelperStress {
             $0.botReply = old
             $0.state = "working"
         }
+        m.helperLive.insert(bot.id)
+        let ordinary = FollowUp(
+            c: Composed(display: "another question", engine: "another question", images: [], typed: "another question"), helper: bot.id)
+        check("an unrelated question cannot steer into a turn promised to one phone chat", !m.canSteer(ordinary))
+        m.helperLive.remove(bot.id)
         m.tendBotReplies()
         let timeout = await wait(5) { sent.contains { $0.to == Messenger.botChat + ":4243" && $0.text.contains("didn't answer in time") } }
         check("the chat that asked is told when its bot times out", timeout)

@@ -73,7 +73,7 @@ extension Model {
             Date() >= (steerRetryAt[f.steerKey] ?? .distantPast)
         else { return false }
         if let h = f.helper {
-            return helperLive.contains(h) && helpers.first { $0.id == h }.map { $0.state == "working" && !asleep($0) } == true
+            return helperLive.contains(h) && helpers.first { $0.id == h }.map { $0.state == "working" && $0.botReply == nil && !asleep($0) } == true
         }
         return false  // the main chat never takes a message mid-turn: it waits in the one line (SayQueue.swift)
     }

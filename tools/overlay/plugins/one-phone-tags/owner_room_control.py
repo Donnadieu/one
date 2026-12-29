@@ -20,9 +20,10 @@ CAP = re.compile(r"^\s*room limit(?:[\s:]|$)", re.I)
 MAX_WIRE = 8192
 # Every phone turn carries this (pre_llm_call), so the assistant offers the change instead of trying it.
 NOTE = ("(One app note, not from the user: you can't change a room's daily spending limit yourself and must never "
-        "edit a policy.yaml for it. When they ask for one, give them the exact line as a tap choice, for example "
-        "[choices: Room limit Co-Founder $500 7d | Not now], with their room, dollars and how long (today, 1h, 24h, "
-        "7d, until 2027-01-31, or keep). One asks them to approve it and reads the saved limit back.)")
+        "edit a policy.yaml for it. When they ask for one, end your reply with your usual choices line holding the "
+        "exact words as its first answer, for example: Room limit Co-Founder $500 7d | Not now, with their room, "
+        "dollars and how long (today, 1h, 24h, 7d, until 2027-01-31, or keep). One asks them to approve it and reads "
+        "the saved limit back.)")
 
 
 def socket_path() -> str:

@@ -6,3 +6,4 @@ provides_hooks:
   - transform_llm_output
   - pre_llm_call
   - pre_gateway_dispatch
+  - post_gateway_admission

@@ -268,6 +268,7 @@ extension Messenger {
         return nil
     }
     static func bot(_ method: String, _ body: [String: Any]) -> [String: Any]? {
+        if let standInBot { return standInBot(method, body) }
         guard let token = envValue(tokenKey), let u = URL(string: "https://api.telegram.org/bot\(token)/\(method)"),
             let d = try? JSONSerialization.data(withJSONObject: body)
         else { return nil }
@@ -299,6 +300,8 @@ extension Messenger {
     /// Test copies: capture messages and media acknowledgements; never reach the real phone chat.
     nonisolated(unsafe) static var standIn: ((String, String, [String]) -> Void)?
     nonisolated(unsafe) static var standInFile: ((String, URL, String) -> [String: Any]?)?
+    /// Test copies: the chat API itself (method, request body) for checks that read exactly what goes out.
+    nonisolated(unsafe) static var standInBot: ((String, [String: Any]) -> [String: Any]?)?
 
     private static func upload(_ file: URL, chat: String, caption: String, method: String) -> [String: Any]? {
         if let standInFile { return standInFile(chat, file, method) }
@@ -337,7 +340,7 @@ extension Messenger {
                 s(origin, words, choices)
                 return true
             }
-            guard !Env.selfTest else { return false }
+            guard !Env.selfTest || standInBot != nil else { return false }
             var body: [String: Any] = ["chat_id": chat, "text": String(words.prefix(4000))]
             if !choices.isEmpty {
                 let rows = stride(from: 0, to: choices.count, by: 2).map { k in choices[k..<min(k + 2, choices.count)].map { ["text": $0] } }

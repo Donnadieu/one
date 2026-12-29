@@ -9,6 +9,17 @@ import Foundation
 extension HelperStress {
     @MainActor
     static func promisedReportCheck(_ m: Model) async {
+        // Which last words promise a later report: the helper's own, never a quoted draft, an offer or his own step.
+        let said: [(String, Bool)] = [
+            ("CI is running on the rebased PR; I'll report once it finishes.", true), ("I'll check back in 10 minutes.", true),
+            ("Will report back once the build is done.", true),
+            ("PR #314 is open. I'll update you when CI is green.\n\n[choices: Merge it | Wait]", true),
+            ("Merged and released 0.9.200.", false), ("Want me to report back when it's done?", false),
+            ("If you'd like, I'll report when it finishes.", false), ("I'll merge it once you say go.", false),
+            ("Draft: \"I'll report once it finishes\" (for Ek).", false), ("I reported it when it finished.", false),
+        ]
+        let wrong = said.filter { (LaterPromise.promise($0.0) != nil) != $0.1 }.map(\.0)
+        check("a promise is told from an offer, a draft or his step (\(wrong))", wrong.isEmpty)
         HelperWake.quiet = 1
         PhoneSent.clear()
         Messenger.standIn = { to, text, choices in PhoneSent.add((to, text, choices)) }

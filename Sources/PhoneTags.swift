@@ -112,7 +112,7 @@ enum PhoneTags {
             case "stopped":
                 lines.append("- \(h.title)\(from): \(h.resumeQueued == true ? "cut off, One picks it back up by itself" : "stopped (\(h.line))").")
             default:
-                let sent = h.phone != nil && h.phoneTold != nil ? " Its result was already sent to this chat; don't repeat it." : ""
+                let sent = h.phoneTold != nil ? " Its result was already sent to this chat; don't repeat it." : ""
                 lines.append("- \(h.title)\(from): done (\"\(Helpers.summary(Choices.split(Helpers.strip(h.reply)).body, 160))\").\(sent)")
             }
         }
@@ -144,6 +144,7 @@ extension Model {
             YesByPhone.lastOrigin = from  // where he is: an ask that needs his yes goes here (YesLink.swift)
             // Watched before the tells go: an idle bot's turn takes its message inside actOn (FollowUps.nextUpForHelper).
             watchBotPickups(tags.tells, from: from)  // its "Passed on" receipt: did the bot pick it up? (BotPickup.swift)
+            phoneAnswered(tags)  // the asks it answers are settled here already (PhoneMirror.swift)
             let misses = actOn(tags, typed: "", phone: from, heard: OwnerWords.fromPhone(r.heard, platform: r.platform))
             PhoneTags.log(
                 "\(r.id) from \(r.platform): \(tags.jobs.count) helper(s), \(tags.tells.count) tell(s), \(tags.stops.count) stop(s), \(tags.closes.count) clear(s)"
@@ -151,12 +152,15 @@ extension Model {
             if !misses.isEmpty { sendPhone(misses.joined(separator: "\n\n"), to: from) }
         }
         tendBotPickups()
+        settlePhoneAsks()  // an ask the phone was sent, answered on the Mac (PhoneMirror.swift)
         writePhoneNews()
     }
 
-    /// A helper sent from a phone chat ended its turn: the phone gets its result (or its question), once per result.
+    /// A helper ended its turn: the phone gets its result (or its question), once per result. One sent from a phone chat
+    /// answers there; one started on the Mac tells his phone chat too (PhoneMirror.swift).
     func phoneDone(_ id: UUID) {
-        guard let h = helpers.first(where: { $0.id == id }), let from = h.phone, let r = PhoneTags.report(h) else { return }
+        guard let h = helpers.first(where: { $0.id == id }), let from = PhoneMirror.target(h, open: openHelper), let r = PhoneTags.report(h)
+        else { return }
         let mark = PhoneTags.mark(h, r.text)
         guard h.phoneTold != mark, !PhoneTags.sending.contains(id) else { return }
         PhoneTags.sending.insert(id)

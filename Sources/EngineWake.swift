@@ -135,5 +135,6 @@ extension Model {
             if h.waiting { HelperSound.ring(needsYes: h.state == "needsYes") }
         }
         saveTrail(id)
+        phoneDone(id)  // a woken turn's report reaches the phone chat too, once (PhoneTags.swift)
     }
 }

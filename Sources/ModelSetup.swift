@@ -11,6 +11,13 @@ import UniformTypeIdentifiers
 
 @MainActor
 extension Model {
+    func markConnected(_ id: String) {
+        var c = connections.filter { !$0.isEmpty }
+        if !c.contains(id) { c.append(id) }
+        connectionsRaw = c.joined(separator: ",")
+        Persona.write(assistant: assistantName, user: userName, connections: connections, passwords: passwords)
+    }
+
     func toggleConnection(_ c: String) {
         if let i = pickedConnections.firstIndex(of: c) { pickedConnections.remove(at: i) } else { pickedConnections.append(c) }
     }

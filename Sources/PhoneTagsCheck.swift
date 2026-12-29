@@ -183,9 +183,13 @@ extension HelperStress {
 
         print("10. the same question twice in one reply is asked and answered once")
         hand("bot-dup", "[tell-helper: GM VCFG | STRESSJOB BR4 secs=1 same question]\n[tell-helper: GM VCFG | STRESSJOB BR4 secs=1 same question]")
+        m.tendPhoneTags()
         let dup = await wait(30) { sent.contains { $0.text.contains("DONE BR4") } }
         try? await Task.sleep(for: .seconds(4))
-        check("one answer for a repeated question", dup && sent.filter { $0.text.contains("DONE BR4") }.count == 1)
+        check("a repeated question is answered", dup)
+        check(
+            "and answered once",
+            sent.filter { $0.text.contains("DONE BR4") }.count == 1 && evs().filter { $0.ev == "start" && $0.job == "BR4" }.count <= 1)
 
         print("11. Iris asks a bot in One's own chat; its answer comes back into her chat, once")
         let words = [Said(at: Date(), words: "Ask GM VCFG how the ads are doing", id: "one-chat:1")]

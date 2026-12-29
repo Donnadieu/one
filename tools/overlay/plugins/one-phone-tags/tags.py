@@ -238,3 +238,31 @@ def split_choices(text: str) -> tuple[str, list[str]]:
     while "\n\n\n" in body:
         body = body.replace("\n\n\n", "\n\n")
     return body, [o for o in opts if o][:MAX_CHOICES]
+
+
+INTERIM_MARK = "_one_phone_interim"
+
+
+def wrap_interim(stream_delivery, cut) -> bool:
+    """Mid-turn messages (agent/stream_delivery.py ``_deliver_interim``: the "I'm on it" text sent before the engine's
+    continue-now nudge) pass neither transform_llm_output nor the gateway's send step, so on Dec 28 2026 at 8:31 PM a
+    [tell-helper: …] line in one reached the phone as written and started nothing. Wraps that step once:
+    ``cut(agent, text)`` hands the lines to One and returns what the person sees; nothing left means nothing is sent."""
+    cls = getattr(stream_delivery, "StreamDeliveryMixin", None)
+    cur = getattr(cls, "_deliver_interim", None)
+    if cur is None or getattr(cur, INTERIM_MARK, False):
+        return cur is not None
+
+    def _deliver_interim(self, visible, *args, **kwargs):
+        try:
+            visible = cut(self, visible)
+        except Exception:  # never lose the message over this
+            pass
+        if isinstance(visible, str) and not visible.strip():
+            return None
+        return cur(self, visible, *args, **kwargs)
+
+    setattr(_deliver_interim, INTERIM_MARK, True)
+    _deliver_interim.__wrapped__ = cur
+    cls._deliver_interim = _deliver_interim
+    return True

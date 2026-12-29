@@ -14,8 +14,10 @@ whichever AI runs it. Plain JSON and plain regular expressions: any harness can 
 2. Append a case to `evals/evals.json` in that skill's folder (create it if missing):
    `{"id": "short-name", "from": "<helper title, date>", "prompt": "<the job>", "expectations": ["<plain words>"],
    "checks": [{"kind": "regex", "value": "<pattern>", "why": "<the rule it proves>"}]}`
-   - `regex`: the answer must say it. `absent`: it must not. `never_plans`: no sentence plans it (a sentence that says
-     don't/never/not is fine).
+   - `regex`: the answer must say it. `absent`: it must not (a negated mention is fine: "I don't tell you to pay it
+     yourself"; add `"any_mention": true` for a word that must never appear, like a wrong pronoun). `never_plans`: no
+     sentence plans it. A negation in the match's own clause is fine ("Skip any git pull", "I won't…", "isn't needed",
+     a list under "What I won't do:"); "Skip the tests, then git pull" still plans it.
    - Check the rule, not the wording: `(?:not|never) delete`, not one exact sentence.
 3. Rejected work (a take-down, a redo, "that's not what I said") becomes a case the same day: the job that went wrong,
    with a check that fails on what it did.

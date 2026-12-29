@@ -89,7 +89,9 @@ while IFS=$'\t' read -r c what; do
     echo "$what" >> "$W/green.list"
   fi
 done < "$W/list.tsv"
-# Back to the head, built again (incremental), and each check that was red must pass there.
+# Back to the head, built again (incremental), and each check that was red must pass there. A check named by several
+# red commits runs on the head once: the head is the same each time (Dec 29 2026: three phone-tags commits ran it
+# three times on the head and part 3 hit its 15 minutes).
 [ -n "$HEAD_CACHE" ] && { rm -rf "$ONE_BUILD_CACHE"; mv "$HEAD_CACHE" "$ONE_BUILD_CACHE"; }
 if ! { git checkout -q --detach -f "$HEAD_SHA" && build; }; then echo "  ✗ the head doesn't build again"; exit 1; fi
 n=0
@@ -99,6 +101,6 @@ while IFS= read -r what; do
   if [ $rc = 0 ]; then echo "  ✓ '$what' is green on the head"; else
     echo "  ✗ '$what' is still red on the head (exit $rc):"; tail -8 "$W/green$n.txt" | sed 's/^/      /'; fails=$((fails + 1))
   fi
-done < <(cat "$W/green.list" 2>/dev/null)
+done < <(awk '!seen[$0]++' "$W/green.list" 2>/dev/null)
 [ $fails = 0 ] && echo "red-first ok ($found)" || echo "red-first FAILED ($fails of $found)"
 exit $((fails > 0))

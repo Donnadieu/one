@@ -10,6 +10,9 @@ import Foundation
 ///   3. a tell line from the phone reaches that helper's own conversation
 ///   4. when it's done, that chat gets its result, once; a helper's question comes with its choices as buttons
 ///   5. a tell for a helper that doesn't exist says so in that chat; the phone's helper news is kept
+///   6–11. a question Iris passes to a bot comes back to the chat that asked (phone or One's own), once each,
+///      never mixed between chats; late, failed and repeated questions; a private room's bot gives a headline only
+///      unless Omar named the room (Dec 28: GM VCFG's ad status ended at "Passed on")
 extension HelperStress {
     @MainActor
     static func phoneCheck(_ m: Model) async -> Int32 {
@@ -139,10 +142,10 @@ extension HelperStress {
         m.helpers.append(diary)
         hand("bot-private", "[tell-helper: Diary | STRESSJOB PRIVATE1 secs=1 secret details]\nPassed on.", words: "Ask Diary what it found")
         m.tendPhoneTags()
-        try? await Task.sleep(for: .seconds(2))
+        let headline = await wait(30) { sent.contains { $0.to == Messenger.botChat + ":4242" && $0.text.contains("Diary answered") } }
         check(
-            "without naming the private room, no private answer leaves it",
-            !sent.contains { $0.text.contains("DONE PRIVATE1") } && !evs().contains { $0.job == "PRIVATE1" })
+            "without naming the private room, the bot is still asked and only a headline comes back",
+            headline && evs().contains { $0.job == "PRIVATE1" } && !sent.contains { $0.text.contains("DONE PRIVATE1") })
         m.writePhoneNews()
         let privateNews = (try? String(contentsOf: PhoneTags.newsFile, encoding: .utf8)) ?? ""
         check("the generic phone news does not expose a private bot's chat", !privateNews.contains("Diary"))
@@ -177,6 +180,25 @@ extension HelperStress {
         m.botAnswered(bot.id, failed: true)
         let failure = await wait(5) { sent.contains { $0.to == Messenger.botChat + ":4243" && $0.text.contains("couldn't answer this time") } }
         check("a bot failure is reported plainly to its own originating chat", failure)
+
+        print("10. the same question twice in one reply is asked and answered once")
+        hand("bot-dup", "[tell-helper: GM VCFG | STRESSJOB BR4 secs=1 same question]\n[tell-helper: GM VCFG | STRESSJOB BR4 secs=1 same question]")
+        let dup = await wait(30) { sent.contains { $0.text.contains("DONE BR4") } }
+        try? await Task.sleep(for: .seconds(4))
+        check("one answer for a repeated question", dup && sent.filter { $0.text.contains("DONE BR4") }.count == 1)
+
+        print("11. Iris asks a bot in One's own chat; its answer comes back into her chat, once")
+        let words = [Said(at: Date(), words: "Ask GM VCFG how the ads are doing", id: "one-chat:1")]
+        _ = m.actOn(Helpers.read("[tell-helper: GM VCFG | STRESSJOB APP1 secs=1 app question]\nPassed on."), typed: words[0].words, heard: words)
+        let inApp = await wait(30) { m.bubbles.contains { !$0.fromMe && $0.text.contains("GM VCFG says") && $0.text.contains("DONE APP1") } }
+        check("the bot's answer is in Iris's chat in One", inApp)
+        check("and never sent to a phone chat", !sent.contains { $0.text.contains("DONE APP1") })
+        let quiet = [Said(at: Date(), words: "Ask Diary what it thinks", id: "one-chat:2")]
+        _ = m.actOn(Helpers.read("[tell-helper: Diary | STRESSJOB PRIVATE3 secs=1 room question]"), typed: quiet[0].words, heard: quiet)
+        let privateLine = await wait(30) { m.bubbles.contains { !$0.fromMe && $0.text.contains("Diary answered") } }
+        check(
+            "a private bot asked without its room named gives Iris's chat a headline only",
+            privateLine && !m.bubbles.contains { $0.text.contains("DONE PRIVATE3") })
         Messenger.standIn = nil
         print(fails == 0 ? "phone-tags ok" : "phone-tags FAILED (\(fails))")
         return fails == 0 ? 0 : 1

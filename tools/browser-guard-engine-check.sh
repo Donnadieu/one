@@ -55,6 +55,10 @@ from hermes_cli.lifecycle import invoke_hook
 def fixed(text):
     out = [r for r in invoke_hook("transform_tool_result", tool_name="browser_vault", args={}, result=text) if isinstance(r, str)]
     return out[0] if out else text
+def fixed_as(tool, args, text, call_id):
+    out = [r for r in invoke_hook("transform_tool_result", tool_name=tool, args=args, result=text, session_id="engine-check",
+                                  task_id="engine-check", turn_id="t1", tool_call_id=call_id) if isinstance(r, str)]
+    return out[0] if out else text
 said = []
 for f in ["tools/browser_vault_tool.py", "tools/browser_use_cli.py"]:
     src = open(f).read()
@@ -67,6 +71,11 @@ for lit in said:
     for text in (lit, json.dumps({"success": False, "error": lit})):
         r = fixed(text)
         check("rewritten for One: " + lit[:70], "Settings" not in r and "hermes vault" not in r and "Connections" in r)
+# The 3rd identical step in a row in one turn gets One's note (repeats.py), through the engine's own hook.
+wait = {"command": "sleep 120; gh run view 1 --json status", "timeout": 150}
+seen = [fixed_as("terminal", wait, '{"output": "queued"}', f"c{i}") for i in range(3)]
+check("the engine adds One's note to the 3rd identical wait in a row, not the 1st or 2nd",
+      "[One: this is the 3rd" in seen[2] and "notify=true" in seen[2] and not any("[One:" in s for s in seen[:2]))
 log = os.path.join(os.environ["HERMES_HOME"], "logs", "one-browser-guard.log")
 check("each block is logged", os.path.exists(log) and "blocked terminal" in open(log).read())
 print("engine guard ok" if fails == 0 else f"engine guard: {fails} failed")

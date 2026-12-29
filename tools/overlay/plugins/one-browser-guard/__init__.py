@@ -822,6 +822,7 @@ WORDS = _sibling("words", None)  # words.py: One's own buttons in place of scree
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
 ROUTINES = _sibling("routines", None)  # routines.py: a routine whose instructions start "Look only:" only looks
 LIMITS = _sibling("limits", None)  # limits.py: no sound unless asked; browser_cdp never on another's tab
+REPEATS = _sibling("repeats", None)  # repeats.py: a note on the 3rd identical step in a row in one turn
 
 
 def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
@@ -876,7 +877,8 @@ on_pre_llm_call = LIMITS.heard if LIMITS else None
 
 
 def on_transform_tool_result(**kw: Any):
-    return WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
+    words = WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
+    return REPEATS.after(words, log=log, routine=ROUTINES.job_of if ROUTINES else None, **kw) if REPEATS else words
 
 
 on_post_tool_call = TABS.safely(TABS.after, log)

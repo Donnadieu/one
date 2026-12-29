@@ -70,6 +70,11 @@ enum BrowserGuard {
             }
             guard inPlugins else { continue }
             if indent == 2 {
+                // YAML also allows the list at its key's own indent ("  enabled:\n  - one-stop").
+                if inEnabled, t.hasPrefix("- ") {
+                    out.append(clean(t.dropFirst(2)))
+                    continue
+                }
                 inEnabled = t.hasPrefix("\(key):")
                 if inEnabled, let open = t.firstIndex(of: "["), let close = t.lastIndex(of: "]"), open < close {
                     out += t[t.index(after: open)..<close].split(separator: ",").map(clean).filter { !$0.isEmpty }

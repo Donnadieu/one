@@ -127,13 +127,15 @@ enum Messenger {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        var wired = false
+        var first: Date?
         for line in log.split(separator: "\n") where line.contains("Wired native handlers from plugin '") {
             guard let t = f.date(from: String(line.prefix(19))), t >= since.addingTimeInterval(-2) else { continue }
+            // The engine wires every plugin in one burst: a later start's lines are not this start's.
+            if let first, t.timeIntervalSince(first) > 5 { break }
             if line.contains("plugin '\(PhoneTags.plugin)'") { return true }
-            wired = true
+            if first == nil { first = t }
         }
-        return wired ? false : nil
+        return first == nil ? nil : false
     }
 
     /// What to do when it didn't load: start it again once (not while a routine runs in it), then tell the person.

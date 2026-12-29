@@ -409,6 +409,11 @@ each enforced in code rather than by convention:
   multipart attachments to the same chat. It checks the chat ID, message ID and file ID in the phone API reply
   before sending success text. A failed upload leaves the result unmarked and sends only a path-free failure notice.
   Tests use a stand-in API and files in the test copy, not the owner's chat or files.
+- One's direct phone messages (helper results and asks, tells, the hand-off link) go as the chat's HTML
+  (`Messenger.post`, `PhoneMarkdown.swift`, Dec 29 2026). Every `<`, `>` and `&` in the text is escaped, so a result
+  can't inject its own tags; links become tappable only for `https://`, `http://`, `mailto:` and `tg://` addresses
+  (a `javascript:` link stays plain text). A message the chat refuses to format goes once more as plain text, to the
+  same chat only; a timeout is not retried, so nothing arrives twice.
 
 ## One account at a time (0.9.108)
 

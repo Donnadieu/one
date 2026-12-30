@@ -174,7 +174,6 @@ extension Model {
         if own { ho.acted = now }
         all.append(ho)
         Handoffs.save(all, now: now)
-        if !own { wakeChief() }
         let what =
             priv
             ? "⚑ handed you a job; it's whole in the main chat (a private room: a headline anywhere else)"
@@ -187,6 +186,7 @@ extension Model {
             ], now: now)
         let room = h.bot.map { " (\(Bots.roomShown($0))\(priv ? ", private" : ""))" } ?? ""
         enqueue(.line(bubble: "**⚑ \(h.title)\(room) handed you this**\n\n\(job)", spoken: "\(h.title) handed you something."))
+        if !own { wakeChief() }  // after the flagged line: he sees the job, then her turn on it (never her answer first)
         Helpers.log("handoff \(ho.id): \(h.title) → \(assistantName)")
         return "Delivered to \(assistantName) at \(Activity.time(now)); it's flagged in the main chat."
     }

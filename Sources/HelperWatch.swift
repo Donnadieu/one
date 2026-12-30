@@ -88,10 +88,12 @@ extension Model {
         if HelperWatch.found(h.reply) {
             update(id) {
                 $0.watching = nil
+                $0.later = nil
                 $0.reply = HelperWatch.strip($0.reply)
             }
             return false  // ends like any turn: done and orange, once
         }
+        if h.later != nil { return laterCheckQuiet(id) }  // a promised report: its result stays as it was (LaterPromise.swift)
         let at = Date().formatted(date: .omitted, time: .shortened)
         update(id) {
             $0.state = "done"

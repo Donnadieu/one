@@ -98,7 +98,8 @@ if mine; then
   RS_PID=$!
 fi
 
-part 1; later hb 150 tools/helper-brain-check.sh --no-build  # a helper's or bot's own brain (Dec 29), about 40 s, beside part 1
+# Beside part 1: a helper's or bot's own brain (~40 s); corrections' 2nd half (all beside part 3: 3 min 8 s, Dec 30).
+part 1; later hb 150 tools/helper-brain-check.sh --no-build; later cc2 240 bash -c "tools/corrections-check.sh --no-build --half 2 > '$T/cc2.txt' 2>&1"
 part 1 "Bundle"
 check "version matches VERSION" bash -c "[ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $APP/Contents/Info.plist)\" = \"\$(tr -d '[:space:]' < VERSION)\" ]"
 check "Hermes version pinned" test -s "$APP/Contents/Resources/hermes-commit.txt"
@@ -207,9 +208,9 @@ part 3
 # A real headless Chrome on a scratch profile over a pipe (no port, never 9224), about 30 s: beside part 3's checks.
 mine && mkdir -p "$T/br"
 later live 240 bash -c "/usr/bin/python3 tools/chrome-copy-live-check.py > $T/br/live.txt 2>&1"
-# Omar's corrections replayed (about 95 s of its own stand-in engine and test copy): beside part 3's checks. In line it
+# Omar's corrections replayed, 1st half (2nd beside part 1; its own stand-in engine and test copy): beside part 3. In line it
 # held part 2 past 3 minutes once the Dec 5 audit fixes added their scenarios (Dec 6 nightly: 3 min 4 s, all passed).
-later cc 240 bash -c "tools/corrections-check.sh --no-build > '$T/cc.txt' 2>&1"
+later cc 240 bash -c "tools/corrections-check.sh --no-build --half 1 > '$T/cc.txt' 2>&1"
 
 part 3 "Improve: the look-only score (made-up records)"
 mkdir -p "$T/imp"
@@ -573,10 +574,10 @@ check_later live "a real hidden Chrome keeps its X and Google sign-ins through a
 grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
 part 1 "A helper's or bot's own brain (stand-in engine, no cost; it ran beside the checks above)"; check_later hb "a named brain runs on that conversation only, his setting unchanged; kept after Stop, Keep going and a restart; one he lacks said once; a bot's brain"
+part 1 "Omar's corrections replayed, second half (stand-in engine, no cost; it ran beside the checks above)"; check_later cc2 "a Mac helper's ask and a promised report reach his phone, setup taps, a bot's handoff wakes her, a bot's own helpers, Gmail and honest connections"
+grep "✗" "$T/cc2.txt" 2>/dev/null | sed 's/^/    /'; grep -q "corrections-check ok" "$T/cc2.txt" 2>/dev/null || grep -q "✗" "$T/cc2.txt" 2>/dev/null || tail -12 "$T/cc2.txt" 2>/dev/null | sed 's/^/    /'
 part 3 "Omar's corrections replayed (stand-in engine, no cost; it ran beside the checks above)"
-check_later cc "a 24 s, 4-step main-chat turn ends in its own answer (no 'not processed', no canned line, no helper named from his words); the review's question shows once, Yes sends its helper, Not now holds 7 days"
-grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
-grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.txt" 2>/dev/null || tail -12 "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
+check_later cc "a 24 s, 4-step main-chat turn ends in its own answer (no 'not processed', no canned line, no helper named from his words); the review's question shows once, Yes sends its helper, Not now holds 7 days"; grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'; grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.txt" 2>/dev/null || tail -12 "$T/cc.txt" 2>/dev/null | sed 's/^/    /'
 
 part 5 "Standing goals: the overlay check (it ran beside the checks above)"
 check_later gov "notes kept out of the goal, the yes rule added, held only while its goal works, Stop pauses it, mid-goal messages reach it, an answer picks a waiting goal back up, held while its own helpers work"

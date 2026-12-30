@@ -39,6 +39,7 @@ struct Helper: Identifiable, Codable {
     var lastStepAt: Date?  // when it last started a step (its trail file says so)
     var routine: UUID?  // sent for a good morning / status report: the assistant gives one combined report when the batch is done
     var watching: String?  // a "Watch (every 10m):" job with Hermes's loop set on its conversation (HelperWatch.swift)
+    var later: LaterPromise.Watch?  // its last words promised a later report: Hermes's loop checks back (LaterPromise.swift)
     var lookOnly: Bool?  // its job said "Look only:": the engine blocks saving, pushing, releasing, installing, posting (LookOnly.swift)
     var fastBrain: String?  // a look-only helper's conversation `fastSid` runs on this cheaper, faster model (LookOnlyBrain.swift)
     var fastSid: String?

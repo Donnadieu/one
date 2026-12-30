@@ -293,6 +293,7 @@ extension Model {
             // Orange until they open it, unless they're looking at it right now or it's part of a routine (reported in the chat).
             h.seen = self.openHelper == id || h.routine != nil
         }
+        if !stop.hasPrefix("error") { promisedLater(id) }  // "I'll report once it finishes": One makes it so (LaterPromise.swift)
         learnHelperFinished(id, stop: stop)
         if let h = helpers.first(where: { $0.id == id }), h.waiting { HelperSound.ring(needsYes: h.state == "needsYes") }  // with the orange pulse
         if let h = helpers.first(where: { $0.id == id }), !stop.hasPrefix("error") {
@@ -323,7 +324,7 @@ extension Model {
         }
         if !stop.hasPrefix("error") { botHelperFinished(id) }  // a bot's own helper: its result goes back to it (BotHelpers.swift)
         saveTrail(id)
-        phoneDone(id)
+        phoneDone(id)  // its result goes to the phone chat: the one that sent it, or his (PhoneTags.swift, PhoneMirror.swift)
         botAnswered(id)  // phone helpers and relayed bot questions return to their original chat
         resumeInterrupted()  // pick up any helper a restart cut off that's still waiting
         let routine = helpers.first(where: { $0.id == id })?.routine
@@ -338,12 +339,6 @@ extension Model {
             // Heard even with One in the background. Regular helpers get the assistant's own "by the way" line instead.
             if routine != nil || stop.hasPrefix("error") { enqueue(.line(bubble: nil, spoken: line)) }
         }
-    }
-    func markConnected(_ id: String) {
-        var c = connections.filter { !$0.isEmpty }
-        if !c.contains(id) { c.append(id) }
-        connectionsRaw = c.joined(separator: ",")
-        Persona.write(assistant: assistantName, user: userName, connections: connections, passwords: passwords)
     }
 
     func sharedNote() -> String {

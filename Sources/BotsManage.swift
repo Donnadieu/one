@@ -23,7 +23,7 @@ struct BotEdit: Equatable {
     var drop: [String] = []
     var checkIn: String?  // morning, incoming or asked
     var brain: String?  // its own brain; "mine" (or "theirs", "default") = back to his setting (HelperBrain.swift)
-    var isEmpty: Bool { name == nil && color == nil && job == nil && uses == nil && add.isEmpty && drop.isEmpty && checkIn == nil }
+    var isEmpty: Bool { name == nil && color == nil && job == nil && uses == nil && add.isEmpty && drop.isEmpty && checkIn == nil && brain == nil }
     /// What it may use after this edit: the new list (or the old one), less what's taken away, plus what's added.
     static func uses(_ now: [String], _ e: BotEdit) -> [String] {
         var out = (e.uses ?? now).filter { u in !e.drop.contains { $0.lowercased() == u.lowercased() } }
@@ -85,6 +85,7 @@ enum BotTags {
             case "adduses", "adduse", "add": e.add += list(v)
             case "removeuses", "removeuse", "remove", "drop": e.drop += list(v)
             case "checkin", "checksin": e.checkIn = BotEdit.checkIn(v)
+            case "brain", "model": e.brain = v
             default: continue
             }
         }
@@ -185,6 +186,7 @@ enum BotStore {
         if let j = e.job?.trimmingCharacters(in: .whitespacesAndNewlines), !j.isEmpty { b.job = j }
         b.uses = BotEdit.uses(b.uses, e)
         if let c = e.checkIn { b.checkIn = BotEdit.checkIn(c) }
+        if let v = e.brain { b.brain = HelperBrain.clears(v) ? nil : v }  // its own brain, or his setting (HelperBrain.swift)
         var out = Edited()
         if b.name != old.name {
             b.was = ((old.was ?? []) + [old.name]).filter { $0.lowercased() != b.name.lowercased() }  // its room lines keep its old tag
@@ -195,6 +197,7 @@ enum BotStore {
         }
         Bots.writeCard(b)  // the card again; its memory is kept as it is
         if b.checkIn != old.checkIn { out.tell = checkInNote(b) }
+        if b.brain != old.brain { (hs[i].brainMiss, hs[i].brainModel) = (nil, nil) }  // a new brain gets its own chance
         hs[i].bot = b
         hs[i].title = b.name
         hs[i].task = b.job
@@ -304,6 +307,7 @@ extension Model {
         let r = BotStore.edit(&hs, at: i, e, routines: Model.ownRoutines())
         if let miss = r.miss { return miss }
         helpers = hs
+        if e.brain != nil { brainAgain(id) }  // its next turn picks its brain again (HelperBrain.swift)
         saveHelpers()
         runRoutineSteps(r.steps)
         if let t = r.tell, hs[i].bot?.archived == nil {

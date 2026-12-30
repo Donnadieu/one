@@ -62,6 +62,7 @@ extension Model {
     /// Before every helper turn: a look-only helper's conversation runs on the faster brain; one whose look only was
     /// lifted goes back to the person's own. Each conversation is switched once (a new one after a restart again).
     func syncHelperBrain(_ id: UUID, sid: String) async {
+        if await syncNamedBrain(id, sid: sid) { return }  // a brain of its own wins (HelperBrain.swift)
         guard let h = helpers.first(where: { $0.id == id }), h.bot == nil else { return }
         let p = LookOnlyBrain.provider(providerRaw)
         let current = MeCard.currentModel()
@@ -89,6 +90,7 @@ extension Model {
     /// A look-only helper's turn on the faster brain failed (not cut off, not stopped): back on the person's own brain.
     /// True when the turn should go again, once.
     func helperBrainFellBack(_ id: UUID, sid: String, stop: String) async -> Bool {
+        if let again = await namedBrainFellBack(id, sid: sid, stop: stop) { return again }
         guard let h = helpers.first(where: { $0.id == id }), let fast = h.fastBrain, h.fastSid == sid, h.brainFellBack != true,
             h.stoppedByYou != true, h.updatePaused != true, case .failed(let why) = HelperEnd.of(stop: stop, reply: h.reply)
         else { return false }

@@ -3,6 +3,19 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A helper's or bot's own brain: per conversation, never his main setting (0.9.205, Dec 29 2026)
+
+Dec 29: to run one legal-research helper on Fable 5.2, Iris changed One's main setting (config.yaml `model.default`),
+and every other conversation moved with it. Dec 28: a helper picked back up stayed on the brain it started on.
+
+**Picked:** a `Brain: Fable 5.2` part in a `[helper: …]` line (or "on Fable 5.2" as the job's first or last words), and
+a bot's `brain:` setting (`[edit-bot: …]`, its edit screen). Before every turn One puts only that conversation on it
+with Hermes's ACP `session/set_model` (which never persists), again in a new conversation after Stop and Keep going and
+after an engine restart. A brain his AI doesn't list, or one the engine refuses, is said once in plain words and the
+helper runs on his own. A helper with no brain of its own that is picked back up follows his current setting.
+**Rejected:** writing config.yaml for a helper (moves every conversation), a separate Hermes profile per brain (its
+own skills, memory and sign-ins), and a silent fallback when the brain isn't there.
+
 ## A room's spending limit: the owner's own words, approved by a code only he sees (0.9.202, Dec 29 2026)
 
 Dec 28: Omar had to leave One to raise Co-Founder's daily spending limit from $0 to $500 (`caps.money_per_day_usd`).

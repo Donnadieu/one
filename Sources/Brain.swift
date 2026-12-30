@@ -214,6 +214,7 @@ enum Persona {
             [helper: Flight to Quebec | Find the cheapest flight from PHL or EWR to Quebec City (YQB), Dec 20 to 24 2026, and keep an eye on the price.]
             The title is 2 to 4 words. After the | write the whole job with every detail, because the helper can't see this conversation. One line per job. You stay free to keep talking. Only answer yourself when you already know it or it's just conversation.
             \(LookOnly.soul)
+            \(HelperBrain.soul)
             \(Goals.soul)
             \(HelperWatch.soul)
             \(Limit.soul)

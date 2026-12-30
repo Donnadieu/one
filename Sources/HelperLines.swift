@@ -128,9 +128,12 @@ extension Model {
         let recent = OwnerWords.recent(heard, now: now)
         let posting = recent.last { YesLink.covers(words: $0.words, re: $0.re, about: nil).contains("posting") }
         guard let last = posting ?? recent.last ?? heard.last else { return tags }
-        let yes = PostScope.Yes(words: last.words, answered: last.answered ?? last.re, at: last.at)
+        // A post he linked himself, in a message tied to him (his own bubble or phone message id), is his to post to.
+        let sent = recent.filter { $0.id != nil }.flatMap { PostScope.posts(in: $0.words) }
+        let yes = PostScope.Yes(words: last.words, answered: last.answered ?? last.re, at: last.at, sent: sent)
         func cut(_ text: String, _ title: String) -> String {
-            guard PostScope.applies(text) else { return text }
+            // A look-only job can't post (LookOnly.swift) and must keep its "Look only:" start and the links it reads.
+            guard !LookOnly.marked(text), PostScope.applies(text) else { return text }
             let lists = PostScope.lists(for: text, dirs: PostScope.draftDirs())
             guard let c = PostScope.cut(text, yes: yes, lists: lists, now: now), c.changed else { return text }
             Helpers.appendLog(
@@ -139,7 +142,7 @@ extension Model {
             return c.job
         }
         var t = tags
-        t.jobs = tags.jobs.map { ($0.0, cut($0.1, $0.0)) }
+        t.jobs = tags.jobs.map { ($0.0, ReplyTarget.noted(cut($0.1, $0.0))) }  // a reply job checks its post first
         t.tells = tags.tells.map { ($0.0, cut($0.1, $0.0)) }
         return t
     }

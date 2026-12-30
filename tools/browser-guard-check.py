@@ -118,5 +118,48 @@ check("the browser section points at Connections › Browser", "Connections at t
     "Enable it in config.yaml (browser.use_real_profile: true) or the desktop Settings → Browser section, then retry."))
 check("plain results untouched", g.on_transform_tool_result(tool_name="terminal", result="ok") is None)
 
+# Dec 29 2026: browser.cdp_url went missing and browser_exec quietly started a blank browser in place of the hidden one.
+home = Path(os.environ["HERMES_HOME"])
+home.mkdir(parents=True, exist_ok=True)
+(tmp / "browser").mkdir(exist_ok=True)
+(tmp / "browser/keeper.json").write_text(json.dumps({"port": 9223, "headless": True, "profile": "/x"}))
+saved_env = {k: os.environ.pop(k) for k in ("BU_CDP_WS", "BU_CDP_URL", "BROWSER_CDP_URL") if k in os.environ}
+HIDDEN = getattr(g, "HIDDEN", None)  # hidden.py
+
+
+def answers(ok):  # the hidden browser answers, or not (no socket opened here)
+    if HIDDEN:
+        HIDDEN._answer[9223] = (time.time() + 3600, ok)
+
+
+answers(True)
+
+
+def exec_stop():
+    return g.on_pre_tool_call(tool_name="browser_exec", args={"code": "new_tab('https://x.com')"}, session_id="t")
+
+
+(home / "config.yaml").write_text("browser:\n  headed: false\nmodel:\n  default: x\n")
+r = exec_stop()
+check("browser_exec with no browser.cdp_url is refused, never a blank browser",
+      isinstance(r, dict) and r.get("action") == "block" and "hermes config set browser.cdp_url http://localhost:9223" in r["message"])
+check("and logged", logf.exists() and "browser.cdp_url is missing" in logf.read_text())
+(home / "config.yaml").write_text("browser:\n  headed: false\n  cdp_url: http://localhost:9223\n")
+check("with it, browser_exec runs", exec_stop() is None)
+answers(False)
+r = exec_stop()
+check("a hidden browser that isn't answering: refused with wait-and-retry, never a fresh browser",
+      isinstance(r, dict) and "wait 30 seconds" in r.get("message", ""))
+answers(True)
+(home / "config.yaml").write_text("browser:\n  headed: false\n")
+os.environ["BU_CDP_WS"] = "ws://127.0.0.1:9333/devtools/browser/x"
+check("an endpoint the run was given (BU_CDP_WS) is used as it is", exec_stop() is None)
+del os.environ["BU_CDP_WS"]
+(tmp / "browser/keeper.json").unlink()
+check("no hidden browser set up: browser_exec is left alone", exec_stop() is None)
+check("other tools are never stopped by it",
+      g.on_pre_tool_call(tool_name="browser_vault", args={"action": "list"}, session_id="t") is None)
+os.environ.update(saved_env)
+
 print("browser guard ok" if fails == 0 else f"browser guard: {fails} failed")
 sys.exit(1 if fails else 0)

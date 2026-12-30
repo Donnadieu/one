@@ -60,6 +60,12 @@ mkdir -p "$S/two-handoff"
   ONE_TEST_SCRIPT="$REPO/tests/handoff/e2e_two_helpers.py" \
   perl -e 'alarm 300; exec @ARGV' "$ENG/.hermes/bin/hermes" --run-module one_handoff_run > "$S/two.txt" 2>&1 )
 trc=$?
+# Card boxes inside cross-origin payment frames (Dec 29 2026: Braintree's hosted fields), in this throwaway Chrome.
+( cd "$ENG" && HERMES_RUNTIME_DIR="$SUP/hermes/tools" HERMES_HOME="$S/hh" CHECKOUT="$REPO/tools/overlay/tools/one_checkout.py" \
+  ONE_HANDOFF_DIR="$S/pay-handoff" ONE_HANDOFF_CDP=http://127.0.0.1:$PORT ONE_TEST_WEB=$WEBP \
+  ONE_TEST_SCRIPT="$REPO/tests/handoff/e2e_payment_frames.py" \
+  perl -e 'alarm 120; exec @ARGV' "$ENG/.hermes/bin/hermes" --run-module one_handoff_run > "$S/pay.txt" 2>&1 )
+frc=$?
 python3 tests/handoff/phone_replies.py > "$S/phone.txt" 2>&1
 prc=$?
 python3 tests/handoff/human_wait.py > "$S/wait.txt" 2>&1
@@ -69,6 +75,7 @@ echo "Engine half:"; grep -v '^hermes:\|Preparing\|Installing' "$S/engine.txt"
 echo "Code hand-off ways out:"; grep -v '^hermes:\|Preparing\|Installing' "$S/loop.txt"
 echo "The asking helper's own tab:"; grep -v '^hermes:\|Preparing\|Installing' "$S/own.txt"
 echo "Two helpers at once:"; grep -v '^hermes:\|Preparing\|Installing' "$S/two.txt"
+echo "Payment frames:"; grep -v '^hermes:\|Preparing\|Installing' "$S/pay.txt"
 echo "Phone replies:"; cat "$S/phone.txt"
 echo "Waiting on the person:"; cat "$S/wait.txt"
 grep "human check:\|hidden browser:" "$S/support/selftest-hermes/logs/one-browser-keeper.log" 2>/dev/null | tail -8 | sed 's/^/  keeper: /'
@@ -78,7 +85,7 @@ kill $CHR 2>/dev/null
 for p in $(pgrep -f -- "--user-data-dir=$S/chrome" 2>/dev/null); do kill "$p" 2>/dev/null; done
 kill $WEB 2>/dev/null
 defaults delete ai.forjado.one.handoff-test >/dev/null 2>&1
-[ $rc = 0 ] && [ $erc = 0 ] && [ $lrc = 0 ] && [ $orc = 0 ] && [ $trc = 0 ] && [ $prc = 0 ] && [ $wrc = 0 ] && grep -q "E2E PASS" "$S/engine.txt" \
+[ $rc = 0 ] && [ $erc = 0 ] && [ $lrc = 0 ] && [ $orc = 0 ] && [ $trc = 0 ] && [ $frc = 0 ] && [ $prc = 0 ] && [ $wrc = 0 ] && grep -q "E2E PASS" "$S/engine.txt" \
   && grep -q "CODE LOOP PASS" "$S/loop.txt" && grep -q "OWN TAB PASS" "$S/own.txt" \
-  && grep -q "TWO HELPERS PASS" "$S/two.txt" && { echo "PASS handoff"; exit 0; }
-echo "FAIL handoff (one=$rc engine=$erc loop=$lrc own=$orc two=$trc phone=$prc)"; exit 1
+  && grep -q "TWO HELPERS PASS" "$S/two.txt" && grep -q "PAYMENT FRAMES PASS" "$S/pay.txt" && { echo "PASS handoff"; exit 0; }
+echo "FAIL handoff (one=$rc engine=$erc loop=$lrc own=$orc two=$trc frames=$frc phone=$prc)"; exit 1

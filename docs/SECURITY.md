@@ -272,6 +272,21 @@ tool-execution privilege":
     "I need to open Chrome" and then approving its own request is not a
     path that exists in code — the allow file only gets written from the
     UI side after a human taps yes.
+    At the same engine start `BrowserGuard.sync` also sets `browser.headed: false` and points
+    `browser.cdp_url` back at One's hidden browser (`BrowserKeeper.plan`'s port) when it is missing or elsewhere,
+    so the engine's browser tools never launch a fresh browser of their own (Dec 29 2026: a check run by hand had
+    rewritten config.yaml; `tools/scratch-home-check.sh` now refuses a check that could). The hidden browser's own
+    health check (`BrowserKeeper.tend`) puts it back within a minute while One runs, `--browser-check` and
+    `--chrome-check` say "needs a fix" while it's wrong, and the guard plugin's `hidden.py` refuses `browser_exec`
+    with plain words, never a blank browser, while it's missing or the hidden browser isn't answering.
+  - **A saved card inside a payment processor's frames** (Braintree's hosted fields, Stripe, Adyen, Square;
+    `tools/overlay/tools/one_checkout.py`, Dec 29 2026) is typed only by the vault's own fill, after the person's
+    yes for that card on that site: only into frames inside the bound site's own tab (the helper's own tab, its
+    origin re-checked before each value) whose origin is one of those processors, with the focus checked inside
+    the frame first. Each value is registered for redaction before it is typed, each box is read back by length,
+    and no value is ever returned, logged or printed. `read_back` shows card boxes as their length only.
+    `checkout_result` reads the order's outcome; after a success or an unknown one a new card fill on that site
+    is refused for two hours until the helper says it checked the email and the order list (`checked: true`).
   - **A "verify you are human" / Cloudflare-style challenge** always routes
     to a human ask (`BlockedAsk`), never to the engine solving it itself.
   - **Sending money, email, or anything irreversible** is not something the

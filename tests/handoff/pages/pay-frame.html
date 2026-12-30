@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset=utf-8><title>card box</title></head>
+<body style="margin:0"><input id="f" style="width:280px;height:30px"><script>
+// A stand-in processor's hosted field (like Braintree's): one box per frame, named after the box in window.name.
+const kind = new URLSearchParams(location.search).get("k");
+window.name = "braintree-hosted-field-" + kind;
+const f = document.getElementById("f");
+f.autocomplete = {number: "cc-number", expirationDate: "cc-exp", cvv: "cc-csc"}[kind] || "";
+f.addEventListener("input", () => {
+  // A mask like Braintree's: the number in groups of four, the expiry as MM / YY.
+  if (kind === "number") f.value = f.value.replace(/\D/g, "").replace(/(\d{4})(?=\d)/g, "$1 ");
+  if (kind === "expirationDate") f.value = f.value.replace(/\D/g, "").replace(/^(\d{2})(\d)/, "$1 / $2");
+});
+</script></body></html>

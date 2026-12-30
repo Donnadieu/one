@@ -1291,3 +1291,7 @@ def install(ns: dict) -> None:
             entry.description = schema["description"]
     except Exception:
         pass
+    try:  # card boxes in payment frames, read_back, checkout_result (one_checkout.py, Dec 29 2026)
+        _sibling("one_checkout").install(ns, _own, _local_port)
+    except Exception:  # never break the vault
+        pass

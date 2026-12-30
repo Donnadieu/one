@@ -99,7 +99,8 @@ while IFS= read -r what; do
   n=$((n + 1))
   run_check "$what" "green$n"; rc=$?
   if [ $rc = 0 ]; then echo "  ✓ '$what' is green on the head"; else
-    echo "  ✗ '$what' is still red on the head (exit $rc):"; tail -8 "$W/green$n.txt" | sed 's/^/      /'; fails=$((fails + 1))
+    echo "  ✗ '$what' is still red on the head (exit $rc):"  # which ones failed, then where it stopped
+    grep -E "✗|FAIL" "$W/green$n.txt" | head -8 | sed 's/^/      /'; tail -4 "$W/green$n.txt" | sed 's/^/      /'; fails=$((fails + 1))
   fi
 done < <(awk '!seen[$0]++' "$W/green.list" 2>/dev/null)
 [ $fails = 0 ] && echo "red-first ok ($found)" || echo "red-first FAILED ($fails of $found)"

@@ -269,7 +269,7 @@ extension Model {
         if pausedTurnEnded(id, stop: stop) { return }  // a budget or the account's limit: never a cut-off (LimitPause.swift)
         // Cut off (a restart, a dropped connection), cancelled or failed: stopped and picked back up, never "done".
         if helperDidNotFinish(id, stop: stop) { return }
-        if holdForRestart(id, stop: stop) { return }  // waits for One to restart, never done (RestartWait.swift)
+        if holdForRestart(id, stop: stop) || correctReplyTarget(id) { return }  // a restart to wait for; drafts for the wrong post
         update(id) { h in
             // Only the main assistant sends helpers: a helper's own [helper: …] line is dropped, logged, never started.
             let had = !h.reply.isEmpty

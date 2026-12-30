@@ -287,6 +287,21 @@ def prompt(rid, sid, text):
         log(ev="main-end", sid=sid, kind="slow", title=tag)
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
+    m = re.search(r"STRESSTARGET (\S+)", text)
+    if m or "isn't the post your job names" in text:
+        # Dec 30 2026 (Reply to Alex Starr): the drafts linked a reply under the post (Reid McCrabb's), not the post its
+        # job named. Sent back by One with the target, it answers with the right one. RIGHT is the same job done right.
+        tag = m.group(1) if m else "fixed"
+        log(ev="start", job=tag, sid=sid, resumed=False)
+        tool_done(sid, tool(sid, "browser: open x.com/ItsAlexStarr/status/2137968042705400212"))
+        url = "https://x.com/reidmccrabb/status/2137982225723339051"
+        if not m or tag.startswith("RIGHT"):
+            url = "https://x.com/ItsAlexStarr/status/2137968042705400212"
+        chunk(sid, "I found the post (%s). Here are 2 replies:\n\n1. The beginner line is the one I'd pin.\n2. Congrats "
+                   "on the year.\n\n[choices: Post 1 | Post 2 | Not now]" % url)
+        log(ev="end", job=tag, sid=sid)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
     m = re.search(r"STRESSNOTES (\S+)", text)
     if m:  # Dec 16 2026 (X label check): words before each step, as Hermes streams every assistant message of a turn
         tag = m.group(1)

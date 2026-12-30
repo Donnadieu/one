@@ -8,7 +8,10 @@ import Foundation
 // So before a job (or a passed-on message) that posts reaches a helper, One cuts it to what his yes covers, in code:
 // - the posts linked in the message he answered (a phone reply's quote, or the assistant's message right before his
 //   in One's chat), and any post or drafts file his own words name ("the Dec 14 evening ones");
-// - with no message answered, or one that links no post: only the newest drafts list still waiting.
+// - with no message answered, or one that links no post: only the newest drafts list still waiting;
+// - and any post he linked himself in that chat, in a message of his own (Dec 30 2026: he sent Alex Starr's post from
+//   his phone, said "Post 1" to drafts that linked the wrong post, and One took his own link out of the job three times).
+//   A link only the assistant wrote, a quote or a routine's report holds never counts.
 // Every other post link and drafts file in the job is taken out (a clause that names only those goes whole) and the job
 // opens with a plain rule: post only these; the rest stay waiting, untouched, until he names them. An older drafts
 // file, the daily post or anything else is never covered by a yes to one list. Plain rules, no AI: the same job always
@@ -20,6 +23,8 @@ enum PostScope {
         var words: String
         var answered: String?
         var at: Date = Date()
+        /// Post ids linked in his own recent messages in that chat (not their quotes): his to post to.
+        var sent: [String] = []
     }
     /// A drafts file: its name ("2026-12-14-evening.json"), where it is, its status and the posts its drafts answer.
     struct List {
@@ -95,7 +100,7 @@ enum PostScope {
 
     /// What his yes covers: post ids, and drafts file names.
     static func covered(by yes: Yes, lists: [List], now: Date = Date()) -> (posts: Set<String>, files: Set<String>) {
-        var ids = Set(posts(in: yes.words))
+        var ids = Set(posts(in: yes.words)).union(yes.sent)
         var names = Set(files(in: yes.words))
         for l in lists where named(l, in: yes.words, now: now) { names.insert(l.name) }
         let answered = yes.answered ?? ""
@@ -172,7 +177,7 @@ enum PostScope {
         if !outside.isEmpty { left.append("\(outside.count) other post\(outside.count == 1 ? "" : "s")") }
         if !files.isEmpty { left.append("\(files.count) other drafts file\(files.count == 1 ? "" : "s")") }
         return
-            "(One app note, a hard rule above this job: the yes \"\(said)\" covers only the drafts in the message it answered. "
+            "(One app note, a hard rule above this job: the yes \"\(said)\" covers only the drafts in the message it answered and the posts he linked himself. "
             + "Post replies only to: \(ok). One took \(left.joined(separator: " and ")) out of this job: not approved. "
             + "Every other drafts file stays waiting, untouched, until he names it. Never post an older drafts file, the daily post or anything else on this yes.)"
     }

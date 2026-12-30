@@ -163,6 +163,9 @@ extension HelperStress {
             // 2026-12-16 final-answer-only
             print("2026-12-16 final-answer-only: a helper's result is its final answer, never the notes it wrote before each step")
             await finalAnswerCheck(m)
+            // 2026-12-30 reply-target
+            print("2026-12-30 reply-target: a reply helper's drafts link the post its job names, same author and ID, before any yes")
+            await replyTargetCheck(m)
             // 2026-12-03 process-exit-wake
             print("2026-12-03 process-exit-wake: a helper woken by Hermes when its background build exits")
             await helperWakeCheck(m)

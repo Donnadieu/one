@@ -133,5 +133,12 @@ extension HelperCheck {
         let sent =
             m.scopePosting(Helpers.read("Sending a helper.\n[helper: Reply to Alex Starr | \(job)]"), heard: first, now: now).jobs.first?.1 ?? ""
         check("a helper sent after his yes keeps the post he linked himself", sent.contains(alex))
+        check(
+            "and is told to check that post's author handle and ID before any drafts",
+            sent.contains("@ItsAlexStarr") && sent.contains("check its author handle and ID"))
+        let look = m.scopePosting(
+            Helpers.read("[helper: Alex Starr breakdown | Look only: read https://x.com/ItsAlexStarr/status/\(alex) and report.]"), heard: first,
+            now: now)
+        check("a look-only job gets no reply note", !(look.jobs.first?.1 ?? "").contains("check its author handle"))
     }
 }

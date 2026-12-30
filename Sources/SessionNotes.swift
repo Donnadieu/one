@@ -46,7 +46,7 @@ enum SessionNotes {
     static var twins: [(note: String, soul: [String])] {
         [
             (HelperStop.note, [HelperStop.soul]), (HelperTell.note, [HelperTell.soul]), (BlockedAsk.note, [BlockedAsk.soul]),
-            (KeepAwake.note, [KeepAwake.soul]), (LookOnly.note, [LookOnly.soul]), (Bots.note, [Bots.soul]),
+            (KeepAwake.note, [KeepAwake.soul]), (LookOnly.note, [LookOnly.soul]), (HelperBrain.note, [HelperBrain.soul]), (Bots.note, [Bots.soul]),
             (screenNote, [screen, logins]), (Goals.note, [Goals.soul]), (BrowserGuard.note, [BrowserGuard.soul]),
             (MyChrome.rule, [MyChrome.rule]),  // the end of the hidden-browser note (BrowserKeeper.note); its state stays
         ]

@@ -92,6 +92,7 @@ enum HelperControl {
             if !h.line.isEmpty { out += " (\(h.line))" }
             if let at = h.lastStepAt { out += ". Last step \(HelperProgress.dur(now.timeIntervalSince(at))) ago" }
         }
+        if let b = HelperBrain.recordLine(h) { out += ". " + b }  // its own brain (HelperBrain.swift)
         let steps = (h.trail ?? []).suffix(5)
         if !steps.isEmpty { out += ". Last steps: " + steps.joined(separator: "; ") }
         return out + "."
@@ -234,6 +235,7 @@ extension Model {
             $0.seen = nil
             HelperTrail.add("Picked back up by you", to: &$0)
         }
+        brainAgain(id)  // its own brain again, or his setting now if it has none (HelperBrain.swift)
         saveTrail(id)
         if let old { StopMark.lift(old) }  // its conversation may use its tools again (JobTree.swift)
         Task { @MainActor in

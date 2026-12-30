@@ -324,9 +324,13 @@ extension Model {
     func activityNews() -> String {
         takeSeen()
         let mark = Activity.number(Activity.markFile)
-        let fresh = Activity.all().filter { $0.seq > mark }
-        guard let top = fresh.map(\.seq).max() else { return "" }
+        let all = Activity.all().filter { $0.seq > mark }
+        guard let top = all.map(\.seq).max() else { return "" }
         Activity.setNumber(top, Activity.markFile)
+        // A handoff her turn carries whole is told there, once; never again here as a second note (Dec 29 2026).
+        let told = Set(chiefTaken.map { Handoffs.chiefHash($0.id) })
+        let fresh = all.filter { !($0.kind == "handoff" && $0.hash.map(told.contains) == true) }
+        guard !fresh.isEmpty else { return "" }
         let who = userName.isEmpty ? "their" : userName + "'s"
         return
             "\n\n(One app note, not from the user: Bots since you last looked: what your bots and helpers did outside their own notes since your last turn. "

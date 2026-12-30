@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset=utf-8><title>Checkout</title></head>
+<body><h1>Checkout</h1>
+<label for="name">Full name</label> <input id="name" required value="Omar D"><br>
+<label for="phone">Phone</label> <input id="phone" type="tel" value="+57 023 558 59"><br>
+<label for="zip">ZIP</label> <input id="zip" required><br>
+<label for="pagecard">Gift card number</label> <input id="pagecard" value="6011 0000 0000 0004"><br>
+<div id="frames"></div>
+<iframe id="ad" src="/decoy.html" width="300" height="40"></iframe>
+<script>
+// The card boxes come from another origin (the test passes it as ?pay=): cross-origin frames, like Braintree's.
+const pay = new URLSearchParams(location.search).get("pay");
+for (const k of ["number", "expirationDate", "cvv"]) {
+  const f = document.createElement("iframe");
+  f.src = pay + "/pay-frame.html?k=" + k; f.width = 300; f.height = 40; f.name = "braintree-hosted-field-" + k;
+  document.getElementById("frames").appendChild(f);
+}
+</script></body></html>

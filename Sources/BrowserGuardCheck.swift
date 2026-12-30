@@ -29,6 +29,35 @@ enum BrowserGuardCheck {
         expect(fixes.contains(["config", "set", "browser.headed", "false", "--force"]), "turns a headed browser setting back off")
         let good = "plugins:\n  enabled:\n    - one-browser-guard\nbrowser:\n  headed: false\n"
         expect(BrowserGuard.configFixes(good).isEmpty, "a guarded config is left alone")
+        // Dec 29 2026: browser.cdp_url went missing from his config (a check rewrote the file on Dec 27), so the
+        // engine's browser tools launched a blank browser the guard shut down, while the hidden one kept running.
+        let toHidden = ["config", "set", "browser.cdp_url", "http://localhost:9223", "--force"]
+        expect(
+            BrowserGuard.configFixes(good, keeperPort: 9223).contains(toHidden),
+            "a config that lost browser.cdp_url points the browser tools back at the hidden browser")
+        expect(
+            BrowserGuard.configFixes(good + "  cdp_url: http://localhost:9333\n", keeperPort: 9223).contains(toHidden),
+            "a cdp_url on another port is pointed back at the hidden browser's port")
+        expect(
+            BrowserGuard.configFixes(good + "  cdp_url: http://localhost:9223   # his Chrome\n", keeperPort: 9223).isEmpty,
+            "a cdp_url already at the hidden browser is left alone")
+        expect(BrowserGuard.configFixes(good, keeperPort: nil).isEmpty, "no hidden browser set up: cdp_url is left alone")
+        // The health check says so too, and puts it back while the browser runs, at most once a minute.
+        expect(
+            BrowserGuard.toolsProblem(config: good, port: 9223)?.contains("browser.cdp_url is missing") == true,
+            "--browser-check and --chrome-check say the browser tools lost the hidden browser")
+        expect(
+            BrowserGuard.toolsProblem(config: good + "  cdp_url: http://127.0.0.1:9223\n", port: 9223) == nil,
+            "127.0.0.1 and localhost are the same hidden browser")
+        BrowserGuard.lastToolsFix = Date()
+        expect(!BrowserGuard.keepTools(port: 9223, config: good), "not twice in the same minute")
+        expect(
+            !BrowserGuard.keepTools(port: 9223, config: good + "  cdp_url: http://localhost:9223\n", now: Date().addingTimeInterval(120)),
+            "nothing to put back when it's right")
+        BrowserGuard.lastToolsFix = nil
+        expect(
+            BrowserKeeper.checkoutRule.contains("online-checkout-saved-card") && BrowserKeeper.checkoutRule.contains("checkout_result"),
+            "every bot and helper is told the card-checkout recipe")
         expect(BrowserGuard.configFixes("plugins:\n  enabled: [one-browser-guard]\nbrowser:\n  headed: false\n").isEmpty, "inline lists are read too")
 
         // The plugin lands in the engine's home and the folder lock keeps the engine from changing it or the yes folder.

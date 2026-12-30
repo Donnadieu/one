@@ -3,6 +3,33 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## A helper's or bot's own brain: per conversation, never his main setting (0.9.205, Dec 29 2026)
+
+Dec 29: to run one legal-research helper on Fable 5.2, Iris changed One's main setting (config.yaml `model.default`),
+and every other conversation moved with it. Dec 28: a helper picked back up stayed on the brain it started on.
+
+**Picked:** a `Brain: Fable 5.2` part in a `[helper: …]` line (or "on Fable 5.2" as the job's first or last words), and
+a bot's `brain:` setting (`[edit-bot: …]`, its edit screen). Before every turn One puts only that conversation on it
+with Hermes's ACP `session/set_model` (which never persists), again in a new conversation after Stop and Keep going and
+after an engine restart. A brain his AI doesn't list, or one the engine refuses, is said once in plain words and the
+helper runs on his own. A helper with no brain of its own that is picked back up follows his current setting.
+**Rejected:** writing config.yaml for a helper (moves every conversation), a separate Hermes profile per brain (its
+own skills, memory and sign-ins), and a silent fallback when the brain isn't there.
+
+## A room's spending limit: the owner's own words, approved by a code only he sees (0.9.202, Dec 29 2026)
+
+Dec 28: Omar had to leave One to raise Co-Founder's daily spending limit from $0 to $500 (`caps.money_per_day_usd`).
+
+**Picked:** `Room limit <room> $<dollars> <how long>` (today, hours, days, until a date, or keep), typed or tapped in
+One's main chat or his paired phone chat, handled by One itself before any assistant turn (Hermes's
+`post_gateway_admission` hook on the phone). One asks back the room, old and new dollars and the end with a one-use
+code that only reaches his screen (the app bubble, or One's own Bot API message), saves that one line, and reads the
+saved value back from the file. Append-only audit. A timed change goes back to where the room started; a hand edit
+since is left alone. The assistant may only offer the line as a tap choice.
+**Rejected:** `/room-cap` (the gateway answers an unknown /command itself, so the phone never reached One), the code
+in the hook's reply (it would enter the engine's conversation), and letting the assistant edit `policy.yaml` after a
+yes in chat (an agent's account of a yes is not the owner's yes).
+
 ## A shared room's backup starts again from GitHub's latest, never a rebase (0.9.198, Dec 25 2026)
 
 Dec 25: One told Omar's phone "Co-Founder couldn't be backed up to GitHub: GitHub has newer changes from another

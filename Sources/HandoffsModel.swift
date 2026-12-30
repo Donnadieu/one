@@ -108,8 +108,10 @@ extension Model {
         guard !outbox.contains(.handoffs) else { return }
         enqueue(.handoffs)
     }
-    /// Her turn is starting: every handoff waiting for her is taken (marked acted, once) and her note is made.
-    /// nil when there's nothing left to act on or raise (a held sender's later ones stay flagged in her notes only).
+    /// Her turn is starting: every handoff waiting for her is taken (marked acted, once) and her note is made, for his
+    /// own main chat. What it acts on or raises is kept for the turn (`chiefTaken`: her cross-room notes skip their
+    /// lines, his phone gets them when he's away). nil when there's nothing left to act on or raise (a held sender's
+    /// later ones stay flagged in her notes only).
     func takeChiefHandoffs(now: Date = Date()) -> String? {
         var all = Handoffs.load()
         let picks = Handoffs.forChief(all, now: now)
@@ -122,7 +124,22 @@ extension Model {
             Helpers.log("handoff \(all[k].id) for \(assistantName): \(p.take)")
         }
         Handoffs.save(all, now: now)
-        return Handoffs.chiefNote(items.sorted { $0.0.made < $1.0.made }, user: userName)
+        let told = items.sorted { $0.0.made < $1.0.made }
+        chiefTaken = told.filter { $0.1 != .quiet }.map(\.0)
+        return Handoffs.chiefNote(told, user: userName, audience: .owner)
+    }
+
+    /// After her turn on them, away from the Mac: the phone chat he's in gets what was handed to her and what she did,
+    /// in one message (whole in his own chat, a headline in any other). At the Mac, nothing: the main chat has it.
+    func phoneChief(_ items: [Handoff], reply: String) {
+        guard !items.isEmpty, YesByPhone.reachable, YesByPhone.away() else { return }
+        let last = YesByPhone.lastOrigin.flatMap { $0.hasPrefix(Messenger.botChat + ":") ? $0 : nil }
+        let origin = last ?? Messenger.botChat + ":"
+        let audience = Handoffs.audience(origin, home: Messenger.envValue("TELEGRAM_HOME_CHANNEL"))
+        let parts = Choices.split(Helpers.strip(reply))
+        let text = Handoffs.phoneText(items, reply: parts.body, audience: audience, assistant: assistantName)
+        sendPhone(text, to: origin, choices: audience == .owner ? parts.choices : [])
+        Helpers.log("handoffs \(items.map(\.id).joined(separator: ",")) for \(assistantName): to the phone (\(audience))")
     }
 
     /// The main assistant by her name, or "chief of staff" (Omar, Dec 2 2026: "There's no bot called Iris").
@@ -136,37 +153,40 @@ extension Model {
         return !n.isEmpty && words.contains(n)
     }
     /// A handoff to the main assistant: kept whole, picked up at once, a flagged line with the whole job in her next note
-    /// and in her chat. A private room's bot: a headline only there (the job is in its own chat). Returns the sender's line.
+    /// and in his main chat, a private room's too (his own chat; Omar, Dec 29 2026). Her cross-room notes get a private
+    /// room's as a headline only. The same job again from the same sender within half an hour is the one already filed:
+    /// no second line, no second turn. Returns the sender's line.
     func handoffToChief(from h: Helper, job: String, due: Date?, now: Date) -> String {
         let priv = h.bot.map(Bots.isPrivate) ?? false
+        var all = Handoffs.load()
+        if let first = all.last(where: {
+            $0.toHelper == "main" && $0.failed == nil && $0.fromHelper == h.id.uuidString && Handoffs.same($0.job, job)
+                && now.timeIntervalSince($0.made) < Handoffs.loopWindow
+        }) {
+            Helpers.log("handoff from \(h.title) to \(assistantName): the same job as \(first.id) again; not filed twice")
+            return "Already with \(assistantName): you handed her this at \(Activity.time(first.made)). Nothing new went."
+        }
         var ho = Handoff(
             id: Handoffs.newID(), from: h.title, fromHelper: h.id.uuidString, fromRoom: h.bot?.room, fromPrivate: priv, to: assistantName,
             toHelper: "main", job: job, due: due, made: now)
         ho.picked = now
         let own = isChief(h.title)  // her own line to herself is never acted on: it would go round
         if own { ho.acted = now }
-        var all = Handoffs.load()
         all.append(ho)
         Handoffs.save(all, now: now)
-        if !own { wakeChief() }
-        if priv {
-            Activity.add(
-                [
-                    Activity.Line(
-                        at: now, who: "A private room's bot", room: Bots.roomShown(h.bot!), kind: "handoff",
-                        what: "⚑ handed you a job; it's in that bot's chat on the left (a private room: not shown here)", from: "said")
-                ], now: now)
-            enqueue(.line(bubble: nil, spoken: "A bot in a private room handed you something. It's in its chat on the left."))
-        } else {
-            Activity.add(
-                [
-                    Activity.Line(
-                        at: now, who: h.title, room: h.bot?.room, kind: "handoff", what: "⚑ handed you this; act on it or raise it: \(job)",
-                        from: "said",
-                        helper: h.id.uuidString)
-                ], now: now)
-            enqueue(.line(bubble: "**⚑ \(h.title) handed you this**\n\n\(job)", spoken: "\(h.title) handed you something."))
-        }
+        let what =
+            priv
+            ? "⚑ handed you a job; it's whole in the main chat (a private room: a headline anywhere else)"
+            : "⚑ handed you this; act on it or raise it: \(job)"
+        Activity.add(
+            [
+                Activity.Line(
+                    at: now, who: priv ? "A private room's bot" : h.title, room: priv ? Bots.roomShown(h.bot!) : h.bot?.room, kind: "handoff",
+                    what: what, from: "said", helper: priv ? nil : h.id.uuidString, hash: Handoffs.chiefHash(ho.id))
+            ], now: now)
+        let room = h.bot.map { " (\(Bots.roomShown($0))\(priv ? ", private" : ""))" } ?? ""
+        enqueue(.line(bubble: "**⚑ \(h.title)\(room) handed you this**\n\n\(job)", spoken: "\(h.title) handed you something."))
+        if !own { wakeChief() }  // after the flagged line: he sees the job, then her turn on it (never her answer first)
         Helpers.log("handoff \(ho.id): \(h.title) → \(assistantName)")
         return "Delivered to \(assistantName) at \(Activity.time(now)); it's flagged in the main chat."
     }

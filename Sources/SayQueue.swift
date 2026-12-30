@@ -102,8 +102,12 @@ extension Model {
             }
             outbox.removeAll { $0 == .handoffs }
             guard let note = takeChiefHandoffs() else { return }
+            let taken = chiefTaken
+            let before = bubbles.last?.id
             thinking = true
             await runTurn(Composed(display: "", engine: note, images: [], typed: ""), hidden: true)
+            let said = bubbles.last.flatMap { $0.id != before && !$0.fromMe ? $0.text : nil } ?? ""
+            phoneChief(taken, reply: said)  // away from the Mac: the job and what she did, on his phone
         case .helperNews(let first):
             // Helpers finishing close together get ONE quiet line from One itself (no extra turn for the assistant):
             // wait a moment for the others, then take every helper notice still waiting.

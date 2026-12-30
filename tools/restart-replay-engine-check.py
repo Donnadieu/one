@@ -19,6 +19,20 @@ import sys
 import time
 import types
 
+
+def scratch_home():
+    """HERMES_HOME, refused when it is One's real home or ~/.hermes: run by hand from a helper, this check would
+    write into Omar's own engine (Dec 27 2026: this file's test config replaced his config.yaml). tools/scratch-home-check.sh"""
+    h = os.path.realpath(os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes"))
+    real = {os.path.realpath(os.path.expanduser(p)) for p in ("~/Library/Application Support/One/hermes", "~/.hermes")}
+    if h in real:
+        print(f"refusing: HERMES_HOME is a real engine home ({h}). Run this check through its .sh, in CI.")
+        sys.exit(2)
+    return h
+
+
+scratch_home()
+
 sys.path.insert(0, ".")
 from hermes_cli import plugins as P  # noqa: E402
 import gateway.session_settlement_recovery as ssr  # noqa: E402

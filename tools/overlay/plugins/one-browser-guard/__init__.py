@@ -822,6 +822,8 @@ WORDS = _sibling("words", None)  # words.py: One's own buttons in place of scree
 ACTIVITY = _sibling("activity", None)  # activity.py: what a helper or bot did outside its notes (BotActivity.swift)
 ROUTINES = _sibling("routines", None)  # routines.py: a routine whose instructions start "Look only:" only looks
 LIMITS = _sibling("limits", None)  # limits.py: no sound unless asked; browser_cdp never on another's tab
+REPEATS = _sibling("repeats", None)  # repeats.py: a note on the 3rd identical step in a row in one turn
+HIDDEN = _sibling("hidden", None)  # hidden.py: browser_exec never starts a blank browser in place of the hidden one
 
 
 def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None, session_id: str = "", **kw: Any):
@@ -849,10 +851,11 @@ def on_pre_tool_call(tool_name: str = "", args: Optional[dict[str, Any]] = None,
     except Exception as e:  # never break a tool call because the look-only check itself failed
         log(f"look-only check error on {tool_name}: {e}")
     try:
-        stop = LIMITS.check(tool_name, args, session_id, kw.get("task_id") or session_id, log, split_segments, _tokens, _command_start) if LIMITS else None
+        stop = HIDDEN.check(tool_name, hermes_home(), log) if HIDDEN else None  # never a blank browser
+        stop = stop or (LIMITS.check(tool_name, args, session_id, kw.get("task_id") or session_id, log, split_segments, _tokens, _command_start) if LIMITS else None)
         if stop:
             return stop
-    except Exception as e:  # never break a tool call because a limit check itself failed
+    except Exception as e:  # never break a tool call because a limit or hidden-browser check itself failed
         log(f"limits check error on {tool_name}: {e}")
     try:
         hit = check_tool(tool_name, args)
@@ -876,7 +879,8 @@ on_pre_llm_call = LIMITS.heard if LIMITS else None
 
 
 def on_transform_tool_result(**kw: Any):
-    return WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
+    words = WORDS.on_transform_tool_result(log=log, **kw) if WORDS else None
+    return REPEATS.after(words, log=log, routine=ROUTINES.job_of if ROUTINES else None, **kw) if REPEATS else words
 
 
 on_post_tool_call = TABS.safely(TABS.after, log)

@@ -112,7 +112,9 @@ extension Model {
             // Started after the stops, so a helper sent in the same reply is never caught by "all".
             let routine = Helpers.isRoutine(typed) ? UUID() : nil  // a good morning or status report: one combined report later
             for j in jobs {
-                let id = spawnHelper(title: j.0, task: j.1, routine: routine, phone: phone)
+                let (task, brain) = HelperBrain.split(j.1)  // "Brain: Fable 5.2" (HelperBrain.swift)
+                let id = spawnHelper(title: j.0, task: task, routine: routine, phone: phone)
+                if let brain { update(id) { $0.brain = brain } }  // before its first turn: spawning waits for a conversation
                 heardBeforeSending(id, heard)  // their yes (BotYes.swift)
                 ScopeCheck.pending[id] = heard  // their exact ask, for the instruction check (ScopeCheck.swift)
             }

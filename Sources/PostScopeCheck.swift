@@ -140,5 +140,12 @@ extension HelperCheck {
             Helpers.read("[helper: Alex Starr breakdown | Look only: read https://x.com/ItsAlexStarr/status/\(alex) and report.]"), heard: first,
             now: now)
         check("a look-only job gets no reply note", !(look.jobs.first?.1 ?? "").contains("check its author handle"))
+        // A look-only job can't post: it keeps the links it reads and its "Look only:" start (Dec 30: the Alex Starr
+        // breakdown and Dec 29's Hannes reads lost their post link, and a cut job no longer started with "Look only:").
+        let read = m.scopePosting(
+            Helpers.read("[helper: Read a post | Look only: read https://x.com/someone/status/\(never), do not post, report back.]"), heard: phone,
+            now: now)
+        let r = read.jobs.first?.1 ?? ""
+        check("a look-only job keeps its link and its start", r.contains(never) && LookOnly.marked(r))
     }
 }

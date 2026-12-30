@@ -12,15 +12,12 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 QUICK=0; ONLY=""; prev=""
-for a in "$@"; do
-  [ "$a" = --quick ] && QUICK=1; [ "$prev" = --part ] && ONLY="$a"; prev="$a"
-done
+for a in "$@"; do [ "$a" = --quick ] && QUICK=1; [ "$prev" = --part ] && ONLY="$a"; prev="$a"; done
 # The parts CI runs side by side (.github/workflows/preflight.yml lists the same numbers in its matrix).
 PARTS=5
 case "$ONLY" in "" | [1-9]) ;; *) echo "--part takes 1..$PARTS"; exit 2 ;; esac
 [ -n "$ONLY" ] && [ "$ONLY" -gt $PARTS ] && { echo "--part takes 1..$PARTS"; exit 2; }
-# .noindex: Spotlight never lists the test copies as apps
-T="${TMPDIR:-/tmp}/one-preflight-$$.noindex"; mkdir -p "$T"; export T
+T="${TMPDIR:-/tmp}/one-preflight-$$.noindex"; mkdir -p "$T"; export T  # .noindex: Spotlight never lists the test copies as apps
 trap 'rm -rf "$T"; defaults delete ai.forjado.one.preflight >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-old >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-ghb >/dev/null 2>&1' EXIT
 APP=build/app.noindex/One.app; BIN="$APP/Contents/MacOS/One"
 pass=0; fail=0; PART=1
@@ -101,6 +98,7 @@ if mine; then
   RS_PID=$!
 fi
 
+part 1; later hb 150 tools/helper-brain-check.sh --no-build  # a helper's or bot's own brain (Dec 29), about 40 s, beside part 1
 part 1 "Bundle"
 check "version matches VERSION" bash -c "[ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $APP/Contents/Info.plist)\" = \"\$(tr -d '[:space:]' < VERSION)\" ]"
 check "Hermes version pinned" test -s "$APP/Contents/Resources/hermes-commit.txt"
@@ -574,6 +572,7 @@ part 3 "A real hidden Chrome keeps its sign-ins (it ran beside the checks above)
 check_later live "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)"
 grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
+part 1 "A helper's or bot's own brain (stand-in engine, no cost; it ran beside the checks above)"; check_later hb "a named brain runs on that conversation only, his setting unchanged; kept after Stop, Keep going and a restart; one he lacks said once; a bot's brain"
 part 3 "Omar's corrections replayed (stand-in engine, no cost; it ran beside the checks above)"
 check_later cc "a 24 s, 4-step main-chat turn ends in its own answer (no 'not processed', no canned line, no helper named from his words); the review's question shows once, Yes sends its helper, Not now holds 7 days"
 grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'

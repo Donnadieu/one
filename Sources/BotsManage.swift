@@ -22,6 +22,7 @@ struct BotEdit: Equatable {
     var add: [String] = []  // \"let it use email drafts\"
     var drop: [String] = []
     var checkIn: String?  // morning, incoming or asked
+    var brain: String?  // its own brain; "mine" (or "theirs", "default") = back to his setting (HelperBrain.swift)
     var isEmpty: Bool { name == nil && color == nil && job == nil && uses == nil && add.isEmpty && drop.isEmpty && checkIn == nil }
     /// What it may use after this edit: the new list (or the old one), less what's taken away, plus what's added.
     static func uses(_ now: [String], _ e: BotEdit) -> [String] {

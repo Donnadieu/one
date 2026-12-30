@@ -189,7 +189,7 @@ struct HelperConstellation: View {
                 let tag = HelperTag(
                     title: priv ? "Private · \(owner.map(Bots.roomShown) ?? "")" : h.title, line: words, look: look, warm: warm,
                     opened: opened, full: on, quiet: !sleeping && !priv && m.seemsStuck(h, now: now), by: priv ? nil : owner?.name,
-                    tint: owner.map { Bots.hex($0.color) })
+                    tint: owner.map { Bots.hex($0.color) }, brain: priv ? nil : HelperBrain.badge(h))
                 HelperMotion(calm: calm, quick: h.state == "working", seed: Double(i)) { t in
                     HelperFace(
                         state: state, t: calm ? 0.9 : HelperRings.orbTime(t, i), orb: spot.orb, gap: gap, opened: opened, tag: tag,
@@ -295,6 +295,7 @@ struct HelperTag: View {
     var quiet = false  // no progress for a while: its line goes a calm amber
     var by: String? = nil  // the bot that started it, in its colour (BotHelpers.swift)
     var tint: UInt32? = nil
+    var brain: String? = nil  // "on Fable 5.2": a brain of its own (HelperBrain.swift)
     var body: some View {
         VStack(spacing: 1) {
             if let by { Text(by).font(.system(size: look.line, weight: .medium)).foregroundStyle(Color(hex: tint ?? 0xF6B46E)) }
@@ -303,6 +304,7 @@ struct HelperTag: View {
             Text(RepoQueue.wraps(line) ? RepoQueue.keepTogether(line) : line).font(.system(size: look.line)).lineLimit(RepoQueue.wraps(line) ? 3 : 1)
                 .foregroundStyle(
                     warm ? Color(hex: 0xF6B46E, 0.8) : WorldLook.cream.opacity(opened ? 0.36 : 0.52))
+            if let brain { Text(brain).font(.system(size: look.line - 0.5)).foregroundStyle(WorldLook.cream.opacity(opened ? 0.3 : 0.42)) }
         }
         .lineLimit(1).truncationMode(.tail).multilineTextAlignment(.center)
         .padding(.horizontal, 7).padding(.vertical, 3)

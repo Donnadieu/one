@@ -100,7 +100,9 @@ extension Model {
         for s in tags.closes { if let miss = closeHelpers(named: s) { misses.append(miss) } }
         // "[tell-helper: Title | message]": passes a message into that helper's thread, just as typing in its orb
         // would. After the stops/closes, so a helper stopped or cleared in the same reply is never told anything.
-        for (name, msg) in tags.tells { if let miss = tellHelpers(named: name, message: msg, heard: heard) { misses.append(miss) } }
+        for (name, msg) in tags.tells {
+            if let miss = tellHelpers(named: name, message: msg, heard: heard, replyTo: phone ?? BotReply.app) { misses.append(miss) }
+        }
         // A helper line with a stopped helper's title picks that orb back up: never a second, dead orb.
         let (fresh, back) = HelperControl.revive(tags.jobs, among: helpers)
         for (id, job) in back { if let miss = resumeHelper(id, extra: job) { misses.append(miss) } }
@@ -110,7 +112,9 @@ extension Model {
             // Started after the stops, so a helper sent in the same reply is never caught by "all".
             let routine = Helpers.isRoutine(typed) ? UUID() : nil  // a good morning or status report: one combined report later
             for j in jobs {
-                let id = spawnHelper(title: j.0, task: j.1, routine: routine, phone: phone)
+                let (task, brain) = HelperBrain.split(j.1)  // "Brain: Fable 5.2" (HelperBrain.swift)
+                let id = spawnHelper(title: j.0, task: task, routine: routine, phone: phone)
+                if let brain { update(id) { $0.brain = brain } }  // before its first turn: spawning waits for a conversation
                 heardBeforeSending(id, heard)  // their yes (BotYes.swift)
                 ScopeCheck.pending[id] = heard  // their exact ask, for the instruction check (ScopeCheck.swift)
             }

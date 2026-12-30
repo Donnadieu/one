@@ -268,6 +268,7 @@ extension Messenger {
         return nil
     }
     static func bot(_ method: String, _ body: [String: Any]) -> [String: Any]? {
+        if let standInBot { return standInBot(method, body) }
         guard let token = envValue(tokenKey), let u = URL(string: "https://api.telegram.org/bot\(token)/\(method)"),
             let d = try? JSONSerialization.data(withJSONObject: body)
         else { return nil }
@@ -288,17 +289,42 @@ extension Messenger {
     /// The hand-off link as one message with an "Open the page" button, to their home chat only. Its message id.
     static func sendLink(_ text: String, url: String) -> Int? {
         guard let chat = envValue("TELEGRAM_HOME_CHANNEL") else { return nil }
-        let r = bot("sendMessage", ["chat_id": chat, "text": text, "reply_markup": ["inline_keyboard": [[["text": "Open the page", "url": url]]]]])
+        let r = post(chat, text, markup: ["inline_keyboard": [[["text": "Open the page", "url": url]]]])
         return (r?["result"] as? [String: Any])?["message_id"] as? Int
     }
-    /// One plain message to their home chat (a budget warning, an account limit). Its message id.
+    /// One message to their home chat (a budget warning, an account limit). Its message id.
     @discardableResult static func tell(_ text: String) -> Int? {
         guard let chat = envValue("TELEGRAM_HOME_CHANNEL") else { return nil }
-        return ((bot("sendMessage", ["chat_id": chat, "text": text])?["result"] as? [String: Any])?["message_id"]) as? Int
+        return ((post(chat, text)?["result"] as? [String: Any])?["message_id"]) as? Int
+    }
+
+    /// Every message One sends the chat itself (PhoneMarkdown.swift, Dec 29 2026: these showed raw ** and > marks):
+    /// formatted, in parts that fit one message, the buttons under the last. A part the chat refuses to format goes
+    /// once more as plain text without the marks, so nothing is lost. The last part's answer, nil when one failed.
+    static func post(_ chat: String, _ text: String, markup: [String: Any]? = nil) -> [String: Any]? {
+        let parts = PhoneMarkdown.parts(text)
+        var last: [String: Any]?
+        for (k, part) in parts.enumerated() {
+            var body: [String: Any] = ["chat_id": chat, "text": PhoneMarkdown.html(part), "parse_mode": "HTML"]
+            if k == parts.count - 1, let markup { body["reply_markup"] = markup }
+            var reply = bot("sendMessage", body)
+            if let r = reply, r["ok"] as? Bool == false {
+                GatewayGuard.log(
+                    "phone chat: the chat refused a formatted message (\(r["description"] as? String ?? "no reason")); sent as plain text")
+                body["parse_mode"] = nil
+                body["text"] = String(PhoneMarkdown.plain(part).prefix(4096))
+                reply = bot("sendMessage", body)
+            }
+            guard reply?["ok"] as? Bool == true else { return nil }
+            last = reply
+        }
+        return last
     }
     /// Test copies: capture messages and media acknowledgements; never reach the real phone chat.
     nonisolated(unsafe) static var standIn: ((String, String, [String]) -> Void)?
     nonisolated(unsafe) static var standInFile: ((String, URL, String) -> [String: Any]?)?
+    /// Test copies: the chat API itself (method, request body) for checks that read exactly what goes out.
+    nonisolated(unsafe) static var standInBot: ((String, [String: Any]) -> [String: Any]?)?
 
     private static func upload(_ file: URL, chat: String, caption: String, method: String) -> [String: Any]? {
         if let standInFile { return standInFile(chat, file, method) }
@@ -337,13 +363,13 @@ extension Messenger {
                 s(origin, words, choices)
                 return true
             }
-            guard !Env.selfTest else { return false }
-            var body: [String: Any] = ["chat_id": chat, "text": String(words.prefix(4000))]
+            guard !Env.selfTest || standInBot != nil else { return false }
+            var markup: [String: Any]?
             if !choices.isEmpty {
                 let rows = stride(from: 0, to: choices.count, by: 2).map { k in choices[k..<min(k + 2, choices.count)].map { ["text": $0] } }
-                body["reply_markup"] = ["keyboard": rows, "one_time_keyboard": true, "resize_keyboard": true]
+                markup = ["keyboard": rows, "one_time_keyboard": true, "resize_keyboard": true]
             }
-            let reply = bot("sendMessage", body)
+            let reply = post(chat, words, markup: markup)
             return reply?["ok"] as? Bool == true && ((reply?["result"] as? [String: Any])?["message_id"] as? Int ?? 0) > 0
         }
         if prepared.missing {
@@ -354,7 +380,9 @@ extension Messenger {
             let method = PhoneFiles.method(file)
             guard
                 PhoneFiles.confirmed(
-                    upload(file, chat: chat, caption: prepared.text.components(separatedBy: "\n").first ?? "", method: method), chat: chat,
+                    upload(
+                        file, chat: chat, caption: PhoneMarkdown.plain(prepared.text.components(separatedBy: "\n").first ?? ""), method: method),
+                    chat: chat,
                     method: method)
             else {
                 _ = message("I couldn't confirm the file reached this chat. I haven't marked it delivered.")
@@ -367,6 +395,9 @@ extension Messenger {
     /// The same message once the link has ended (the button goes).
     static func editLink(_ id: Int, _ text: String) {
         guard let chat = envValue("TELEGRAM_HOME_CHANNEL") else { return }
-        _ = bot("editMessageText", ["chat_id": chat, "message_id": id, "text": text])
+        let body: [String: Any] = ["chat_id": chat, "message_id": id, "text": PhoneMarkdown.html(text), "parse_mode": "HTML"]
+        if let r = bot("editMessageText", body), r["ok"] as? Bool == false {
+            _ = bot("editMessageText", ["chat_id": chat, "message_id": id, "text": PhoneMarkdown.plain(text)])
+        }
     }
 }

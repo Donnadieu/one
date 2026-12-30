@@ -20,6 +20,7 @@ enum HelperTrail {
         var out = "# \(h.title)\n\nStarted: \(when)\n"
         if let sid = h.sid { out += "Conversation: \(sid)\n" }  // read back if it has to be brought back (RestartWait.swift)
         if let n = h.resumes, n > 0 { out += "Picked back up after a restart: \(n) time\(n == 1 ? "" : "s")\n" }
+        if let b = HelperBrain.recordLine(h) { out += b + "\n" }
         out += "\n## The job\n\n\(h.task)\n\n## Steps so far\n\n"
         let steps = h.trail ?? []
         out += steps.isEmpty ? "(none yet)\n" : steps.map { "- \($0)" }.joined(separator: "\n") + "\n"
@@ -157,6 +158,8 @@ enum HelperTrail {
             if !update, hs[k].busyTries == nil { hs[k].resumes = (hs[k].resumes ?? 0) + 1 }
             hs[k].state = "working"
             hs[k].line = "Picking up where it left off…"
+            hs[k].brainOn = nil  // its own brain again, or his setting now if it has none (HelperBrain.swift)
+            if HelperBrain.wanted(hs[k]) == nil { hs[k].followSetting = true }
             hs[k].restartNews = update ? toldUpdate(hs[k].title, for: reason) : told(hs[k].title)
             out.append((hs[k].id, prompt))
         }

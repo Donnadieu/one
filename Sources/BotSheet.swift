@@ -110,6 +110,7 @@ struct BotSheet: View {
     @State var job: String
     @State var uses: [String]
     @State var checkIn: String
+    @State var brain: String  // its own brain as named ("Fable 5.2"); "" = his setting (HelperBrain.swift)
     @State var extra = ""
     @State var adding = false
     @State var miss: String?
@@ -125,6 +126,7 @@ struct BotSheet: View {
         _job = State(initialValue: b.job)
         _uses = State(initialValue: b.uses)
         _checkIn = State(initialValue: b.checkIn)
+        _brain = State(initialValue: b.brain ?? "")
     }
 
     var mode: BotSheetAsk.Mode { m.botSheet?.mode ?? .about }
@@ -196,6 +198,7 @@ struct BotSheet: View {
                 row("Job") { field($job, "Its one job", lines: 2) }
                 row("May use") { useChips }
                 row("Checks in") { checkChips }
+                row("Brain") { brainChips }
                 row("Room") { Text("\(Bots.roomShown(b)) · can't be moved yet").foregroundStyle(WorldLook.cream.opacity(0.6)) }
                 if let miss { Text(miss).font(.system(size: 12)).foregroundStyle(Color(hex: 0xF6B46E)).padding(.top, 6) }
             } else {
@@ -208,6 +211,7 @@ struct BotSheet: View {
                     }
                 }
                 row("Checks in") { Text(Bots.checkWord(b.checkIn).capitalizingFirst) }
+                row("Brain") { Text(b.brain.map { HelperBrain.shown($0, model: nil) } ?? "Yours, as you set it") }
                 row("Routines") { routineList }
                 row("Memory") { memory }
                 row("Made") { Text(b.made.formatted(.dateTime.month(.abbreviated).day())) }
@@ -293,6 +297,25 @@ struct BotSheet: View {
                     .padding(.horizontal, 11).frame(height: 26).foregroundStyle(WorldLook.cream.opacity(0.6))
                     .overlay(Capsule().strokeBorder(WorldLook.cream.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                     .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Yours (his setting), or one of his AI's brains for every turn of its chat; his setting never changes.
+    var brainChips: some View {
+        let picks =
+            [("", "Yours")]
+            + (LookOnlyBrain.provider(m.providerRaw).map(HelperBrain.candidates) ?? []).prefix(5).map {
+                (HelperBrain.pretty($0), HelperBrain.pretty($0))
+            }
+        return ChipWrap(spacing: 8) {
+            ForEach(picks + (picks.contains { $0.0 == brain } ? [] : [(brain, brain)]), id: \.0) { k, label in
+                Button {
+                    brain = k
+                } label: {
+                    chip(label, on: brain == k)
                 }
                 .buttonStyle(.plain)
             }
@@ -421,6 +444,7 @@ struct BotSheet: View {
         job = b.job
         uses = b.uses
         checkIn = b.checkIn
+        brain = b.brain ?? ""
         miss = nil
     }
 
@@ -433,6 +457,7 @@ struct BotSheet: View {
         if !j.isEmpty && j != b.job { e.job = j }
         if uses != b.uses { e.uses = uses }
         if checkIn != b.checkIn { e.checkIn = checkIn }
+        if brain != (b.brain ?? "") { e.brain = brain.isEmpty ? "mine" : brain }
         if !e.isEmpty, let why = m.editBot(h.id, e) {
             miss = why
             return

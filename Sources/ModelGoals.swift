@@ -7,6 +7,15 @@ extension Model {
     /// status, pause and stop are answered here; a new goal and resume go on to the engine like any message.
     func send(_ text: String, toNova: Bool = false, hidden: Bool = false) async {
         if !hidden && repeatSend(text) { return }  // the same tap again while the first is on its way (SetupTaps.swift)
+        if !hidden && OwnerRoomControls.handles(text) {
+            if !toNova && openHelper != nil {
+                goalAnswer(text, "Ask me in our main chat to change a room rule. No room rule changed.", helper: openHelper)
+            } else {
+                let who = OwnerRoomControls.Principal(channel: "app", owner: "local-uid-\(getuid())", chat: "main", messageID: UUID().uuidString)
+                goalAnswer(text, OwnerRoomControls.take(text, from: who), helper: nil)
+            }
+            return
+        }
         if !hidden, let c = Goals.command(text), await goalTyped(c, text: text, helper: toNova ? nil : openHelper) { return }
         await sendNow(text, toNova: toNova, hidden: hidden)
     }

@@ -69,6 +69,7 @@ enum BotsCheck {
         BotOnboardingCheck.run(check)  // a new bot's soul leads into a short onboarding (BotOnboarding.swift)
         HandoffsCheck.run(check)  // a bot hands work to another bot and it arrives (Handoffs.swift)
         HandoffLoopsCheck.run(check)  // two bots' notes are held only when nothing moved (HandoffLoops.swift)
+        ChiefHandoffCheck.run(check)  // a private room's bot hands her a job: whole in his own chat, a headline elsewhere
         PresidentsCheck.run(check)  // each room's president has its own chat (Presidents.swift)
     }
 }

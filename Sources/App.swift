@@ -1,5 +1,4 @@
 // One — a one-button personal assistant. The face is this app; the engine is Hermes, run privately via ACP.
-// Setup is a conversation the assistant leads. The user never sees a terminal.
 import Quartz
 import SwiftUI
 import AppKit
@@ -39,7 +38,7 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in exit(await UpdaterCheck.run()) }
             return
         }
-        if LocalModelsCheck.launch() || FollowUpCheck.launch() { return }
+        if LocalModelsCheck.launch() || FollowUpCheck.launch() || OwnerRoomControlsCheck.launch() { return }
         if CommandLine.arguments.contains("--test-helper-done") {
             TestWorld.enter()  // throwaway Hermes home and brain; run from a copy with its own settings (tools/helper-done-check.sh)
             Task { @MainActor in exit(await HelperDoneCheck.run()) }
@@ -166,6 +165,13 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
             }
             print(out.joined(separator: "\n"))
             exit(0)
+        }
+        OwnerRoomCapServer.shared.start()
+        Task { @MainActor in
+            while true {
+                if OneRole.mayRun("owner cap expiry") { OwnerRoomControls.restoreExpired() }
+                try? await Task.sleep(for: .seconds(60))
+            }
         }
         BrowserKeeper.loop()  // the hidden browser kept up, and "use my Chrome" asked from a chat
         History.loop()  // hourly instant copies of the brain and the nightly locked copy (History.swift, Offsite.swift)

@@ -2,11 +2,6 @@
 . "$(dirname "$0")/ci-only.sh"  # tests run in CI only, never on the person's Mac
 # One preflight: must pass before every release.
 #   tools/preflight.sh           quick checks (about 1 minute, no login, no network except the updater check)
-#   (a fresh engine install into an empty folder needs a machine with no One on it: that is
-#    .github/workflows/fresh-install.yml, not a flag here)
-#   tools/preflight.sh --ci      accepted and ignored. It used to skip the checks that need One's
-#                                installed engine, but every venue passed it, so those checks ran
-#                                nowhere: they live in .github/workflows/fresh-install.yml now.
 #   tools/preflight.sh --quick   skip the slow helpers stress check
 #   tools/preflight.sh --part N  only the checks of part N (1..PARTS). CI runs every part side by side, each on its
 #                                own runner, so a pull request's check finishes in under 3 minutes (Omar, Dec 2
@@ -17,15 +12,12 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 QUICK=0; ONLY=""; prev=""
-for a in "$@"; do
-  [ "$a" = --quick ] && QUICK=1; [ "$prev" = --part ] && ONLY="$a"; prev="$a"
-done
+for a in "$@"; do [ "$a" = --quick ] && QUICK=1; [ "$prev" = --part ] && ONLY="$a"; prev="$a"; done
 # The parts CI runs side by side (.github/workflows/preflight.yml lists the same numbers in its matrix).
 PARTS=5
 case "$ONLY" in "" | [1-9]) ;; *) echo "--part takes 1..$PARTS"; exit 2 ;; esac
 [ -n "$ONLY" ] && [ "$ONLY" -gt $PARTS ] && { echo "--part takes 1..$PARTS"; exit 2; }
-# .noindex: Spotlight never lists the test copies as apps
-T="${TMPDIR:-/tmp}/one-preflight-$$.noindex"; mkdir -p "$T"; export T
+T="${TMPDIR:-/tmp}/one-preflight-$$.noindex"; mkdir -p "$T"; export T  # .noindex: Spotlight never lists the test copies as apps
 trap 'rm -rf "$T"; defaults delete ai.forjado.one.preflight >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-old >/dev/null 2>&1; defaults delete ai.forjado.one.preflight-ghb >/dev/null 2>&1' EXIT
 APP=build/app.noindex/One.app; BIN="$APP/Contents/MacOS/One"
 pass=0; fail=0; PART=1
@@ -106,6 +98,7 @@ if mine; then
   RS_PID=$!
 fi
 
+part 1; later hb 150 tools/helper-brain-check.sh --no-build  # a helper's or bot's own brain (Dec 29), about 40 s, beside part 1
 part 1 "Bundle"
 check "version matches VERSION" bash -c "[ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $APP/Contents/Info.plist)\" = \"\$(tr -d '[:space:]' < VERSION)\" ]"
 check "Hermes version pinned" test -s "$APP/Contents/Resources/hermes-commit.txt"
@@ -174,6 +167,9 @@ part 3 "Guards (enforced in code)"
 mkdir -p "$T/g/support" "$T/g/cloud"
 check "shared rooms, experimental connections, friction log, rooms carry no third-party kit (a new co-founder room is a normal room; an older one is untouched)" bash -c "ONE_SUPPORT_DIR=$T/g/support ONE_CLOUD_DIR=$T/g/cloud $TBIN --test-guards | tee $T/g/out.txt | grep -q '^guards ok'"
 grep "✗" "$T/g/out.txt" 2>/dev/null | sed 's/^/    /'
+mkdir -p "$T/owner-cap"
+check "a room's daily spending limit, owner only (app and phone): exact room, dollars and end asked back; nothing saved without their own approval; wrong room, replay and stranger refused; saved value read back; a timed change goes back" bash -c "ONE_SUPPORT_DIR=$T/owner-cap $TBIN --test-owner-room-controls | tee $T/owner-cap/out.txt | grep -q '^owner-room-controls app ok'"
+grep "✗" "$T/owner-cap/out.txt" 2>/dev/null | sed 's/^/    /'
 mkdir -p "$T/lg"
 check "shortcut guard: a link to itself, to its own folder and a file pointing at itself are removed and logged (3 lines); links elsewhere stay" bash -c "ONE_SUPPORT_DIR=$T/lg $TBIN --test-link-guard | tee $T/lg/out.txt | grep -q '^link guard ok'"
 grep "✗" "$T/lg/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -319,11 +315,11 @@ mkdir -p "$T/ml"
 check "each AI's Smartest/Balanced/Fastest are its newest models, none retired; a retired saved choice or routine pin moves to the maker's replacement" bash -c "ONE_SUPPORT_DIR=$T/ml $TBIN --test-model-lineup | tee $T/ml/out.txt | grep -q '^model lineup ok'"
 grep -q "^model lineup ok" "$T/ml/out.txt" 2>/dev/null || grep "✗" "$T/ml/out.txt" 2>/dev/null | sed 's/^/    /'
 
-part 3 "Blocked on a step only you can do: ask, never substitute"
+part 5 "Blocked on a step only you can do: ask, never substitute"
 mkdir -p "$T/bl"; check "a code box beats a passive captcha badge (Greenhouse's 8 boxes, Dec 8); a captcha on screen is still a robot check (real headless Chrome); one ask per site from a helper or routine, held while unanswered (Dec 18: localitybiz hourly, Amex 10 codes)" bash -c "/usr/bin/python3 tools/handoff-probe-check.py && /usr/bin/python3 tools/ask-hold-check.py"
+part 3
 check "rule in SOUL and every helper turn (first, follow-up, picked back up); One spots a robot check, asks Can I show you the window?, turns that helper orange, shows nothing by itself" bash -c "ONE_SUPPORT_DIR=$T/bl $TBIN --test-blocked | tee $T/bl/out.txt | grep -q '^blocked ok'"
 grep "✗" "$T/bl/out.txt" 2>/dev/null | sed 's/^/    /'
-
 part 2 "The Mac stays awake while One works, and sleeps as usual after"
 mkdir -p "$T/ka" "$T/ka2"
 check "a fake helper holds one plain-words no-idle-sleep assertion (screen can still sleep), more work renames it, 300 flips leak nothing, done lets go; SOUL and every prompt say lid open = keeps going" bash -c "ONE_SUPPORT_DIR=$T/ka $TBIN --test-keep-awake | tee $T/ka/out.txt | grep -q '^keep awake ok'"
@@ -340,6 +336,8 @@ grep "✗" "$T/keeper.txt" 2>/dev/null | sed 's/^/    /'
 check "phone messages sent while One was off: the last 2 hours answered, older ones listed in one note and never acted on" /usr/bin/python3 tools/missed-messages-check.py
 check "phone setup by code (Connections › Phone, Hermes's own routes): the code, then saved for whoever scanned it with their chat as home; a phone chat already set up is never replaced or asked about; no token or id printed; Hermes's helper restart never run" /usr/bin/python3 tools/phone-setup-check.py
 check "helper lines in a phone-chat reply (engine): handed to One once, saved as written (never a receipt), never shown (a receipt on the way out), the same cut as One's chat, never One's own chat or helpers; every phone turn carries the helper news; a reply that promises a job with no line gets one silent correction turn, and a note only if that fails (the Nov 17 and Nov 28 replies)" /usr/bin/python3 tools/phone-tags-check.py
+check "room spending limit from the phone (engine plugin): the owner's own chat goes to One before any agent turn, with its message id; strangers, groups, bots and other chats can't; the assistant is told to offer it, never to edit a policy" /usr/bin/python3 tools/owner-room-controls-check.py
+check "owner-cap phone edge bundled" test -f "$APP/Contents/Resources/one-phone-tags/owner_room_control.py"
 check "choices in a Telegram reply (engine plugin): One's own cut, tap buttons under the reply, a tap is typing that answer once, old buttons stop, nobody else can tap, other chats untouched" /usr/bin/python3 tools/phone-choices-check.py
 check "a turn the engine's restart cut (engine plugin): One's line, never 'will not be run again'; a phone message kept on disk and sent again exactly once when Telegram is back (cut again: once more, then one plain line); stale or moved-on ones left alone; plain shutdown words on the phone" /usr/bin/python3 tools/restart-replay-plugin-check.py
 check "the restart-replay plugin bundled" test -f "$APP/Contents/Resources/one-restart-replay/__init__.py"
@@ -398,7 +396,7 @@ if mine; then
   kill $GWP 2>/dev/null
 fi
 
-part 3 "The hidden browser comes back with its saved sign-ins"
+part 4 "The hidden browser comes back with its saved sign-ins"
 mkdir -p "$T/br"
 check "same profile and port, hidden, never from a test copy; Claude sign-in read from its cookie; an expired Chrome connection raises one needs-you item and clears on reconnect" bash -c "ONE_SUPPORT_DIR=$T/br $TBIN --test-browser | tee $T/br/out.txt | grep -q '^browser ok'"
 grep "FAIL" "$T/br/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -522,7 +520,7 @@ check "the engine can't change the browser guard" bash -c "grep -F '(deny file-w
 rm -f "$SUP/guard/allow/preflight-probe.json"
 
 part 3 "No browser window without their yes"
-check "visible launches blocked (open -a, AppleScript, no --headless), logged, one window per yes" /usr/bin/python3 tools/browser-guard-check.py
+check "visible launches blocked, logged, one window per yes; browser_exec never on a blank browser; a card reaches payment frames, the order's result is read" bash -c "/usr/bin/python3 tools/browser-guard-check.py && /usr/bin/python3 tools/checkout-check.py"
 check "a bot's or helper's routine edits, posts, messages, installs and room changes are noted; reading and its own scratch aren't" /usr/bin/python3 tools/activity-check.py
 check "no hand-made restart or reinstall of One while it's open or a routine is at work; One --update allowed" /usr/bin/python3 tools/restart-guard-check.py
 # The real engine LOADS the browser guard: .github/workflows/fresh-install.yml (tools/browser-guard-engine-check.sh).
@@ -574,6 +572,7 @@ part 3 "A real hidden Chrome keeps its sign-ins (it ran beside the checks above)
 check_later live "a real hidden Chrome keeps its X and Google sign-ins through a copy of their Chrome and a restart (Nov 20: v10 rows)"
 grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
+part 1 "A helper's or bot's own brain (stand-in engine, no cost; it ran beside the checks above)"; check_later hb "a named brain runs on that conversation only, his setting unchanged; kept after Stop, Keep going and a restart; one he lacks said once; a bot's brain"
 part 3 "Omar's corrections replayed (stand-in engine, no cost; it ran beside the checks above)"
 check_later cc "a 24 s, 4-step main-chat turn ends in its own answer (no 'not processed', no canned line, no helper named from his words); the review's question shows once, Yes sends its helper, Not now holds 7 days"
 grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'

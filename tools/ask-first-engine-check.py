@@ -3,7 +3,18 @@ as One's Env.swift sets it for every engine it starts."""
 import os
 import sys
 
-with open(os.path.join(os.environ["HERMES_HOME"], "config.yaml"), "w") as f:
+def scratch_home():
+    """HERMES_HOME, refused when it is One's real home or ~/.hermes: run by hand from a helper, this check would
+    write into Omar's own engine (Dec 27 2026: this file's test config replaced his config.yaml). tools/scratch-home-check.sh"""
+    h = os.path.realpath(os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes"))
+    real = {os.path.realpath(os.path.expanduser(p)) for p in ("~/Library/Application Support/One/hermes", "~/.hermes")}
+    if h in real:
+        print(f"refusing: HERMES_HOME is a real engine home ({h}). Run this check through its .sh, in CI.")
+        sys.exit(2)
+    return h
+
+
+with open(os.path.join(scratch_home(), "config.yaml"), "w") as f:
     # What One wrote into Omar's Hermes on Dec 5 (#211): the run must not ask even with these left in place.
     f.write("plugins:\n  enabled:\n    - one-browser-guard\napprovals:\n  mode: smart\n  cron_mode: deny\n"
             "  smart_policy: ESCALATE (never APPROVE) any command that deletes, merges, publishes or installs.\n")

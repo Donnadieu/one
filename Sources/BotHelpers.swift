@@ -139,7 +139,9 @@ extension Model {
                 continue
             }
             BotHelpers.noteStart(id, now: now)
-            spawnHelper(title: title, task: task, owner: h)
+            let (job, brain) = HelperBrain.split(task)  // "Brain: Fable 5.2" (HelperBrain.swift)
+            let new = spawnHelper(title: title, task: job, owner: h)
+            if let brain { update(new) { $0.brain = brain } }
             said.append(BotHelpers.started(title))
             var l =
                 priv

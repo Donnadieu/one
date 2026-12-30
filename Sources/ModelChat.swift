@@ -323,7 +323,8 @@ extension Model {
         }
         if !stop.hasPrefix("error") { botHelperFinished(id) }  // a bot's own helper: its result goes back to it (BotHelpers.swift)
         saveTrail(id)
-        phoneDone(id)  // sent from a phone chat: the result goes back there (PhoneTags.swift)
+        phoneDone(id)
+        botAnswered(id)  // phone helpers and relayed bot questions return to their original chat
         resumeInterrupted()  // pick up any helper a restart cut off that's still waiting
         let routine = helpers.first(where: { $0.id == id })?.routine
         if let b = routine {
@@ -338,7 +339,6 @@ extension Model {
             if routine != nil || stop.hasPrefix("error") { enqueue(.line(bubble: nil, spoken: line)) }
         }
     }
-
     func markConnected(_ id: String) {
         var c = connections.filter { !$0.isEmpty }
         if !c.contains(id) { c.append(id) }

@@ -96,7 +96,7 @@ enum PhoneTags {
 
     /// The note every phone-chat turn carries (the plugin adds it): how the helpers are doing.
     static func news(_ hs: [Helper], line: (Helper) -> String) -> String {
-        let shown = hs.filter { $0.stopping != true }.suffix(12)
+        let shown = hs.filter { $0.stopping != true && $0.bot.map(Bots.isPrivate) != true }.suffix(12)
         guard !shown.isEmpty else { return "" }
         var lines = ["Helpers right now (One keeps this up to date):"]
         for h in shown {
@@ -128,6 +128,7 @@ extension Model {
     func tendPhoneTags() {
         tendYesAnswers()  // his Yes / No taps on an ask sent to the phone (YesLink.swift)
         guard isReady, !paused else { return }  // helpers are back and the chat is open; Stop holds these too
+        tendBotReplies()
         for (url, r) in PhoneTags.pending() {
             try? FileManager.default.removeItem(at: url)
             guard let r else {
@@ -169,6 +170,63 @@ extension Model {
                     PhoneTags.log("file or result not confirmed in the phone chat; result not marked delivered")
                 }
                 self.writePhoneNews()
+            }
+        }
+    }
+
+    /// A relayed bot question has a receipt for this one turn, not a permanent phone owner like a helper.
+    /// Clear it before sending so a repeated completion cannot send the same answer again.
+    func botAnswered(_ id: UUID, failed: Bool = false, now: Date = Date()) {
+        guard let h = helpers.first(where: { $0.id == id }), h.bot != nil, let request = h.botReply else { return }
+        update(id) { $0.botReply = nil }
+        if request.expired(at: now) {
+            sendBotAnswer("\(h.title) didn't answer in time. Its later answer will stay in its own chat.", request: request)
+            return
+        }
+        if failed {
+            sendBotAnswer("\(h.title) couldn't answer this time. Ask it again when you're ready.", request: request)
+            return
+        }
+        if request.headline == true {  // a private room: that it answered, never what (RoomPrivacy.swift)
+            sendBotAnswer("\(h.title) answered. It's in its own chat, since its room is private.", request: request)
+            return
+        }
+        let parts = Choices.split(Helpers.strip(h.reply))
+        var body = parts.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if body.count > PhoneTags.maxResult {
+            body =
+                String(body.prefix(PhoneTags.maxResult)).trimmingCharacters(in: .whitespacesAndNewlines)
+                + "…\n\nThe whole answer is in the bot's chat on your Mac."
+        }
+        let asks = h.state == "needsYes"
+        let text = (asks ? "\(h.title) asks:" : "\(h.title) says:") + "\n\n" + (body.isEmpty ? "It had no answer." : body)
+        // One's own chat has no buttons for a bot's question: its answer is given in the bot's chat.
+        sendBotAnswer(text + (request.inApp && asks ? "\n\nAnswer it in its chat." : ""), request: request, choices: parts.choices)
+    }
+
+    /// Once a question has waited too long, tell its originating chat once. The bot may still work,
+    /// but its late answer stays in its own chat rather than being mistaken for a newer question.
+    func tendBotReplies(now: Date = Date()) {
+        for f in followUps where f.botReply?.expired(at: now) == true {
+            guard let request = f.botReply else { continue }
+            if let k = followUps.firstIndex(where: { $0.id == f.id }) { followUps[k].botReply = nil }
+            let title = helpers.first(where: { $0.id == f.helper })?.title ?? "The bot"
+            sendBotAnswer("\(title) didn't answer in time. Its later answer will stay in its own chat.", request: request)
+        }
+        for h in helpers where h.botReply?.expired(at: now) == true { botAnswered(h.id, now: now) }
+    }
+
+    /// The answer goes back where Iris was asked: Iris's chat in One, or the phone chat it came from.
+    func sendBotAnswer(_ text: String, request: BotReply, choices: [String] = []) {
+        if request.inApp {
+            enqueue(.line(bubble: text, spoken: ""))
+            return
+        }
+        Task.detached {
+            guard !Messenger.send(text, to: request.origin, choices: choices) else { return }
+            PhoneTags.log("couldn't deliver bot reply \(request.id) to its originating chat")
+            await MainActor.run {
+                self.enqueue(.line(bubble: "A bot's answer couldn't reach your phone. Open its chat on this Mac.", spoken: ""))
             }
         }
     }

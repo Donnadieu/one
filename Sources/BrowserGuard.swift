@@ -117,8 +117,9 @@ enum BrowserGuard {
         return nil
     }
 
-    /// What `hermes config set` must change so the guard is on and the browser tools stay hidden.
-    static func configFixes(_ config: String) -> [[String]] {
+    /// What `hermes config set` must change so the guard is on and the browser tools stay hidden, and (with the
+    /// hidden browser's port) so they use that signed-in browser instead of launching a blank one the guard shuts down.
+    static func configFixes(_ config: String, keeperPort: Int? = nil) -> [[String]] {
         var fixes: [[String]] = []
         let on = enabledPlugins(config)
         if !on.contains(plugin) {
@@ -131,7 +132,38 @@ enum BrowserGuard {
             fixes.append(["config", "set", "plugins.disabled", list, "--force"])
         }
         if headed(config)?.lowercased() != "false" { fixes.append(["config", "set", "browser.headed", "false", "--force"]) }
+        if let port = keeperPort, BrowserKeeper.port(fromConfig: config) != port {
+            fixes.append(["config", "set", "browser.cdp_url", "http://localhost:\(port)", "--force"])
+        }
         return fixes
+    }
+
+    /// What's wrong with where the engine's browser tools point, in plain words, or nil when they use the hidden browser
+    /// on `port` (Dec 29 2026: `browser.cdp_url` went missing and they launched a blank browser instead).
+    static func toolsProblem(config: String, port: Int) -> String? {
+        switch BrowserKeeper.port(fromConfig: config) {
+        case port: return nil
+        case nil:
+            return
+                "The browser tools aren't connected to the hidden browser on port \(port) (browser.cdp_url is missing). One puts it back by itself within a minute."
+        case let other?:
+            return "The browser tools point at port \(other), not the hidden browser on port \(port). One points them back by itself within a minute."
+        }
+    }
+
+    nonisolated(unsafe) static var lastToolsFix: Date?
+    /// The hidden browser's health check (BrowserKeeper.tend, every few seconds): `browser.cdp_url` that lost the hidden
+    /// browser is put back at once, not only at the next engine start. At most once a minute.
+    static func keepTools(port: Int, config: String, now: Date = Date()) -> Bool {
+        guard toolsProblem(config: config, port: port) != nil else { return false }
+        if let t = lastToolsFix, now.timeIntervalSince(t) < 60 { return false }
+        lastToolsFix = now
+        log("browser.cdp_url was missing or elsewhere; pointing the browser tools back at the hidden browser on \(port)")
+        Task.detached {
+            let (code, out) = await hermesRun(["config", "set", "browser.cdp_url", "http://localhost:\(port)", "--force"])
+            if code != 0 { log("couldn't set browser.cdp_url: \(out.suffix(200))") }
+        }
+        return true
     }
 
     /// Called before every engine start (`ensureEngine`).
@@ -139,7 +171,8 @@ enum BrowserGuard {
         let ok = installPlugin()
         let cfgFile = Env.hermesHome.appendingPathComponent("config.yaml")
         let cfg = (try? String(contentsOf: cfgFile, encoding: .utf8)) ?? ""
-        for f in configFixes(cfg) {
+        for f in configFixes(cfg, keeperPort: BrowserKeeper.plan?.port) {
+            if f[2] == "browser.cdp_url" { log("browser.cdp_url was missing or elsewhere; pointed back at the hidden browser") }
             let (code, out) = await hermesRun(f)
             if code != 0 { log("couldn't set \(f[2]): \(out.suffix(200))") }
         }

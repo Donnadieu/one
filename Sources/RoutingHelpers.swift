@@ -13,7 +13,8 @@ extension Model {
         let recipes = RoomPrivacy.recipesNote(rooms) + Souls.roomNote(rooms, key: sid)  // and the room AI's soul (Souls.swift)
         guard Routing.on, let r = RouteStore.route(task) else { return recipes }
         RouteStore.began(id, text: task, kind: title, route: r)
-        if let p = provider, let m = Router.model(r, provider: p, current: MeCard.currentModel()) {
+        let own = helpers.first { $0.id == id }.flatMap(HelperBrain.wanted) != nil  // its own brain: set before its turn
+        if !own, let p = provider, let m = Router.model(r, provider: p, current: MeCard.currentModel()) {
             let t0 = Date()
             let ok = await Engine.shared.setModel(sid, m)
             RouteStore.log("helper \"\(title)\": brain \(m) \(ok ? "set" : "not set, kept theirs") in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")

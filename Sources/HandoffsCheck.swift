@@ -320,10 +320,26 @@ enum HandoffsCheck {
         let secret = Handoff(
             id: "p1", from: "Money keeper", fromRoom: "Personal Room", fromPrivate: true, to: iris, toHelper: "main", job: "SECRET-JOB-77",
             made: now)
-        let pn = Handoffs.chiefNote([(secret, .act)], user: "Omar") ?? ""
+        let pn = Handoffs.chiefNote([(secret, .act)], user: "Omar", audience: .shared) ?? ""
         check(
-            "a private room's bot: a headline, never its job or name",
+            "a private room's bot, outside his own chat: a headline, never its job or name",
             pn.contains("private room") && !pn.contains("SECRET-JOB-77") && !pn.contains("Money keeper"))
+        let po = Handoffs.chiefNote([(secret, .act)], user: "Omar", audience: .owner) ?? ""
+        check("in his own chat: whole, to act on (Dec 29 2026)", po.contains("SECRET-JOB-77") && po.contains("Money keeper"))
+        let home = "8675309"
+        check(
+            "his own chats: One's main chat, his phone bot's home chat (named or not)",
+            [BotReply.app, Messenger.botChat + ":", Messenger.botChat + ":" + home].allSatisfy { Handoffs.audience($0, home: home) == .owner })
+        check(
+            "anything else is shared: another chat, another platform, no chat at all, no home set",
+            [Messenger.botChat + ":-100777", "slack:C024", "discord:" + home].allSatisfy { Handoffs.audience($0, home: home) == .shared }
+                && Handoffs.audience(nil, home: home) == .shared && Handoffs.audience(Messenger.botChat + ":" + home, home: nil) == .shared)
+        let away = Handoffs.phoneText([secret], reply: "On it, sent a helper.", audience: .shared, assistant: iris)
+        check(
+            "a shared phone chat hears only that something came, never her reply",
+            away.contains("private room") && !away.contains("SECRET-JOB-77") && !away.contains("Money keeper") && !away.contains("On it"))
+        let mine = Handoffs.phoneText([secret], reply: "On it, sent a helper.", audience: .owner, assistant: iris)
+        check("his own phone chat: the job and what she did", mine.contains("SECRET-JOB-77") && mine.contains("On it, sent a helper."))
         let five = (0..<5).map { k in
             Handoff(
                 id: "l\(k)", from: "GM VCFG", fromHelper: "g", to: iris, toHelper: "main", job: "job \(k)", made: now.addingTimeInterval(Double(k)))

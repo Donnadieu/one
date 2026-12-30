@@ -22,6 +22,12 @@ import Foundation
 // are never acted on; a sender past three in half an hour is raised once, then left flagged for her next turn. Two bots'
 // notes to each other are held only when nothing moved, a reviewer's tug of war goes to the owner, and twenty in an
 // hour is the ceiling (HandoffLoops.swift; Omar, Dec 10 2026: busy is not a loop).
+// A handoff to her is work, not news (Omar, Dec 29 2026: Pegasus, a Personal Room bot, asked her twice to fix the
+// browser so it could finish a purchase he had OK'd, and she only told him "something was handed to me"). In his own
+// chats (One's main chat, his own verified phone chat) every job is whole, a private room's too, and her turn acts on
+// it; anywhere else a private room's job is a headline (`Audience`). The same job again from the same sender within
+// half an hour is the same handoff: filed once, one line in his chat, one turn. Away from the Mac, his phone chat gets
+// the job and what she did in one message after her turn.
 // Hermes's own wake paths (a background job's result "re-entering" as a new turn, cron delivery, process notify) drain
 // only in its messaging and terminal gateways, never in the ACP adapter One runs, and only for jobs Hermes itself
 // started; a bot's handoff is a line One reads from the bot's reply. So this is One's line, with the same rule: a new
@@ -309,40 +315,95 @@ enum Handoffs {
         }
         return out
     }
-    /// Her note for a turn of her own: each handoff with the whole job (a private room's as a headline), what to do,
-    /// and the gate. nil when there's nothing to act on or raise. Its first words are what the stand-in engine
-    /// (tools/fake-engine.py) looks for.
-    static func chiefNote(_ items: [(Handoff, ChiefTake)], user: String) -> String? {
+    /// Where a handoff to her is read (Omar, Dec 29 2026: a private room's bot asked her to fix the browser so it could
+    /// finish a purchase he had OK'd; she got a headline, told him "something came" and did nothing, twice). His own
+    /// chats get every job whole: One's main chat on his Mac, and his own verified phone chat. Anywhere else (a shared
+    /// room or its chat, a group or another person's chat, a cross-room brief, another bot) a private room's job is a
+    /// headline.
+    enum Audience: Equatable { case owner, shared }
+    /// A chat by its origin: One's own chat (`BotReply.app`) and the phone bot's home chat (`home`; an empty chat id
+    /// means it, as in Messenger.send) are his; any other chat, on any platform, is shared; none is shared too.
+    static func audience(_ origin: String?, home: String?) -> Audience {
+        guard let o = origin else { return .shared }
+        if o == BotReply.app { return .owner }
+        let p = o.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard p.first == Messenger.botChat else { return .shared }
+        let chat = p.count > 1 ? p[1].trimmingCharacters(in: .whitespaces) : ""
+        if chat.isEmpty { return .owner }
+        let h = home?.trimmingCharacters(in: .whitespaces) ?? ""
+        return !h.isEmpty && chat == h ? .owner : .shared
+    }
+    /// Her cross-room note's line for a handoff to her, told by her turn on it instead (BotActivity.swift).
+    static func chiefHash(_ id: String) -> String { "to-chief:" + id }
+    /// The same job again: the same words, whatever the spacing or case.
+    static func same(_ a: String, _ b: String) -> Bool {
+        func norm(_ s: String) -> String { s.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        return norm(a) == norm(b)
+    }
+    /// Who sent it and from where: "Pegasus (Personal Room, a private room)".
+    static func sender(_ h: Handoff) -> String {
+        guard let r = h.fromRoom, !r.isEmpty else { return h.from }
+        return "\(h.from) (\(r)\(h.fromPrivate ? ", a private room" : ""))"
+    }
+    /// Her note for a turn of her own: each handoff with the whole job, what to do, and the gate. In his own chat a
+    /// private room's job is whole too, with the rule for everywhere else; in a shared one it's a headline. nil when
+    /// there's nothing to act on or raise. Its first words are what the stand-in engine (tools/fake-engine.py) looks for.
+    static func chiefNote(_ items: [(Handoff, ChiefTake)], user: String, audience: Audience) -> String? {
         let who = user.isEmpty ? "them" : user
+        let own = audience == .owner
         let lines = items.compactMap { (h, take) -> String? in
             let at = Activity.time(h.made)
-            let room = h.fromPrivate ? "" : (h.fromRoom.map { " (\($0))" } ?? "")
+            let hidden = h.fromPrivate && !own
+            let room = hidden ? "" : (h.fromRoom.map { " (\($0))" } ?? "")
             switch take {
             case .quiet: return nil
             case .raise:
-                let name = h.fromPrivate ? "A bot in a private room" : h.from
+                let name = hidden ? "A bot in a private room" : h.from
                 return
                     "- Held: \(name)\(room) has handed you \(chiefCap + 1) things in half an hour, which looks like a loop. Don't act on its newest one (\(at)); tell \(who) in one line and ask what they want."
             case .act:
-                if h.fromPrivate {
+                if hidden {
                     return h.failed == nil
                         ? "- A bot in the private room \(h.fromRoom ?? "") handed you something at \(at); it's in that bot's chat on the left (a private room: not shown here). Tell \(who) in one line."
                         : "- A bot in the private room \(h.fromRoom ?? "") has a message that couldn't be delivered (\(at)). Tell \(who) in one line."
                 }
                 if let why = h.failed {
                     return
-                        "- From \(h.from)\(room) at \(at), for \(h.to), not delivered (\(why)): \(h.job)\n  Pass it on (a [tell-helper: …] line to the right helper or bot) or raise it."
+                        "- From \(sender(h)) at \(at), for \(h.to), not delivered (\(why)): \(h.job)\n  Pass it on (a [tell-helper: …] line to the right helper or bot) or raise it."
                 }
                 let due = h.due.map { " Due: \(Activity.time($0))." } ?? ""
-                return "- From \(h.from)\(room) at \(at): \(h.job)\(due)"
+                return "- From \(sender(h)) at \(at): \(h.job)\(due)"
             }
         }
         guard !lines.isEmpty else { return nil }
+        let priv =
+            own && items.contains { $0.0.fromPrivate && $0.1 == .act }
+            ? "One of these is from a private room: act on it here, in \(who)'s own chat, and keep its details out of shared rooms, shared-room chats, other bots and cross-room briefs (a headline there at most). A helper you send for it gets the whole job; a bot in another room gets only what it needs to do its part. "
+            : ""
         return "(One app note, not from the user: something was handed to you just now, and \(who) hasn't typed anything. "
             + "Act on each one in this turn: send the helper it asks for with a [helper: …] line, pass it on with a [tell-helper: …] line, "
-            + "or raise it with \(who) in one line. Anything that sends, posts, spends, deletes, merges or installs still waits for \(who)'s yes: "
-            + "ask, never do it. Don't hand it back to whoever sent it unless there's something new. Bots start their own helpers now, so this is for what they want you to decide. Say in one short line what you did; don't repeat the job.\n"
+            + "fix it yourself, or raise a real decision with \(who) in one line. Never just tell \(who) that something came. "
+            + "Anything that sends, posts, spends, deletes, merges or installs still waits for \(who)'s yes: "
+            + "ask, never do it. Don't hand it back to whoever sent it unless there's something new. Bots start their own helpers now, so this is for what they want you to decide. "
+            + priv + "Say in one short line what you did; don't repeat the job.\n"
             + lines.joined(separator: "\n") + ")"
+    }
+    /// His phone chat, when he's away from the Mac: what was handed to her and what she did with it, in one message.
+    /// His own chat gets each job whole; any other chat only that something came (never a private room's name, job
+    /// or her reply, which may hold it).
+    static func phoneText(_ items: [Handoff], reply: String, audience: Audience, assistant: String) -> String {
+        let me = assistant.isEmpty ? "Your assistant" : assistant
+        let said = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        if audience == .owner {
+            let jobs = items.map { "⚑ \(sender($0)) handed \(me) this at \(Activity.time($0.made)):\n\n\($0.job)" }
+            return jobs.joined(separator: "\n\n") + (said.isEmpty ? "" : "\n\n\(me): \(said)")
+        }
+        let heads = items.map { h in
+            h.fromPrivate
+                ? "A bot in a private room handed \(me) something at \(Activity.time(h.made)); it's in \(me)'s chat on your Mac."
+                : "\(h.from) handed \(me) something at \(Activity.time(h.made)); it's in \(me)'s chat on your Mac."
+        }
+        return heads.joined(separator: "\n")
     }
     /// Told to every bot on every turn (Bots.rules).
     static let rule =

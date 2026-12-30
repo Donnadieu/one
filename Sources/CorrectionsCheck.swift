@@ -62,132 +62,144 @@ extension HelperStress {
         m.helpers = []
         m.bubbles = []
         let fm = FileManager.default
+        // CI runs the two halves beside two parts (tools/preflight.sh): together they held part 3 past 3 minutes (Dec 30
+        // 2026, 140 s). Without ONE_CORRECTIONS_HALF, the whole list in one run (red-first, a local look).
+        let half = ProcessInfo.processInfo.environment["ONE_CORRECTIONS_HALF"] ?? ""
+        let t0All = Date()
+        if half != "2" {
+            // 2026-11-17 main-chat-answers
+            print("2026-11-17 main-chat-answers: a 24 s, 4-step turn in the main chat")
+            let t0 = Date()
+            await m.send("How is our YouTube channel doing? STRESSSLOWMAIN C1 steps=4 secs=24")
+            _ = await wait(60) { !m.thinking && m.bubbles.last.map { !$0.fromMe && $0.text.contains("ANSWER C1") } == true }
+            let took = Date().timeIntervalSince(t0)
+            let mine = m.bubbles.filter { !$0.fromMe }.map(\.text).joined(separator: "\n")
+            check("the turn ends in its own full answer (after \(Int(took)) s)", m.bubbles.last?.text.contains("ANSWER C1") == true)
+            check("never \"Your request was not processed\"", !mine.contains("not processed"))
+            check("never a canned \"free to talk\" line", !mine.lowercased().contains("free to talk") && !mine.contains("more than a conversation"))
+            check("no helper was sent for it (\(m.helpers.map(\.title)))", m.helpers.isEmpty)
+            check("and none named from the first words", !m.helpers.contains { $0.title.hasPrefix("How is our") })
+            let evs = events()
+            check(
+                "the engine's turn ran to its end, never cancelled",
+                evs.contains { $0.ev == "main-end" } && !evs.contains { $0.ev == "cancelled" && $0.job == "C1" })
 
-        // 2026-11-17 main-chat-answers
-        print("2026-11-17 main-chat-answers: a 24 s, 4-step turn in the main chat")
-        let t0 = Date()
-        await m.send("How is our YouTube channel doing? STRESSSLOWMAIN C1 steps=4 secs=24")
-        _ = await wait(60) { !m.thinking && m.bubbles.last.map { !$0.fromMe && $0.text.contains("ANSWER C1") } == true }
-        let took = Date().timeIntervalSince(t0)
-        let mine = m.bubbles.filter { !$0.fromMe }.map(\.text).joined(separator: "\n")
-        check("the turn ends in its own full answer (after \(Int(took)) s)", m.bubbles.last?.text.contains("ANSWER C1") == true)
-        check("never \"Your request was not processed\"", !mine.contains("not processed"))
-        check("never a canned \"free to talk\" line", !mine.lowercased().contains("free to talk") && !mine.contains("more than a conversation"))
-        check("no helper was sent for it (\(m.helpers.map(\.title)))", m.helpers.isEmpty)
-        check("and none named from the first words", !m.helpers.contains { $0.title.hasPrefix("How is our") })
-        let evs = events()
-        check(
-            "the engine's turn ran to its end, never cancelled",
-            evs.contains { $0.ev == "main-end" } && !evs.contains { $0.ev == "cancelled" && $0.job == "C1" })
+            // 2026-11-18 night-ask
+            print("2026-11-18 night-ask: last night's question in the chat")
+            m.helpers = []
+            try? fm.removeItem(at: ImproveAsk.file)
+            let cal = Calendar.current
+            let morning = cal.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+            let today = Improve.dayKey(morning)
+            let yesterday = Improve.dayKey(cal.date(byAdding: .day, value: -1, to: morning) ?? morning)
+            func review(_ date: String, _ ask: [String: Any]) {
+                try? fm.createDirectory(at: ImproveNight.reviewDir, withIntermediateDirectories: true)
+                let j: [String: Any] = ["date": date, "mode": "edit", "lessons": [], "ask": ask]
+                try? JSONSerialization.data(withJSONObject: j).write(to: ImproveNight.reviewFile(date))
+            }
+            review(
+                today,
+                [
+                    "key": "engine-restart-drops-answer", "text": "Should a helper make One keep your answer through a restart?",
+                    "title": "Keep answers on restart", "job": "STRESSJOB NA1 secs=1 Make One keep the person's answer through a restart.",
+                ])
+            let early = cal.date(bySettingHour: 6, minute: 30, second: 0, of: morning) ?? morning
+            m.tendNightAsk(now: early)
+            check("not before 7 AM", !m.bubbles.contains { $0.text.hasPrefix(Model.nightAskLead) })
+            m.tendNightAsk(now: morning)
+            m.tendNightAsk(now: morning.addingTimeInterval(60))
+            let shown = m.bubbles.filter { $0.text.hasPrefix(Model.nightAskLead) }
+            check(
+                "shown once in the chat, with Yes / Not now",
+                shown.count == 1 && Choices.split(shown[0].text).choices == [ImproveAsk.yes, ImproveAsk.no])
+            check(
+                "while it waits, a typed yes works too: the chat knows its helper line",
+                SessionNotes.main.contains("[helper: Keep answers on restart |"))
+            check("Yes is that ask's answer", m.nightAskPick(ImproveAsk.yes))
+            check(
+                "Yes sends a helper with the ask's own title",
+                m.helpers.contains { $0.title == "Keep answers on restart" && $0.task.contains("STRESSJOB NA1") })
+            check("the answer is kept (yes, from the chat)", ImproveAsk.all().last.map { $0.answer == "yes" && $0.via == "chat" } == true)
+            check(
+                "its buttons go, and it says what it did",
+                m.bubbles.last { $0.text.hasPrefix(Model.nightAskLead) }.map {
+                    Choices.split($0.text).choices.isEmpty && $0.text.contains("Sending a helper")
+                } == true)
+            check("the chat isn't told about it anymore", !SessionNotes.main.contains("Keep answers on restart"))
+            review(today, ["key": "engine-restart-drops-answer", "text": "Same thing, asked again?", "title": "Again", "job": "x"])
+            try? fm.removeItem(at: ImproveNight.reviewFile(yesterday))
+            m.tendNightAsk(now: morning.addingTimeInterval(120))
+            check("an answered topic is never asked again", !m.bubbles.contains { $0.text.contains("Same thing, asked again?") })
+            review(
+                yesterday,
+                [
+                    "key": "split-big-recipe", "text": "Can I split the One recipe so lessons fit?", "title": "Split One recipe",
+                    "job": "STRESSJOB NA2 secs=1",
+                ])
+            m.tendNightAsk(now: morning.addingTimeInterval(180))
+            check(
+                "the night before's ask still shows (any day of the week: the morning brief only runs Monday to Friday)",
+                m.bubbles.contains { $0.text.contains("Can I split the One recipe") })
+            check("Not now is that ask's answer", m.nightAskPick(ImproveAsk.no))
+            check("Not now sends nothing", !m.helpers.contains { $0.title == "Split One recipe" })
+            let list = ImproveAsk.all()
+            check("Not now holds the topic for 7 days", !ImproveAsk.allowed("split-big-recipe", list, now: morning.addingTimeInterval(6 * 86400)))
+            check("and lets it come back after", ImproveAsk.allowed("split-big-recipe", list, now: morning.addingTimeInterval(8 * 86400)))
+            check(
+                "the review is told every ask it made and the answer",
+                ImproveAsk.section().contains("engine-restart-drops-answer") && ImproveAsk.section().contains("not now"))
+            check("a tap on another reply's Yes is left alone", !m.nightAskPick(ImproveAsk.yes))
+            _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
 
-        // 2026-11-18 night-ask
-        print("2026-11-18 night-ask: last night's question in the chat")
-        m.helpers = []
-        try? fm.removeItem(at: ImproveAsk.file)
-        let cal = Calendar.current
-        let morning = cal.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
-        let today = Improve.dayKey(morning)
-        let yesterday = Improve.dayKey(cal.date(byAdding: .day, value: -1, to: morning) ?? morning)
-        func review(_ date: String, _ ask: [String: Any]) {
-            try? fm.createDirectory(at: ImproveNight.reviewDir, withIntermediateDirectories: true)
-            let j: [String: Any] = ["date": date, "mode": "edit", "lessons": [], "ask": ask]
-            try? JSONSerialization.data(withJSONObject: j).write(to: ImproveNight.reviewFile(date))
+            // 2026-12-03 ask-first
+            print("2026-12-03 ask-first: Dec 8 regression, Hermes approves everything; a helper's git reset --hard runs, no card")
+            await askFirstCheck(m)
+            // 2026-12-08 relayed-yes
+            print("2026-12-08 relayed-yes: his yes from the phone, passed on by Iris, lets the action happen")
+            await relayedYesCheck(m)
+            // 2026-12-13 look-only-brain
+            print("2026-12-13 look-only-brain: a look-only helper runs on a cheaper, faster brain of his own AI; the rest keep his")
+            await lookOnlyBrainCheck(m)
+            // 2026-12-16 final-answer-only
+            print("2026-12-16 final-answer-only: a helper's result is its final answer, never the notes it wrote before each step")
+            await finalAnswerCheck(m)
+            // 2026-12-03 process-exit-wake
+            print("2026-12-03 process-exit-wake: a helper woken by Hermes when its background build exits")
+            await helperWakeCheck(m)
+
+            // 2026-12-03 watch-and-tell
+            print("2026-12-03 watch-and-tell: a helper that watches through Hermes's /loop speaks once")
+            await helperWatchCheck(m)
+            print("   first half took \(Int(Date().timeIntervalSince(t0All))) s")
         }
-        review(
-            today,
-            [
-                "key": "engine-restart-drops-answer", "text": "Should a helper make One keep your answer through a restart?",
-                "title": "Keep answers on restart", "job": "STRESSJOB NA1 secs=1 Make One keep the person's answer through a restart.",
-            ])
-        let early = cal.date(bySettingHour: 6, minute: 30, second: 0, of: morning) ?? morning
-        m.tendNightAsk(now: early)
-        check("not before 7 AM", !m.bubbles.contains { $0.text.hasPrefix(Model.nightAskLead) })
-        m.tendNightAsk(now: morning)
-        m.tendNightAsk(now: morning.addingTimeInterval(60))
-        let shown = m.bubbles.filter { $0.text.hasPrefix(Model.nightAskLead) }
-        check(
-            "shown once in the chat, with Yes / Not now", shown.count == 1 && Choices.split(shown[0].text).choices == [ImproveAsk.yes, ImproveAsk.no])
-        check(
-            "while it waits, a typed yes works too: the chat knows its helper line", SessionNotes.main.contains("[helper: Keep answers on restart |"))
-        check("Yes is that ask's answer", m.nightAskPick(ImproveAsk.yes))
-        check(
-            "Yes sends a helper with the ask's own title",
-            m.helpers.contains { $0.title == "Keep answers on restart" && $0.task.contains("STRESSJOB NA1") })
-        check("the answer is kept (yes, from the chat)", ImproveAsk.all().last.map { $0.answer == "yes" && $0.via == "chat" } == true)
-        check(
-            "its buttons go, and it says what it did",
-            m.bubbles.last { $0.text.hasPrefix(Model.nightAskLead) }.map {
-                Choices.split($0.text).choices.isEmpty && $0.text.contains("Sending a helper")
-            } == true)
-        check("the chat isn't told about it anymore", !SessionNotes.main.contains("Keep answers on restart"))
-        review(today, ["key": "engine-restart-drops-answer", "text": "Same thing, asked again?", "title": "Again", "job": "x"])
-        try? fm.removeItem(at: ImproveNight.reviewFile(yesterday))
-        m.tendNightAsk(now: morning.addingTimeInterval(120))
-        check("an answered topic is never asked again", !m.bubbles.contains { $0.text.contains("Same thing, asked again?") })
-        review(
-            yesterday,
-            [
-                "key": "split-big-recipe", "text": "Can I split the One recipe so lessons fit?", "title": "Split One recipe",
-                "job": "STRESSJOB NA2 secs=1",
-            ])
-        m.tendNightAsk(now: morning.addingTimeInterval(180))
-        check(
-            "the night before's ask still shows (any day of the week: the morning brief only runs Monday to Friday)",
-            m.bubbles.contains { $0.text.contains("Can I split the One recipe") })
-        check("Not now is that ask's answer", m.nightAskPick(ImproveAsk.no))
-        check("Not now sends nothing", !m.helpers.contains { $0.title == "Split One recipe" })
-        let list = ImproveAsk.all()
-        check("Not now holds the topic for 7 days", !ImproveAsk.allowed("split-big-recipe", list, now: morning.addingTimeInterval(6 * 86400)))
-        check("and lets it come back after", ImproveAsk.allowed("split-big-recipe", list, now: morning.addingTimeInterval(8 * 86400)))
-        check(
-            "the review is told every ask it made and the answer",
-            ImproveAsk.section().contains("engine-restart-drops-answer") && ImproveAsk.section().contains("not now"))
-        check("a tap on another reply's Yes is left alone", !m.nightAskPick(ImproveAsk.yes))
-        _ = await wait(15) { m.helpers.allSatisfy { $0.state != "working" } }
+        if half != "1" {
+            let t0Second = Date()
+            // 2026-12-29 mac-ask-reaches-phone
+            print("2026-12-29 mac-ask-reaches-phone: a Mac helper's ask and result reach his phone chat too, settled on both")
+            await macAskPhoneCheck(m)
+            // 2026-12-29 promised-report
+            print("2026-12-29 promised-report: a helper that ends with \"I'll report once it finishes\" really reports")
+            await promisedReportCheck(m)
 
-        // 2026-12-03 ask-first
-        print("2026-12-03 ask-first: Dec 8 regression, Hermes approves everything; a helper's git reset --hard runs, no card")
-        await askFirstCheck(m)
-        // 2026-12-08 relayed-yes
-        print("2026-12-08 relayed-yes: his yes from the phone, passed on by Iris, lets the action happen")
-        await relayedYesCheck(m)
-        // 2026-12-13 look-only-brain
-        print("2026-12-13 look-only-brain: a look-only helper runs on a cheaper, faster brain of his own AI; the rest keep his")
-        await lookOnlyBrainCheck(m)
-        // 2026-12-16 final-answer-only
-        print("2026-12-16 final-answer-only: a helper's result is its final answer, never the notes it wrote before each step")
-        await finalAnswerCheck(m)
-        // 2026-12-03 process-exit-wake
-        print("2026-12-03 process-exit-wake: a helper woken by Hermes when its background build exits")
-        await helperWakeCheck(m)
+            // 2026-11-29 setup-taps
+            print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")
+            await setupTapsCheck(m)
 
-        // 2026-12-03 watch-and-tell
-        print("2026-12-03 watch-and-tell: a helper that watches through Hermes's /loop speaks once")
-        await helperWatchCheck(m)
-        // 2026-12-29 mac-ask-reaches-phone
-        print("2026-12-29 mac-ask-reaches-phone: a Mac helper's ask and result reach his phone chat too, settled on both")
-        await macAskPhoneCheck(m)
-        // 2026-12-29 promised-report
-        print("2026-12-29 promised-report: a helper that ends with \"I'll report once it finishes\" really reports")
-        await promisedReportCheck(m)
+            // 2026-12-03 handoff-wakes
+            print("2026-12-03 handoff-wakes: a bot hands the main assistant a job, and nobody types anything")
+            await handoffWakeCheck(m)
+            // 2026-12-15 bot-helpers
+            print("2026-12-15 bot-helpers: a bot starts its own helper, owned by it, with caps and the yes rule")
+            await botHelpersCheck(m)
+            // 2026-11-30 gmail-connect
+            print("2026-11-30 gmail-connect: each choice in Connections › Email goes its own way")
+            await gmailConnectCheck(m)
 
-        // 2026-11-29 setup-taps
-        print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")
-        await setupTapsCheck(m)
-
-        // 2026-12-03 handoff-wakes
-        print("2026-12-03 handoff-wakes: a bot hands the main assistant a job, and nobody types anything")
-        await handoffWakeCheck(m)
-        // 2026-12-15 bot-helpers
-        print("2026-12-15 bot-helpers: a bot starts its own helper, owned by it, with caps and the yes rule")
-        await botHelpersCheck(m)
-        // 2026-11-30 gmail-connect
-        print("2026-11-30 gmail-connect: each choice in Connections › Email goes its own way")
-        await gmailConnectCheck(m)
-
-        // 2026-12-02 honest-connect
-        print("2026-12-02 honest-connect: Connected only after a real check; Disconnect stays off")
-        await honestConnectCheck(m)
+            // 2026-12-02 honest-connect
+            print("2026-12-02 honest-connect: Connected only after a real check; Disconnect stays off")
+            await honestConnectCheck(m)
+            print("   second half took \(Int(Date().timeIntervalSince(t0Second))) s")
+        }
 
         print(fails == 0 ? "corrections ok" : "corrections failed: \(fails)")
         return fails == 0 ? 0 : 1

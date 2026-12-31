@@ -7,7 +7,7 @@ extension Model {
     /// Only then can a code ask, a robot check, a new file or a routine's report turn up any second.
     var tendingBusy: Bool {
         thinking || KeepAwake.routinesRunning > 0 || !humanSteps.isEmpty
-            || helpers.contains { $0.state == "working" || $0.state == "needsYes" || $0.resumeQueued == true }
+            || helpers.contains { ["working", "waiting", "needsYes"].contains($0.state) || $0.resumeQueued == true }
     }
 
     /// How long the loops sleep: quick while anything works, slow when One is open and idle (Ek, Nov 19 2026: "it

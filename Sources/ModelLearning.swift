@@ -273,6 +273,7 @@ extension Model {
         if await learnPick(c) { return }
         if nightAskPick(c) { return }  // the nightly review's Yes / Not now (ModelNightAsk.swift)
         if await tryAgainPick(c) { return }  // under a failed reply: Try again, Try at …, Switch AI (TryAgain.swift)
+        if await goalTapPick(c) { return }  // under a goal's end in a helper: Keep going / Stop here (HelperWait.swift)
         await send(c)
     }
 

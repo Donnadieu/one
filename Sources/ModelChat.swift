@@ -293,6 +293,7 @@ extension Model {
             // Orange until they open it, unless they're looking at it right now or it's part of a routine (reported in the chat).
             h.seen = self.openHelper == id || h.routine != nil
         }
+        if heldForWait(id, stop: stop) { return }  // a background job it started still runs: waiting, quiet (HelperWait.swift)
         if !stop.hasPrefix("error") { promisedLater(id) }  // "I'll report once it finishes": One makes it so (LaterPromise.swift)
         learnHelperFinished(id, stop: stop)
         if let h = helpers.first(where: { $0.id == id }), h.waiting { HelperSound.ring(needsYes: h.state == "needsYes") }  // with the orange pulse

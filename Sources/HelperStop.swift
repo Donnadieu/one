@@ -38,7 +38,7 @@ enum HelperStop {
     /// by name, one waiting for their yes counts too (it has to be stopped before it can come off the screen).
     static func match(_ name: String, in hs: [Helper]) -> [UUID] {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'“”‘’"))).lowercased()
-        let live = hs.enumerated().filter { $0.element.state == "working" || $0.element.resumeQueued == true }
+        let live = hs.enumerated().filter { ["working", "waiting"].contains($0.element.state) || $0.element.resumeQueued == true }
         if n == "all" { return live.map(\.element.id) }
         let same = hs.enumerated().filter { $0.element.title.lowercased() == n && HelperClose.busy($0.element) }
         let pick = same.max { a, b in
@@ -72,7 +72,7 @@ enum HelperStop {
     /// The word next to a helper's title in its card.
     static func word(_ h: Helper) -> String {
         switch h.state {
-        case "working": "working"
+        case "working", "waiting": h.state
         case "needsYes": "needs your yes"
         case "stopped" where h.restartWait != nil: "waiting for One to restart"
         case "stopped": h.resumeQueued == true || h.pausedForBudget == true || h.pausedForLimit == true ? "paused" : "stopped"

@@ -53,7 +53,7 @@ extension Model {
                 continue
             }
             switch h.state {
-            case "working":
+            case "working", "waiting":
                 if let n = h.restartNews {
                     lines.append("- \(h.title): still working. A restart cut it off and One picked it back up by itself; they were told: \"\(n)\"")
                     helpers[k].restartNews = nil

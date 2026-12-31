@@ -129,6 +129,7 @@ extension Model {
             h.line = parts.choices.isEmpty ? "Done · " + Helpers.summary(parts.body, 30) : "Needs your yes"
             h.seen = self.openHelper == id || h.routine != nil
         }
+        if heldForWait(id, woken: true) { return }  // still waiting on what it started: quiet (HelperWait.swift)
         if let h = helpers.first(where: { $0.id == id }) {
             let said = Choices.split(h.reply).body.trimmingCharacters(in: .whitespacesAndNewlines)
             if !said.isEmpty { update(id) { $0.log = Array((($0.log ?? []) + [said]).suffix($0.bot == nil ? 10_000 : 40)) } }

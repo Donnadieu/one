@@ -26,7 +26,9 @@ struct FloatOrbView: View {
     @ObservedObject var l = Listener.shared
     var body: some View {
         FloatingOrb(
-            state: l.listening ? .listening : (m.thinking || !m.isReady || m.helpers.contains { $0.state == "working" } ? .working : .idle), size: 72
+            state: l.listening
+                ? .listening : (m.thinking || !m.isReady || m.helpers.contains { ["working", "waiting"].contains($0.state) } ? .working : .idle),
+            size: 72
         )
         .opacity(m.isReady ? 1 : 0.6)  // getting ready: it can't be held to talk until One opens
         .frame(width: FloatUI.orbBox, height: FloatUI.orbBox)

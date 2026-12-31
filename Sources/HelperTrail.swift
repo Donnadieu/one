@@ -91,7 +91,7 @@ enum HelperTrail {
     @discardableResult
     static func stopByYou(_ h: inout Helper) -> Bool {
         // Waiting at the account's limit counts too: Stop always wins over the wait (Nov 10, Stop did nothing there).
-        guard h.state == "working" || h.state == "needsYes" || h.resumeQueued == true || h.pausedForLimit == true else { return false }
+        guard ["working", "waiting", "needsYes"].contains(h.state) || h.resumeQueued == true || h.pausedForLimit == true else { return false }
         let wasWorking = h.state == "working"
         Limit.clear(&h)
         h.state = "stopped"

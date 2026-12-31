@@ -18,7 +18,7 @@ enum HelperClose {
     /// Still busy: at work, waiting to pick back up, waiting for their yes, or stopped with programs that won't close.
     /// Never taken off the screen. One that's only closing its programs may go: the closing goes on without its orb.
     static func busy(_ h: Helper) -> Bool {
-        h.state == "working" || h.state == "needsYes" || h.resumeQueued == true || h.leftovers?.isEmpty == false
+        h.state == "working" || h.state == "waiting" || h.state == "needsYes" || h.resumeQueued == true || h.leftovers?.isEmpty == false
             || h.pausedForBudget == true || h.pausedForLimit == true
     }
 

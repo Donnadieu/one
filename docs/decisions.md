@@ -3,6 +3,19 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## The engine never borrows another program's login (0.9.208, Dec 31 2026)
+
+Dec 31 (#321): a friend's helper and Nightly review stopped on "⚠️ [Errno 1] Operation not permitted:
+'~/.claude/.credentials.lock'". Hermes adopts Claude Code's and the Codex CLI's logins by default and, to refresh one,
+locks a file next to it; the folder lock keeps ~/.claude and ~/.codex shut. Omar's own Nightly review hit it Oct 27.
+
+**Picked:** Hermes's own opt-out, `auth.adopt_external_logins: false`, set before every engine start and before One
+asks whether an AI is signed in (EngineLogins.swift). One signs in to its own account already; Hermes then drops the
+borrowed row. Any engine "Operation not permitted" / "Permission denied" reply reads as plain words naming the top
+folder and the Folders button, never "[Errno 1]" or a home path.
+**Rejected:** opening ~/.claude and ~/.codex in the folder lock (One would refresh, and so log out, another program's
+login), and patching Hermes's lock code (an overlay to keep alive on every pin bump for a setting Hermes already has).
+
 ## A helper's or bot's own brain: per conversation, never his main setting (0.9.205, Dec 29 2026)
 
 Dec 29: to run one legal-research helper on Fable 5.2, Iris changed One's main setting (config.yaml `model.default`),

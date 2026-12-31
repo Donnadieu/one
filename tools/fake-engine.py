@@ -13,7 +13,7 @@ model (`session/set_model` is logged as set-model; claude-haiku-4-5-20251001 is 
 runs a turn of its own on that conversation (a process exit, as Hermes 0.23 does). A `/loop` prompt is Hermes's recurring check: for a STRESSWATCH job it runs two checks of its own (the second ends
 with LOOP_COMPLETE); so does a loop set on a `STRESSPROMISE <id>` job's conversation (that job ends its turn with
 "I'll report once it finishes"). `STRESSCIWAIT <id> after=<n> notify=<0|1>` waits on a background CI watch (a real
-`sleep n` recorded in $HERMES_HOME/processes.json, see ci_wait); `STRESSGOALSELF <id>` ends with a [goal: …] line, and
+`sleep n` recorded in the test home's processes.json, see ci_wait); `STRESSGOALSELF <id>` ends with a [goal: …] line, and
 every `/goal` command is logged as goal-cmd. `STRESSCLOSE <title>` answers with
 a [close-helper: <title>] line, `STRESSDONE <title>` with a [done-helper: <title>] line. `STRESSQUOTED <a> <b>` answers with three helper lines quoting
 [close-helper: <a>], [stop-helper: all], [stop-helper: <b>] and [choices: …] inside their jobs. A message to the assistant containing `STRESSSPAWN <n> secs=<a,b,...>` answers with n helper lines, the
@@ -117,8 +117,12 @@ CI_CMD = "gh pr checks 322 -R Donnadieu/one --watch --interval 60"
 
 
 def processes(update):
-    """Hermes's checkpoint of running background processes ($HERMES_HOME/processes.json, process_registry_checkpoint.py)."""
-    path = os.path.join(os.environ.get("HERMES_HOME", os.getcwd()), "processes.json")
+    """Hermes's checkpoint of running background processes (<hermes home>/processes.json, process_registry_checkpoint.py)."""
+    # The test's own Hermes home (Env.hermesHome in a test = <support>/selftest-hermes), never a real one.
+    sup = os.environ.get("ONE_SUPPORT_DIR")
+    if not sup:
+        return
+    path = os.path.join(sup, "selftest-hermes", "processes.json")
     with log_lock:
         try:
             with open(path) as f:

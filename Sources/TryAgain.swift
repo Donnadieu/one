@@ -46,6 +46,7 @@ enum TryAgain {
             let at = tail.firstIndex(where: { k in
                 let p = para(k)
                 return starts.contains { p.hasPrefix($0) } || (p.hasPrefix("You've hit your") && p.contains("limit") && p.contains("resets"))
+                    || LockedPath.isEngineLine(p)  // "⚠️ [Errno 1] Operation not permitted: …" (#321)
             })
         else { return nil }
         // "Provider said:" follows the engine's copy ("Claude rate-limited every one of 3 attempts — …"): that goes too.
@@ -98,6 +99,7 @@ enum TryAgain {
     static func cause(_ detail: String) -> String {
         let t = detail.lowercased()
         if Limit.names(t) || t.contains("billing") || t.contains("credits exhausted") { return "your AI account hit its limit" }
+        if let folder = LockedPath.folder(detail) { return LockedPath.cause(folder) }
         if ["sign-in", "sign in", "api key", "unauthorized", "401", "credentials", "authentication"].contains(where: t.contains) {
             return "your AI turned down the sign-in"
         }
@@ -107,7 +109,8 @@ enum TryAgain {
     /// The plain line: what happened, and when the account opens again if that's known.
     static func line(_ f: Failure, helper: Bool, now: Date = Date()) -> String {
         let lead = (helper ? "This stopped: " : "That didn't go through: ") + cause(f.detail) + "."
-        return lead + (f.reset.map { " It opens again at \(Limit.time($0, now: now))." } ?? "")
+        let folders = LockedPath.folder(f.detail) == nil ? "" : LockedPath.hint
+        return lead + folders + (f.reset.map { " It opens again at \(Limit.time($0, now: now))." } ?? "")
     }
 
     /// What the chat shows: anything said before, the plain line, the taps.

@@ -492,6 +492,7 @@ final class SignIn: @unchecked Sendable {
     func cancel() { if let p = proc, p.isRunning { p.terminate() } }
 
     static func isSignedIn(_ p: Provider) async -> Bool {
+        await ExternalLogins.sync()  // a Claude Code or Codex login on this Mac isn't One's own (EngineLogins.swift)
         let (_, out) = await hermesRun(["auth", "status", p.hermesID], timeout: 60)
         return out.lowercased().contains(": logged in")
     }

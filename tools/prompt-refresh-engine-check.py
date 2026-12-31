@@ -52,5 +52,36 @@ from agent import prompt_refresh  # noqa: E402
 
 check("a continuing session adopts it on its next turn (agent/prompt_refresh.py)",
       prompt_refresh._applied_epoch({"model_config": "{}"}) < int(second.get("epoch") or 0))
+# Issue #321: Hermes borrowed Claude Code's login and locked ~/.claude/.credentials.lock to refresh it, which the folder
+# lock denies ("[Errno 1] Operation not permitted"). One's setting (EngineLogins.swift) must stop the borrowing on the
+# real engine. A stand-in Claude Code login in a scratch CLAUDE_CONFIG_DIR, read in a fresh process each time.
+print("No borrowed Claude Code login (#321): One's setting on the pinned engine")
+logins = open(os.path.join(os.environ["ONE_REPO"], "Sources/EngineLogins.swift")).read()
+key = re.search(r'static let key = "([^"]+)"', logins)
+key = key.group(1) if key else ""
+check(f"One's setting is Hermes's own ({key})", key == "auth.adopt_external_logins" and '"adopt_external_logins"' in open(
+    "agent/credential_sources.py").read())
+claude = os.path.join(os.environ["HERMES_HOME"], "..", "claude-code")
+os.makedirs(claude, exist_ok=True)
+with open(os.path.join(claude, ".credentials.json"), "w") as f:
+    json.dump({"claudeAiOauth": {"accessToken": "stand-in-access", "refreshToken": "stand-in-refresh", "expiresAt": 1}}, f)
+probe = ("import sys; sys.path.insert(0, '.'); from agent.anthropic_credentials import read_claude_code_credentials as r; "
+         "c = r() or {}; print('borrowed' if c.get('accessToken') == 'stand-in-access' else 'none')")
+
+
+def borrowed():
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=claude)
+    r = subprocess.run([sys.executable, "-I", "-c", probe], capture_output=True, text=True, timeout=120, env=env)
+    return (r.stdout.strip().splitlines() or [""])[-1], r.stderr[-300:]
+
+
+got, err = borrowed()
+check("before: the engine borrows a Claude Code login it finds (the #321 path)", got == "borrowed", (got, err))
+code, out = hermes("config", "set", key, "false")
+check(f"`config set {key} false` works", code == 0, out[-300:])
+check("and Hermes reads it as off, not the word \"false\"",
+      (load_config().get("auth") or {}).get("adopt_external_logins") is False, load_config().get("auth"))
+got, err = borrowed()
+check("after: the engine never reads it, so never locks a file in ~/.claude", got == "none", (got, err))
 print("prompt refresh engine ok" if fails == 0 else f"prompt refresh engine: {fails} failed")
 sys.exit(1 if fails else 0)

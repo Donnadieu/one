@@ -61,7 +61,7 @@ key = re.search(r'static let key = "([^"]+)"', logins)
 key = key.group(1) if key else ""
 check(f"One's setting is Hermes's own ({key})", key == "auth.adopt_external_logins" and '"adopt_external_logins"' in open(
     "agent/credential_sources.py").read())
-claude = os.path.join(os.environ["HERMES_HOME"], "..", "claude-code")
+claude = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude-code")  # the .sh's scratch folder
 os.makedirs(claude, exist_ok=True)
 with open(os.path.join(claude, ".credentials.json"), "w") as f:
     json.dump({"claudeAiOauth": {"accessToken": "stand-in-access", "refreshToken": "stand-in-refresh", "expiresAt": 1}}, f)

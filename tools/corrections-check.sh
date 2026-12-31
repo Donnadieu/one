@@ -18,7 +18,7 @@ defaults delete "$ID" >/dev/null 2>&1
 mkdir -p "$S/support"
 cp tools/fake-engine.py "$S/fake-engine.py"; chmod +x "$S/fake-engine.py"
 env -i GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" HOME="$HOME" USER="$USER" LOGNAME="${LOGNAME:-$USER}" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="${TMPDIR:-/tmp}" \
-  LANG="${LANG:-en_US.UTF-8}" ONE_SUPPORT_DIR="$S/support" ONE_TEST_ENGINE="$S/fake-engine.py" ONE_FAKE_ENGINE_LOG="$S/engine.jsonl" ONE_CORRECTIONS_HALF="$HALF" \
+  LANG="${LANG:-en_US.UTF-8}" ONE_SUPPORT_DIR="$S/support" ONE_TEST_ENGINE="$S/fake-engine.py" ONE_FAKE_ENGINE_LOG="$S/engine.jsonl" ONE_CORRECTIONS_HALF="$HALF" ONE_WAIT_GRACE_SECS=1.5 \
   perl -e "alarm 180; exec @ARGV" "$APP/Contents/MacOS/One" --test-helpers-stress corrections > "$S/out.txt" 2>"$S/err.txt"
 rc=$?
 cat "$S/out.txt"

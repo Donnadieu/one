@@ -574,7 +574,7 @@ check_later live "a real hidden Chrome keeps its X and Google sign-ins through a
 grep -E "✗|lost:" "$T/br/live.txt" 2>/dev/null | sed 's/^/    /'
 
 part 1 "A helper's or bot's own brain (stand-in engine, no cost; it ran beside the checks above)"; check_later hb "a named brain runs on that conversation only, his setting unchanged; kept after Stop, Keep going and a restart; one he lacks said once; a bot's brain"
-part 1 "Omar's corrections replayed, second half (stand-in engine, no cost; it ran beside the checks above)"; check_later cc2 "a Mac helper's ask and a promised report reach his phone, setup taps, a bot's handoff wakes her, a bot's own helpers, Gmail and honest connections"
+part 1 "Omar's corrections replayed, second half (stand-in engine, no cost; it ran beside the checks above)"; check_later cc2 "a Mac helper's ask and a promised report reach his phone, a waiting helper stays quiet, setup taps, a bot's handoff wakes her, a bot's own helpers, Gmail and honest connections"
 grep "✗" "$T/cc2.txt" 2>/dev/null | sed 's/^/    /'; grep -q "corrections-check ok" "$T/cc2.txt" 2>/dev/null || grep -q "✗" "$T/cc2.txt" 2>/dev/null || tail -12 "$T/cc2.txt" 2>/dev/null | sed 's/^/    /'
 part 3 "Omar's corrections replayed (stand-in engine, no cost; it ran beside the checks above)"
 check_later cc "a 24 s, 4-step main-chat turn ends in its own answer (no 'not processed', no canned line, no helper named from his words); the review's question shows once, Yes sends its helper, Not now holds 7 days"; grep "✗" "$T/cc.txt" 2>/dev/null | sed 's/^/    /'; grep -q "corrections-check ok" "$T/cc.txt" 2>/dev/null || grep -q "✗" "$T/cc.txt" 2>/dev/null || tail -12 "$T/cc.txt" 2>/dev/null | sed 's/^/    /'

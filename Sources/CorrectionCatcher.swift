@@ -95,14 +95,21 @@ enum CorrectionCatcher {
     static func title(_ key: String) -> String { causes.first { $0.key == key }?.title ?? otherTitle }
     static func again(_ words: String) -> Bool { words.range(of: againPattern, options: [.regularExpression, .caseInsensitive]) != nil }
 
-    /// The helper an assistant message was about: "↳ Helper sent: X", "Passed on to X", "[helper: X |", "[tell-helper: X |".
+    /// The helper an assistant message was about: "I sent a helper for X.", "Passed that on to X." (the phone's
+    /// receipts since Dec 31 2026), "↳ Helper sent: X", "Passed on to X", "[helper: X |", "[tell-helper: X |".
     static func helperNamed(in text: String) -> String? {
-        for p in [#"(?:Helper sent|Passed on to):\s*([^\n\]]+)"#, #"↳ Passed on to ([^\n\]]+)"#, #"\[(?:tell-)?helper:\s*([^|\]\n]+)\|"#] {
+        let patterns = [
+            #"(?:Helper sent|Passed on to):\s*([^\n\]]+)"#, #"↳ Passed on to ([^\n\]]+)"#, #"\[(?:tell-)?helper:\s*([^|\]\n]+)\|"#,
+            #"(?:I sent a helper for|Passed that on to) [^\n\]]+?\.(?:\s|$)"#,
+        ]
+        for p in patterns {
             if let r = text.range(of: p, options: .regularExpression) {
                 let m = String(text[r])
                 let name = m.replacingOccurrences(
-                    of: #"^.*?(?:Helper sent:|Passed on to:?|\[(?:tell-)?helper:)\s*"#, with: "", options: .regularExpression
+                    of: #"^.*?(?:Helper sent:|Passed on to:?|\[(?:tell-)?helper:|I sent a helper for|Passed that on to)\s*"#, with: "",
+                    options: .regularExpression
                 )
+                .replacingOccurrences(of: #"\.\s*$"#, with: "", options: .regularExpression)
                 .replacingOccurrences(of: "|", with: "").trimmingCharacters(in: .whitespaces)
                 if !name.isEmpty { return name }
             }

@@ -75,6 +75,8 @@ enum Env {
         // Hermes is the engine and approves everything; One is the layer that asks Omar, in plain words (Omar, Dec 8
         // 2026: dropping this on Dec 5, #211, put Hermes's raw approval prompts on his yes card, a regression).
         // Hermes's hardline floor (rm -rf /, etc.) still blocks under it. Checked by corrections: ask-first.
+        // Hermes 1.x's background helper (the gateway, where every chat runs) drops it at its start, so One also sets
+        // `approvals.mode: off` in the engine's settings (AskFirst.engineDefaults, Dec 31 2026).
         e["HERMES_YOLO_MODE"] = "1"  // regular people can't judge "script execution" prompts
         // The browser helper keeps its files in ~/.config by default, which the folder lock closes.
         e["BH_HOME"] = support.appendingPathComponent("browser").path

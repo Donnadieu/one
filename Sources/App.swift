@@ -109,7 +109,7 @@ final class OneDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if BlockedAskCheck.launch() || KeepAwakeCheck.launch() || ProgressCheck.launch() || ShelfSearchCheck.launch() || PanelRun.launch() { return }
-        if RoutineInboxCheck.launch() { return }  // in preflight
+        if RoutineInboxCheck.launch() || NoEngineTextCheck.launch() { return }  // in preflight
         if RoleCheck.launch() || OneLinkCheck.launch() { return }  // in preflight: a window runs nothing of its own (OneRole.swift)
         if SwitchAICheck.launch() || FolderApprovalCheck.launch() || HelperWorkCheck.launch() || GoalsCheck.launch() { return }  // in preflight
         if FrontPageCheck.launch() || ImproveCheck.launch() || ImproveNightCheck.launch() || AccountsCheck.launch() { return }  // in preflight

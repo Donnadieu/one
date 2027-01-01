@@ -101,6 +101,10 @@ jobs:
       - name: "Hermes approves everything, started the way One starts it: a helper's git reset --hard runs with nobody asked, routines too, the hardline floor still blocks"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/ask-first-engine-check.sh
+      - name: "No engine text on a new install: One's first start turns the engine's command check off and routine headers off; the real engine then asks the phone nothing about Dec 31's heredoc, still blocks rm -rf /, and a card that still comes is one plain sentence"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 3
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/no-engine-text-engine-check.sh fresh
       - name: "Hermes's own app and Webapp never start for One: none built, Webapp off, no start-at-login service, hermes acp opens no port"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ONE_SUPPORT_DIR="$RUNNER_TEMP/fresh" tools/hermes-ui-off-engine-check.sh
@@ -197,8 +201,13 @@ jobs:
         run: |
           APP=$(tools/test-copy.sh upgrade "$RUNNER_TEMP/app")
           cd "$RUNNER_TEMP/up"
+          echo "TBIN=$APP/Contents/MacOS/One" >> "$GITHUB_ENV"
           ONE_SUPPORT_DIR="$RUNNER_TEMP/up" perl -e 'alarm 1500; exec @ARGV' "$APP/Contents/MacOS/One" --engine-upgrade-test | tee up.txt
           grep -q "^engine upgrade ok" up.txt
+      - name: "No engine text on an install that updates: its settings from before (smart approvals, Dec 5's policy, wrapped reports) moved over at this One's first start, with nobody doing anything; then the same proof as a new install"
+        if: ${{ !cancelled() && steps.old.outcome == 'success' }}
+        timeout-minutes: 3
+        run: ONE_SUPPORT_DIR="$RUNNER_TEMP/up" tools/no-engine-text-engine-check.sh updated
       # The move's own lines show only the installer's steps; its full log says why a step failed (Dec 8 2026: 1.0's
       # move ended on "app products or command publication failed" with nothing else to go on).
       - name: Why the move failed (Hermes's installer log)

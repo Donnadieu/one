@@ -250,6 +250,7 @@ enum Messenger {
             let (code, out) = await hermesRun(f)
             if code != 0 { GatewayGuard.log("phone chat: couldn't set \(f[2]): \(out.suffix(200))") }
         }
+        await AskFirst.sync()  // the engine's command check off before the phone's helper starts (EngineAsks.swift)
     }
 }
 

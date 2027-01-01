@@ -3,6 +3,17 @@
 Design decisions that are easy to undo by accident. Newest first. Each says what was picked, what was rejected and
 the evidence.
 
+## Helper receipts stay One's own ↳ lines (0.9.210, Jan 1 2027)
+
+0.9.209 turned the phone chat's helper receipts into sentences ("I sent a helper for X.", "Passed that on to X.").
+Omar never asked for that: "The rule that I was suggesting was only supposed to apply to raw commands." Raw commands,
+code and approval cards never reach anyone; the receipts between Iris, helpers and bots were never part of it.
+
+**Picked:** the receipts exactly as before Dec 31 (`tags.receipts`): "↳ Helper sent: <title>", "↳ Passed on to <title>",
+"↳ Stopping <title>", "↳ Clearing <title>", one line each. The assistant still never writes one itself (`no_fake_receipts`).
+**Rejected:** plain-sentence receipts (0.9.209).
+**Guard.** `tools/no-engine-text-check.py` part 5 and `tools/phone-tags-check.py`.
+
 ## No engine text, on every install: the engine's command check off in its settings (0.9.209, Dec 31 2026)
 
 Dec 31: Omar's phone got Hermes's own card twice ("Hermes wants to run a command that needs your OK", "Why it was
@@ -15,8 +26,7 @@ install gets it on update and every new install has it from day one … without 
 **Picked:** Hermes's own settings, set before every engine start (`AskFirst.engineDefaults`): `approvals.mode: off`
 and `cron.wrap_response: false`. A new install gets them at its first start, an older one at its first start after
 the update. Under them a phone chat's card that still comes (the protected-file guard) is one plain sentence with
-Yes / No, its timeout one plain line, receipts plain sentences (one-phone-tags/plain_asks.py); One's chat the same
-(`AskFirst.line`).
+Yes / No, its timeout one plain line (one-phone-tags/plain_asks.py); One's chat the same (`AskFirst.line`).
 **Rejected:** putting YOLO back into the daemon's environment (Hermes strips it on purpose, on every start, and a pin
 bump can move where), and a change to Omar's config.yaml alone (every other install would keep the cards).
 **Guard.** `tools/no-engine-text-engine-check.sh fresh` and `updated` (fresh-install CI, both jobs), on the real

@@ -3,8 +3,10 @@ import Foundation
 // MARK: - No engine text, ever (Omar, Dec 31 2026)
 //
 // "No one using One, on … the phone chat or the Mac app, ever sees a raw engine approval card, code, command
-// text, 'Why it was flagged' text, '↳ Helper sent' lines, cron headers … or any other engine internals." And: "this
-// applies to every copy of One … every existing install gets it on update and every new install has it from day one."
+// text, 'Why it was flagged' text, … cron headers … or any other engine internals." (Jan 1 2027, Omar: that rule
+// is raw commands, code and approval cards only; One's "↳ Helper sent: …" receipts stay, tools/no-engine-text-check.py.)
+// And: "this applies to every copy of One … every existing install gets it on update and every new install has it
+// from day one."
 //
 // That Dec 31 an email clean-up's heredoc and a settings change each put Hermes's own card on his phone, with the whole
 // Python script in it, then "⌛ Approval timed out … raise approvals.timeout in config.yaml": One starts the engine with

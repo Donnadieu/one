@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 // MARK: - A helper waiting on a background job it started (Dec 31 2026)
 //
@@ -52,15 +53,36 @@ enum HelperWait {
     }
     static func save() { if let d = try? JSONEncoder().encode(held) { try? d.write(to: file, options: .atomic) } }
 
-    /// This conversation's background processes in Hermes's checkpoint that are still running.
-    static func running(_ sid: String, in file: URL = Env.hermesHome.appendingPathComponent("processes.json")) -> [Proc] {
+    /// This conversation's background processes in Hermes's checkpoint that are still running. `notified`: the ones whose
+    /// start asked for a notice, by the engine's own tool results (`notified(_:)`), when the checkpoint lags behind.
+    static func running(
+        _ sid: String, in file: URL = Env.hermesHome.appendingPathComponent("processes.json"), notified: Set<String> = []
+    ) -> [Proc] {
         guard let d = try? Data(contentsOf: file), let all = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return [] }
         return all.compactMap { e in
             guard (e["parent_session_id"] as? String) == sid || (e["owner_task_id"] as? String) == sid,
                 let pid = (e["pid"] as? NSNumber)?.int32Value, alive(pid)
             else { return nil }
-            return Proc(pid: pid, command: e["command"] as? String ?? "", notify: (e["notify_on_complete"] as? Bool) == true)
+            let asked = (e["notify_on_complete"] as? Bool) == true || notified.contains(e["session_id"] as? String ?? "")
+            return Proc(pid: pid, command: e["command"] as? String ?? "", notify: asked)
         }
+    }
+
+    /// The background processes this conversation started with a notice asked for, from the terminal tool's results in
+    /// the engine's history (read only). Hermes writes processes.json at the spawn and turns notify_on_complete on just
+    /// after with no new write (ProcessRegistry.arm_completion_notice), so the last process a turn starts reads false
+    /// there until something else rewrites it. Jan 1 2027, the real engine: a helper's `bash ci-watch.sh` wasn't a wait.
+    static func notified(_ sid: String, db: URL = Env.hermesHome.appendingPathComponent("state.db")) -> Set<String> {
+        guard !sid.isEmpty, let d = ReadOnlyDB(db.path) else { return [] }
+        var ids = Set<String>()
+        d.each("SELECT content FROM messages WHERE session_id = ? AND role = 'tool' AND content LIKE '%notify_on_complete%'", [sid]) { st in
+            guard let t = sqlite3_column_text(st, 0),
+                let j = (try? JSONSerialization.jsonObject(with: Data(String(cString: t).utf8))) as? [String: Any],
+                (j["notify_on_complete"] as? Bool) == true, let id = j["session_id"] as? String, id.hasPrefix("proc_")
+            else { return }
+            ids.insert(id)
+        }
+        return ids
     }
     static func alive(_ pid: Int32) -> Bool { pid > 1 && (kill(pid, 0) == 0 || errno == EPERM) }
 
@@ -113,7 +135,7 @@ extension Model {
         guard !stop.hasPrefix("error"), let h = helpers.first(where: { $0.id == id }), h.state == "done", let sid = h.sid,
             h.stoppedByYou != true, h.routine == nil, HelperWatch.parse(h.task) == nil
         else { return false }
-        let ps = HelperWait.running(sid)
+        let ps = HelperWait.running(sid, notified: HelperWait.notified(sid))
         let kept = HelperWait.held[id].map { $0.sid == sid ? $0.pids.filter(HelperWait.alive) : [] } ?? []
         // A long-running server it left on (no notice asked, nothing One can name, no promise) isn't a wait.
         let waits =

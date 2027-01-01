@@ -41,12 +41,13 @@ enum PromptRefresh {
         return out
     }
 
-    /// Before every engine start (`ensureEngine`).
+    /// Before every engine start (`ensureEngine`). Also: no borrowed Claude Code or Codex login (EngineLogins.swift, #321).
     static func sync() async {
         for f in configFixes(FrontPage.config()) {
             let (code, out) = await run(f)
             if code != 0 { BrowserGuard.log("compaction: couldn't set \(f[2]): \(out.suffix(200))") }
         }
+        await ExternalLogins.sync()
     }
 
     /// Writes SOUL.md; when it changed (and there was one before), asks every continuing chat to rebuild its prompt.

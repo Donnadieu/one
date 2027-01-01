@@ -356,6 +356,7 @@ enum BudgetCheck {
         check("the week line", WeekMeter(used: 62, reset: nil).words == "This week: 62% used")
 
         fails += await TryAgainCheck.run()  // a reply that didn't go through: the taps (TryAgain.swift)
+        fails += await LockedHomeCheck.run()  // a folder One may not open: plain words, no borrowed login (#321)
         print(fails == 0 ? "budgets ok" : "budgets: \(fails) failed")
         return fails == 0 ? 0 : 1
     }

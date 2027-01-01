@@ -449,6 +449,9 @@ the same change as the file.
 | StepPageCopy.swift | service | a hand-off window opens on the helper's very page, not on its address |
 | VoiceWave.swift | service | what the assistant's voice is doing at one moment, measured from the sound being played |
 | Pulse.swift | service | a heartbeat, so a crash leaves a trace even when no crash report is reachable |
+| MainWatch.swift | service | One's main thread stuck: the heartbeat asks it to answer each beat; stuck 3 minutes, One ends so the keeper opens it again and its helpers pick back up; the last answer is kept in `pulse.json` (`main`), and after an outage over 5 minutes with helpers waiting he gets one plain message (the app and his phone chat) |
+| MainWatchCheck.swift | check | part of `One --test-helpers` (preflight): a stuck main thread ends One after 3 minutes, never before; a command-line copy never takes the heartbeat; `One --help` prints and ends; a helper that never took a step picks back up; the one plain message after a long outage (Jan 1 2027) |
+| CommandHelp.swift | foundation | `One --help` / `-h`: the commands, printed, and One ends (it used to open a second One) |
 | WindowGuard.swift | service | a restored window frame that would push the top row off screen is corrected before the window is shown (the 0.9.74-and-restart regression) |
 | FolderApprovals.swift | service + ui | every NEW folder grant needs a yes in the conversation, never a silent default; the ledger and the card that asks |
 | PanelCenter.swift | state | one panel at a time: every panel opens through `Model.closeOtherPanels` |

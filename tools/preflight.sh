@@ -336,7 +336,7 @@ check "the keeper really opens One again after a failed start, waits longer each
 grep "✗" "$T/keeper.txt" 2>/dev/null | sed 's/^/    /'
 check "phone messages sent while One was off: the last 2 hours answered, older ones listed in one note and never acted on" /usr/bin/python3 tools/missed-messages-check.py
 check "phone setup by code (Connections › Phone, Hermes's own routes): the code, then saved for whoever scanned it with their chat as home; a phone chat already set up is never replaced or asked about; no token or id printed; Hermes's helper restart never run" /usr/bin/python3 tools/phone-setup-check.py
-check "helper lines in a phone-chat reply (engine): handed to One once, saved as written (never a receipt), never shown (a receipt on the way out), the same cut as One's chat, never One's own chat or helpers; every phone turn carries the helper news; a reply that promises a job with no line gets one silent correction turn, and a note only if that fails (the Nov 17 and Nov 28 replies)" /usr/bin/python3 tools/phone-tags-check.py
+check "helper lines in a phone-chat reply (engine): handed to One once, saved as written (never a receipt), never shown (a receipt on the way out), the same cut as One's chat, never One's own chat or helpers; every phone turn carries the helper news; a reply that promises a job with no line gets one silent correction turn, and a note only if that fails (the Nov 17 and Nov 28 replies); and no engine text on the phone (Dec 31 2026): an engine approval card is one plain sentence with Yes / No, its timeout one plain line, a routine report unwrapped yet still a past report, receipts plain sentences" bash -c "/usr/bin/python3 tools/phone-tags-check.py && /usr/bin/python3 tools/no-engine-text-check.py"
 check "room spending limit from the phone (engine plugin): the owner's own chat goes to One before any agent turn, with its message id; strangers, groups, bots and other chats can't; the assistant is told to offer it, never to edit a policy" /usr/bin/python3 tools/owner-room-controls-check.py
 check "owner-cap phone edge bundled" test -f "$APP/Contents/Resources/one-phone-tags/owner_room_control.py"
 check "choices in a Telegram reply (engine plugin): One's own cut, tap buttons under the reply, a tap is typing that answer once, old buttons stop, nobody else can tap, other chats untouched" /usr/bin/python3 tools/phone-choices-check.py
@@ -468,6 +468,7 @@ check "one panel at a time (Model state: every panel goes through closeOtherPane
 grep "✗" "$T/pn/out.txt" 2>/dev/null | sed 's/^/    /'
 . tools/preflight-connect.sh  # part 1 "Connect to my One": the owner and its windows (its own file: length)
 check "routine reports on Ready for you: one card per run with something to say, its plain name, none for empty runs, one Mac notification line, a private room's headline only, a bot's card opens its chat, answering continues from it" bash -c "mkdir -p $T/ri; ONE_SUPPORT_DIR=$T/ri $TBIN --test-routine-inbox > $T/ri/out.txt 2>&1; grep -q '^routine inbox ok' $T/ri/out.txt || { grep -E '✗|refusing' $T/ri/out.txt; tail -3 $T/ri/out.txt; exit 1; }"
+check "no engine text, every install (Dec 31 2026): a new install's and an updating install's engine settings both get the command check off and routine reports unwrapped, a second start changes nothing, an ask in One's chat is one plain sentence, never the command" bash -c "mkdir -p $T/net; ONE_SUPPORT_DIR=$T/net $TBIN --test-no-engine-text > $T/net/out.txt 2>&1; grep -q '^no engine text ok' $T/net/out.txt || { grep -E '✗|refusing' $T/net/out.txt; tail -3 $T/net/out.txt; exit 1; }"
 mkdir -p "$T/ss"
 check "Ready for you search: titles, the text inside a file, day grouping, the Older fold" bash -c "ONE_SUPPORT_DIR=$T/ss $TBIN --test-shelf-search | tee $T/ss/out.txt | grep -q '^ALL PASS'"
 grep "✗" "$T/ss/out.txt" 2>/dev/null | sed 's/^/    /'
@@ -524,8 +525,7 @@ part 3 "No browser window without their yes"
 check "visible launches blocked, logged, one window per yes; browser_exec never on a blank browser; a card reaches payment frames, the order's result is read" bash -c "/usr/bin/python3 tools/browser-guard-check.py && /usr/bin/python3 tools/checkout-check.py"
 check "a bot's or helper's routine edits, posts, messages, installs and room changes are noted; reading and its own scratch aren't" /usr/bin/python3 tools/activity-check.py
 check "no hand-made restart or reinstall of One while it's open or a routine is at work; One --update allowed" /usr/bin/python3 tools/restart-guard-check.py
-# The real engine LOADS the browser guard: .github/workflows/fresh-install.yml (tools/browser-guard-engine-check.sh).
-# Until PER-33 it was named only here, behind `[ $CI = 0 ]`, so it ran nowhere.
+# The real engine LOADS the browser guard: fresh-install.yml (tools/browser-guard-engine-check.sh); before PER-33, nowhere.
 
 part 3 "Updater"
 if mine; then

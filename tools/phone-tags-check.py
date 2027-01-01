@@ -106,7 +106,7 @@ print("1. the Nov 15 reply in the phone chat: a [helper: …] line over several 
 saved, out = turn(helper, tid="t1")
 check("the person gets the reply without the helper line, and a receipt for it",
       out == "I'm sending a helper to build it now. It runs until the channel is live and posting by itself.\n\n"
-             "↳ Helper sent: Science explainer channel")
+             "I sent a helper for Science explainer channel.")
 check("nothing of the job shows", "[helper" not in out and "Brand Account" not in out)
 check("the saved reply keeps its real helper line, and no receipt the assistant could copy",
       saved == helper and clean_save(saved))
@@ -127,7 +127,7 @@ clear()
 print("2. the Nov 15 tell: passed on to the helper, never shown")
 saved, out = turn(tell, tid="t2")
 check("the person sees only the confirmation", out.startswith("Sent to Science explainer channel.")
-      and "[tell-helper" not in out and "Wikimedia" not in out and "↳ Passed on to Science explainer channel" in out)
+      and "[tell-helper" not in out and "Wikimedia" not in out and "Passed that on to Science explainer channel." in out)
 check("the saved reply keeps its real tell line", "[tell-helper: Science explainer channel" in saved and clean_save(saved))
 check("and One gets the tell", len(handed()) == 1 and json.loads(handed()[0].read_text())["reply"] == tell)
 clear()
@@ -206,14 +206,14 @@ n = len(asked)
 saved, out = turn(succ, tid="t-ok")
 check("handed to One once", len(handed()) == 1)
 check(f"the person sees the receipts, not the lines ({out!r:.80})", "[helper" not in out and out.endswith(
-    "Sending them now, for real:\n\n↳ Helper sent: Rerun today's video\n↳ Helper sent: Updates wait for routines"))
+    "Sending them now, for real:\n\nI sent a helper for Rerun today's video, Updates wait for routines."))
 check("saved with both real lines, no receipts", saved == succ and clean_save(saved))
 check("no missing-line warning, and no correction turn", m.MISSING_SHOWN not in out and len(asked) == n)
 check("and it clears the earlier miss for that chat", "started NOTHING" not in m.pre_llm_call(platform="telegram")["context"])
 clear()
 with_choice = "On it.\n[helper: Hotels | Find a hotel in Quebec.]\n\n[choices: Cheap | Nice]"
 _, out = turn(with_choice, platform="whatsapp", tid="t-c")
-check(f"a receipt goes above a last choices line ({out!r})", out == "On it.\n\n↳ Helper sent: Hotels\n\n[choices: Cheap | Nice]")
+check(f"a receipt goes above a last choices line ({out!r})", out == "On it.\n\nI sent a helper for Hotels.\n\n[choices: Cheap | Nice]")
 clear()
 
 print("9. what isn't a promise is left alone (no correction turn either)")
@@ -247,7 +247,7 @@ for i, case in enumerate(json.loads((FIX / "nov28-missing.json").read_text())):
     check(f"{name}: and told what it promised, to answer with ONLY the line", "ONLY" in prompt and "[helper:" in prompt
           and "[tell-helper:" in prompt)
     check(f"{name}: the person never sees 'Nothing started'", m.MISSING_SHOWN not in out)
-    check(f"{name}: they see One's own receipt, once", out.count(case["receipt"]) == 1 and out.count("↳") == 1)
+    check(f"{name}: they see One's own receipt, once", out.count(case["receipt"]) == 1 and "↳" not in out)
     check(f"{name}: and no tag", "[helper" not in out and "[tell-helper" not in out)
     files = handed()
     rec = json.loads(files[0].read_text()) if files else {}
@@ -285,7 +285,7 @@ if install:
 check("installed once, however often it's called", getattr(gw._sanitize_gateway_final_response, "__wrapped__", None) is not None
       and getattr(gw._sanitize_gateway_final_response.__wrapped__, "__wrapped__", None) is None)
 check("a crash-left saved reply sent again later gets the same receipts",
-      sent(helper).endswith("↳ Helper sent: Science explainer channel") and "[helper" not in sent(helper))
+      sent(helper).endswith("I sent a helper for Science explainer channel.") and "[helper" not in sent(helper))
 
 print("13. Dec 7: the person's own last words in that chat go to One with the reply (their yes, their exact ask)")
 import sqlite3  # noqa: E402
@@ -343,7 +343,7 @@ said14 = ("You're right. I'm putting the approved launch back in motion with GM 
 agent._deliver_interim(said14, already_streamed=False, record=[said14])
 check("the mid-turn message reached the phone", len(sent14) == 1)
 check("without its helper line", bool(sent14) and "[tell-helper" not in sent14[0] and "GM VCFG |" not in sent14[0])
-check("with One's receipt in its place", bool(sent14) and "Passed on to GM VCFG" in sent14[0])
+check("with One's receipt in its place", bool(sent14) and "Passed that on to GM VCFG." in sent14[0])
 check("and the line went to One, once", len(handed()) == 1)
 agent._deliver_interim(said14, already_streamed=False, record=[said14])
 check("the same message again is not handed over twice", len(handed()) == 1)

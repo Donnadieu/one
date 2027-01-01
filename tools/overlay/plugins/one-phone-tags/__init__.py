@@ -1,10 +1,7 @@
 """One: helper lines in a phone-chat reply do what they do in One's own chat.
 
-Nov 15 2026, 8:45 PM: in the Telegram chat the assistant answered "I'm sending a helper to build it now" with a
-[helper: Science explainer channel | …] line, and later passed on a change with [tell-helper: …]. Nothing started.
-Those lines are read only by the Mac app (Helpers.read, Sources/HelperLines.swift), and a phone-chat reply never goes
-through the app: the engine's background helper (the gateway) sends it straight to the phone. Omar thought the job
-ran all night.
+Nov 15 2026: in the Telegram chat a [helper: Science explainer channel | …] line, and later a [tell-helper: …], started
+nothing (only the Mac app reads them, Sources/HelperLines.swift; the gateway sends a phone reply straight to the phone).
 
 This plugin sits on that road. For a reply in a phone chat (Telegram, WhatsApp, Signal, iMessage, SMS):
 
@@ -23,8 +20,7 @@ nothing started. The model never wrote the line (no hand-over logged, and each t
 one). The saved reply is the cut one, so every earlier success in the replayed chat read as a promise ending at "now:"
 with nothing after it, and the model copied that shape. So now:
 
-- the cut lines leave a receipt at the end of the reply ("↳ Helper sent: <title>", "↳ Passed on to …"): the person
-  sees what went to One, and the saved reply shows that a line was there;
+- the cut lines leave a plain receipt at the end of the reply ("I sent a helper for <title>.", "Passed that on to …");
 - a reply with no helper line that says a job is starting (``missing_line``) is logged loudly, the next turn in that
   chat is told nothing started (``one-phone/missing.json``, survives a restart), and when the reply plainly hangs (says
   it's sending a helper, ends at the colon, or writes a receipt itself) the person is told too;
@@ -89,6 +85,7 @@ from typing import Any, Optional
 from .tags import (  # noqa: F401
     ACTED, HIDDEN, MAX_CHOICES, RECEIPT, _title, heard_rows, hits, plain_line, receipts, shown, split_choices)
 from .owner_room_control import NOTE as CAP_NOTE, admitted_owner_cap
+from .plain_asks import install as install_plain_asks  # the engine's own approval cards and routine headers
 
 PHONE = {"telegram", "whatsapp", "signal", "imessage", "sms"}
 NEWS_FOR = 7 * 24 * 3600  # a status note older than this is One gone quiet: not passed on
@@ -524,6 +521,7 @@ def install_delivery() -> bool:
     the cut and the receipts reach the phone but never the saved chat. Only the gateway that is already running: never
     imported here (that starts a whole runtime; anywhere else the reply is cut and saved as before)."""
     from .tags import wrap_interim  # mid-turn messages too (Dec 28 2026): they never reach the step below
+    install_plain_asks()
     wrap_interim(sys.modules.get("agent.stream_delivery"), _cut_interim)
     gr = sys.modules.get("gateway.run")
     cur = getattr(gr, "_sanitize_gateway_final_response", None) if gr is not None else None
@@ -559,6 +557,7 @@ def news() -> str:
 
 def pre_llm_call(platform: Any = None, **_: Any) -> Optional[dict]:
     try:
+        install_plain_asks()  # every turn, routines' too (never raises): the engine's modules load as it goes
         p = _platform(platform)
         if p not in PHONE:
             return None

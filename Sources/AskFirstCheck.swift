@@ -88,10 +88,12 @@ extension HelperStress {
             "the engine starts approving everything (HERMES_YOLO_MODE=\(Env.vars()["HERMES_YOLO_MODE"] ?? "unset"))",
             Env.vars()["HERMES_YOLO_MODE"] == "1")
         let written = "approvals:\n  mode: smart\n  cron_mode: deny\n  smart_policy: The user is not a programmer.\n"
+        let settled = "approvals:\n  mode: \"off\"\ncron:\n  wrap_response: false\n"
         check(
             "One writes no approval policy into Hermes, and takes back the one it wrote (\(AskFirst.configFixes(written)))",
-            AskFirst.configFixes("approvals:\n  mode: manual\n").isEmpty
-                && AskFirst.configFixes(written) == [["config", "unset", "approvals.smart_policy"]])
+            AskFirst.configFixes(settled).isEmpty
+                && AskFirst.configFixes(written).first == ["config", "unset", "approvals.smart_policy"]
+                && AskFirst.configFixes(written).contains(["config", "set", "approvals.mode", "off"]))
         let declared = "mcp_servers:\n  openart:\n    url: https://mcp.openart.ai/mcp\n    cost_unit: credits\n    spend_limit: 2000\n"
         check(
             "One declares no OpenArt spend limit, and takes back the one it declared (\(SpendLimits.configFixes(declared)))",

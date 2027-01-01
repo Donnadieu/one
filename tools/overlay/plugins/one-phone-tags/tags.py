@@ -12,7 +12,7 @@ from typing import Optional
 
 ACTED = ["helper", "tell-helper", "stop-helper", "done-helper", "close-helper"]
 HIDDEN = ACTED + ["job-kind", "learned"]
-RECEIPT = "↳"
+RECEIPT = "↳"  # the old receipt mark (before Dec 31 2026): one the assistant copies is still taken off
 MAX_CHOICES = 4  # Choices.split keeps 4
 
 def _opens(c: str, i: int, open_: str) -> bool:
@@ -161,24 +161,25 @@ def plain_line(text: str) -> str:
 
 
 def receipts(text: str) -> list[str]:
-    """One short line per acted tag, added at the end of the reply: the person sees what went to One, and the saved
-    reply (replayed next turn) no longer reads as a promise that ends at a colon."""
-    out = []
-    for h in hits(text, ACTED):
-        name = _title(h["body"])
-        if not name:
-            continue
-        if h["tag"] == "helper":
-            line = f"{RECEIPT} Helper sent: {name}" if "|" in h["body"] else ""
-        elif h["tag"] == "tell-helper":
-            line = f"{RECEIPT} Passed on to {name}"
-        elif h["tag"] == "stop-helper":
-            line = f"{RECEIPT} Stopping {name}"
-        else:
-            line = f"{RECEIPT} Clearing {name}"
-        if line and line not in out:
-            out.append(line)
-    return out
+    """One short plain line for the acted tags, added at the end of the reply: the person sees what went to One, and
+    the saved reply (replayed next turn) no longer reads as a promise that ends at a colon. Plain words (Omar, Dec 31
+    2026: never a "↳ Helper sent: …" line); the same words as a reply that was only tags (``plain_line``)."""
+    hs = [h for h in hits(text, ACTED) if _title(h["body"])]
+
+    def names(*tags: str) -> list[str]:
+        return list(dict.fromkeys(_title(h["body"]) for h in hs if h["tag"] in tags and (h["tag"] != "helper" or "|" in h["body"])))
+
+    jobs, tells, stops, clears = names("helper"), names("tell-helper"), names("stop-helper"), names("done-helper", "close-helper")
+    parts = []
+    if jobs:
+        parts.append("I sent a helper for " + ", ".join(jobs) + ".")
+    if stops:
+        parts.append("Stopped " + ", ".join(stops) + ".")
+    if clears:
+        parts.append("Cleared " + ", ".join(clears) + ".")
+    if tells:
+        parts.append("Passed that on to " + ", ".join(tells) + ".")
+    return [" ".join(parts)] if parts else []
 
 
 def heard_rows(rows: list, n: int, text_of) -> list[dict]:

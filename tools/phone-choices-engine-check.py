@@ -304,7 +304,7 @@ async def main():
         clear_session_vars(tokens)
     check("the next turn in that chat is told", note is not None and "started NOTHING" in note["context"])
     out, _ = await deliver("Sending it now:\n[helper: Fix it | find the cause and fix it]", "t12", 13)
-    check("a reply with the line gets a receipt instead", out == "Sending it now:\n\n↳ Helper sent: Fix it")
+    check("a reply with the line gets a receipt instead", out == "Sending it now:\n\nI sent a helper for Fix it.")
     check("and the engine saves it with its real line, no receipt",
           saves[-1] == "Sending it now:\n[helper: Fix it | find the cause and fix it]")
     asked = []
@@ -312,7 +312,7 @@ async def main():
     out, _ = await deliver("Got it, the work step stays.\n\n↳ Passed on to Cal.com booking setup", "t13", 14)
     check("Nov 28: a hand-written receipt with no line gets one correction turn", len(asked) == 1)
     check("the person sees only the fixed reply, with One's receipt",
-          out == "Got it, the work step stays.\n\n↳ Passed on to Cal.com booking setup")
+          out == "Got it, the work step stays.\n\nPassed that on to Cal.com booking setup.")
     check("and the engine saves the real line, not the receipt", "[tell-helper: Cal.com booking setup | Keep the work step.]"
           in saves[-1] and "↳" not in saves[-1])
 

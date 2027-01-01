@@ -5,8 +5,9 @@ import Foundation
 // "Hermes initializes and we run it as, 'Hey, you approve everything.' The layer that sits on top is One. One is the
 // one that may handle and ask questions about destructive or dangerous commands."
 //
-// The engine runs with HERMES_YOLO_MODE (Env.swift), so Hermes's approval gate lets flagged commands through and
-// its hardline floor (rm -rf /, etc.) still blocks outright. A permission request that still reaches One (Hermes's
+// The engine runs with HERMES_YOLO_MODE (Env.swift) and, since Dec 31 2026, `approvals.mode: off` (engineDefaults
+// below: Hermes 1.x's background helper, where every chat now runs, drops YOLO), so Hermes's approval gate lets
+// flagged commands through and its hardline floor (rm -rf /, etc.) still blocks outright. A permission request that still reaches One (Hermes's
 // MCP spend limit, a file edit) is allowed here by One, never put on a yes card. One's own asks (sending, posting,
 // spending, deleting, merging, installing) are the assistant's, in plain words with tap answers (SOUL.md, Persona).
 //
@@ -22,10 +23,31 @@ enum AskFirst {
     static let no = "No"
     static let skip = "Skip"
 
-    /// `config` calls that take back the approval policy One wrote into Hermes on Dec 5 (#211); none when it's gone.
-    /// `approvals.mode: smart` and `cron_mode: deny` are Hermes's own defaults, and YOLO overrides both.
+    /// What One sets in the engine's settings, for every install (new ones at their first start, older ones at the
+    /// first start after the update). Dec 31 2026: Hermes 1.x runs every chat (One's own, the phone's, routines) inside
+    /// its background helper, which drops HERMES_YOLO_MODE at its start (gateway_runtime_start.DAEMON_STRIPPED_ENV),
+    /// so its command check was back on: the phone got "⌛ Approval timed out … script execution via heredoc" cards
+    /// with the whole script in them. Hermes's own switch for that check is `approvals.mode: off` (manual, smart,
+    /// off); its hardline floor and the person's own deny rules still block under it. Routine reports go out as
+    /// written, with no "Cronjob Response: … (job_id: …)" header or "To stop or manage this job…" footer
+    /// (`cron.wrap_response`); the phone plugin still marks them as reports (one-phone-tags/plain_asks.py).
+    /// One per line, read by tools/no-engine-text-engine-check.sh.
+    static let engineDefaults: [(key: String, value: String)] = [
+        ("approvals.mode", "off"),
+        ("cron.wrap_response", "false"),
+    ]
+
+    /// `config` calls that put One's engine settings in place (and take back the approval policy One wrote into
+    /// Hermes on Dec 5, #211); none when they're all there.
     static func configFixes(_ cfg: String) -> [[String]] {
-        FrontPage.value(["approvals", "smart_policy"], in: cfg) == nil ? [] : [["config", "unset", "approvals.smart_policy"]]
+        var fixes = FrontPage.value(["approvals", "smart_policy"], in: cfg) == nil ? [] : [["config", "unset", "approvals.smart_policy"]]
+        for d in engineDefaults {
+            let have = FrontPage.value(d.key.components(separatedBy: "."), in: cfg)?.lowercased()
+            // YAML reads a bare `off` as false, and Hermes takes either (approval/context._normalize_approval_mode).
+            if have == d.value || (d.value == "off" && have == "false") { continue }
+            fixes.append(["config", "set", d.key, d.value])
+        }
+        return fixes
     }
 
     /// Before every engine start (`ensureEngine`).
@@ -36,16 +58,32 @@ enum AskFirst {
         }
     }
 
-    /// A Hermes ask with no "allow" option in plain words (its title is "<description>: <command>"); rare.
+    /// A Hermes ask with no "allow" option, as one plain sentence (its title is "<description>: <command>"); rare.
+    /// Never the command, the pattern Hermes matched or "flagged" (Omar, Dec 31 2026: "no one using One ever sees a
+    /// raw engine approval card, code, command text"). The same words as the phone's (one-phone-tags/plain_asks.py).
     static func line(_ title: String, _ raw: [String: Any]) -> String {
         let desc = raw["description"] as? String ?? title
         if let r = desc.range(of: "One asks first: ") {
             let what = desc[r.upperBound...].components(separatedBy: ": <").first ?? ""
             return "Can I \(what.trimmingCharacters(in: .whitespaces))?"
         }
-        let cmd = (raw["command"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let why = desc.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "Can I run this? It \(why.isEmpty ? "was flagged" : "was flagged as: " + why)." + (cmd.isEmpty ? "" : "\n\(cmd.prefix(200))")
+        return "I'm about to \(purpose(desc + " " + (raw["command"] as? String ?? ""))). OK?"
+    }
+
+    /// What a step Hermes asks about does, in a person's words, from its description and command.
+    static func purpose(_ s: String) -> String {
+        let t = s.lowercased()
+        let words: [(String, String)] = [
+            ("payment card", "fill your saved card on a checkout page"),
+            ("reset --hard", "throw away unsaved changes in a project"),
+            ("force push", "overwrite work saved on GitHub"), ("push -f", "overwrite work saved on GitHub"),
+            ("push --force", "overwrite work saved on GitHub"),
+            ("delete", "delete files on your Mac"), ("rm -", "delete files on your Mac"), ("remov", "delete files on your Mac"),
+            ("kill", "stop a program running on your Mac"), ("install", "install something on your Mac"),
+            ("sudo", "change a system setting on your Mac"), ("config", "change a setting"),
+            ("heredoc", "run a small script on your Mac"), ("script", "run a small script on your Mac"),
+        ]
+        return words.first { t.contains($0.0) }?.1 ?? "do a step on your Mac"
     }
 
     /// Only Hermes's "once" and "deny", relabeled; "for this session" and "always" are never offered.

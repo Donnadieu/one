@@ -8,9 +8,6 @@ import os
 import sys
 import types
 
-WORLD = sys.argv[1]
-
-
 def scratch_home():
     """HERMES_HOME, refused when it is One's real home or ~/.hermes (tools/scratch-home-check.sh)."""
     h = os.path.realpath(os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes"))
@@ -22,6 +19,7 @@ def scratch_home():
 
 
 HOME = scratch_home()
+WORLD = sys.argv[1]  # after the guard: run bare, it refuses first (tools/scratch-home-check.sh)
 sys.path.insert(0, ".")
 fails = 0
 

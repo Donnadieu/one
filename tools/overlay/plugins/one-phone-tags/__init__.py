@@ -20,7 +20,8 @@ nothing started. The model never wrote the line (no hand-over logged, and each t
 one). The saved reply is the cut one, so every earlier success in the replayed chat read as a promise ending at "now:"
 with nothing after it, and the model copied that shape. So now:
 
-- the cut lines leave a plain receipt at the end of the reply ("I sent a helper for <title>.", "Passed that on to …");
+- the cut lines leave a receipt at the end of the reply ("↳ Helper sent: <title>", "↳ Passed on to …"): the person
+  sees what went to One, and the saved reply shows that a line was there;
 - a reply with no helper line that says a job is starting (``missing_line``) is logged loudly, the next turn in that
   chat is told nothing started (``one-phone/missing.json``, survives a restart), and when the reply plainly hangs (says
   it's sending a helper, ends at the colon, or writes a receipt itself) the person is told too;

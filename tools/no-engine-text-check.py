@@ -6,8 +6,9 @@ header), so this fails on the plugin as it was that day: Omar's phone got "Herme
 your OK", "Why it was flagged: script execution via heredoc", the whole Python script and "⌛ Approval timed out … raise
 approvals.timeout in config.yaml", and routine reports wrapped in "Cronjob Response: … (job_id: …)". Proves, for a
 phone chat: the card is one plain sentence with Yes and No and a Yes counts; the text prompt the same; a timeout is
-one plain line; a routine's report goes out as written while a reply to it is still framed as a past report; receipts
-are plain sentences. One's own chat (not a phone) is left to the engine. The real engine is
+one plain line; a routine's report goes out as written while a reply to it is still framed as a past report; One's
+receipts are its own "↳ Helper sent: …" lines, as before Dec 31 (Omar, Jan 1 2027). One's own chat (not a phone)
+is left to the engine. The real engine is
 tools/no-engine-text-engine-check.sh (fresh-install, a new and an updating install).
 """
 
@@ -35,7 +36,7 @@ def check(name, ok):
 
 # What a person must never see: the engine's own words, the command, its pattern (en.yaml and base_exec_approval.py).
 LEAKS = ["Hermes", "flagged", "heredoc", "imaplib", "<<", "EOF", "approvals.timeout", "config.yaml", "NOT run",
-         "Cronjob Response", "job_id", "To stop or manage this job", "↳", "Helper sent", "Allow Once", "Deny", "```"]
+         "Cronjob Response", "job_id", "To stop or manage this job", "Allow Once", "Deny", "```"]
 
 
 def leaks(text):
@@ -226,10 +227,22 @@ check("even for a job set to wrap", out == "Done.")
 framed = sys.modules["gateway.inbound_reply_context"].reply_pointer("3 drafts ready. Post them?", ("telegram", "42", "901"))
 check(f"a reply to it is still read as a reply to a past report ({framed[:60]!r}…)", "past report" in framed)
 
-print("5. receipts for the lines a phone reply carried: plain sentences")
+print("5. receipts for the lines a phone reply carried: One's own ↳ lines, as before Dec 31 (Omar, Jan 1 2027: his rule")
+print("   was raw commands, code and approval cards, never the receipts between Iris, helpers and bots)")
+tg = types.SimpleNamespace(value="telegram")
+for line, receipt in [("[helper: Hotels | Find a hotel in Quebec City, Dec 20 to 24.]", "↳ Helper sent: Hotels"),
+                      ("[tell-helper: GM VCFG | Post at 9.]", "↳ Passed on to GM VCFG"),
+                      ("[stop-helper: Hotels]", "↳ Stopping Hotels"),
+                      ("[done-helper: Hotels]", "↳ Clearing Hotels")]:
+    shown = gw._sanitize_gateway_final_response(tg, "On it.\n\n" + line)
+    check(f"{line.split(':')[0][1:]}: ends with {receipt!r} ({shown!r})", shown == "On it.\n\n" + receipt
+          and not leaks(shown))
+    check(f"{line.split(':')[0][1:]}: no plain-sentence receipt",
+          not any(s in shown for s in ["I sent a helper for", "Passed that on to", "Stopped ", "Cleared "]))
 reply = "On it.\n\n[helper: Hotels | Find a hotel in Quebec City, Dec 20 to 24.]\n[tell-helper: GM VCFG | Post at 9.]"
-shown = gw._sanitize_gateway_final_response(types.SimpleNamespace(value="telegram"), reply)
-check(f"{shown!r}", shown == "On it.\n\nI sent a helper for Hotels. Passed that on to GM VCFG." and not leaks(shown))
+shown = gw._sanitize_gateway_final_response(tg, reply)
+check(f"both lines: one receipt each ({shown!r})", shown == "On it.\n\n↳ Helper sent: Hotels\n↳ Passed on to GM VCFG")
+# A ↳ line the assistant types itself is still taken off before it's saved or sent (tools/phone-tags-check.py, 9.).
 
 print("6. every install gets the engine's check off and reports unwrapped (Sources/EngineAsks.swift)")
 swift = (ROOT / "Sources" / "EngineAsks.swift").read_text()

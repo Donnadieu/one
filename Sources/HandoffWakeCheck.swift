@@ -90,7 +90,11 @@ extension HelperStress {
         try? await Task.sleep(for: .seconds(2))
         check("the first one went (\(turns("HJOB-ECHO").count))", turns("HJOB-ECHO").count == 1)
         check("her reply's [handoff: Iris | …] started no second turn", turns("HJOB-ECHO2").isEmpty)
-        check("and never shows in the chat", !(m.bubbles.last { !$0.fromMe }?.text ?? "").contains("[handoff"))
+        _ = await wait(10) { !m.thinking && m.outbox.isEmpty && !m.outboxRunning }
+        let lastSaid = m.bubbles.last { !$0.fromMe }?.text ?? ""
+        check(
+            "and never shows in the chat (\(lastSaid.prefix(120).replacingOccurrences(of: "\n", with: " ⏎ ")))",
+            !lastSaid.contains("[handoff"))
 
         print("   e. one bot handing her things over and over: held after three in half an hour")
         _ = await wait(10) { !m.thinking && m.outbox.isEmpty && !m.outboxRunning }

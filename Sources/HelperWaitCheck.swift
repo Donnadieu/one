@@ -15,21 +15,24 @@ extension HelperStress {
         HelperWake.quiet = 1
         PhoneSent.clear()
         Messenger.standIn = { to, text, choices in PhoneSent.add((to, text, choices)) }
-        let titles = ["Fix One bug #321", "Fix One bug #320"]
+        let titles = ["Fix One bug #321", "Fix One bug #320", "Fix One bug #319"]
         let a = m.spawnHelper(title: titles[0], task: "STRESSCIWAIT CW1 after=8 notify=1 Fix bug #321 and watch PR 322's checks.")
         let b = m.spawnHelper(title: titles[1], task: "STRESSCIWAIT CW0 after=8 notify=0 Fix bug #320 and watch PR 322's checks.")
+        // Jan 1 2027, the real engine: the checkpoint still reads notify_on_complete false for the last process a turn
+        // started (Hermes turns it on after writing it); only the tool's result in state.db says true.
+        let c = m.spawnHelper(title: titles[2], task: "STRESSCIWAIT CW2 after=8 notify=1 lag=1 Fix bug #319 and watch PR 322's checks.")
         let h = { (id: UUID) in m.helpers.first { $0.id == id } }
         let result = "CI on PR #322 is green"
         _ = await wait(20) {
-            events().filter { $0.ev == "end" && ($0.job == "CW1" || $0.job == "CW0") }.count == 2
-                && [a, b].allSatisfy { h($0).map { $0.state != "working" } == true }
+            events().filter { $0.ev == "end" && ["CW1", "CW0", "CW2"].contains($0.job ?? "") }.count == 3
+                && [a, b, c].allSatisfy { h($0).map { $0.state != "working" } == true }
         }
         // From the end of its first turn until its result: never orange, never a ring, a phone line or a notice.
         let flagged = Box<[String]>([])
         let sampling = Box(true)
         Task { @MainActor in
             while sampling.v {
-                for id in [a, b] {
+                for id in [a, b, c] {
                     guard let x = h(id), !x.reply.contains(result) else { continue }
                     if x.viewState == .needsYes || x.waiting || x.state == "done" || x.state == "needsYes" || m.outbox.contains(.helperNews(id)) {
                         if !flagged.v.contains(x.title + ": " + x.state) { flagged.v.append(x.title + ": " + x.state) }
@@ -42,6 +45,9 @@ extension HelperStress {
             "its turn ends waiting, in plain words (\(h(a)?.state ?? "") · \(h(a)?.line ?? ""))",
             h(a)?.line == "Waiting on PR #322's checks" && h(b)?.line == "Waiting on PR #322's checks")
         check("it looks like it's working, not orange", h(a)?.viewState == .working && h(a)?.waiting == false)
+        check(
+            "a watch the engine's checkpoint hasn't marked for a notice yet waits too (\(h(c)?.state ?? "") · \(h(c)?.line ?? ""))",
+            h(c)?.line == "Waiting on something it started" && h(c)?.viewState == .working)
         check("its words are kept in its chat", h(a)?.reply.contains("I'll report when it finishes") == true)
         check("no Hermes loop is set over a real wait", !events().contains { $0.ev == "loop-set" && ($0.sid == h(a)?.sid || $0.sid == h(b)?.sid) })
         _ = await wait(10) {
@@ -60,7 +66,7 @@ extension HelperStress {
         check(
             "his message mid-wait gets its progress note, still waiting (\(h(a)?.line ?? ""))",
             h(a).map { $0.reply.contains("Nothing needs you yet") && $0.line == "Waiting on PR #322's checks" } == true)
-        _ = await wait(20) { h(a)?.state == "needsYes" && h(b)?.state == "needsYes" }
+        _ = await wait(20) { [a, b, c].allSatisfy { h($0)?.state == "needsYes" } }
         sampling.v = false
         check("never flagged while it waited (\(flagged.v))", flagged.v.isEmpty)
         check(
@@ -72,7 +78,8 @@ extension HelperStress {
         check("the phone hears only the result (\(phoned.map { String($0.prefix(50)) }))", phoned.allSatisfy { $0.contains(result) })
         check(
             "with no wake from Hermes, One nudges it once its watch has ended",
-            events().contains { $0.ev == "ciwait-nudged" && $0.job == "CW0" } && !events().contains { $0.ev == "ciwait-nudged" && $0.job == "CW1" })
+            events().contains { $0.ev == "ciwait-nudged" && $0.job == "CW0" }
+                && !events().contains { $0.ev == "ciwait-nudged" && ($0.job == "CW1" || $0.job == "CW2") })
         check("and the nudge's answer is its result", h(b).map { $0.waiting && $0.reply.contains(result) } == true)
         Messenger.standIn = nil
 
@@ -110,6 +117,6 @@ extension HelperStress {
         check("Keep going resumes the goal in that helper", resumed)
         m.openHelper = nil
         _ = await wait(10) { h(g)?.state != "working" }
-        m.helpers.removeAll { [a, b, g].contains($0.id) }
+        m.helpers.removeAll { [a, b, c, g].contains($0.id) }
     }
 }

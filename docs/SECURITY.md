@@ -644,6 +644,17 @@ every other path is still Hermes's own. Nothing about a manager is written to th
 - From 0.9.169 to 0.9.171 (#211, commit 884d65c, and #218 on top) One dropped YOLO, wrote Hermes's smart approvals
   (`approvals.smart_policy`) and an OpenArt spend limit, and sent Hermes's raw prompts to the yes card; routines' flagged
   commands were denied. One takes back that policy and that limit at the next engine start.
+- Dec 31 2026 (Omar: "no one using One … ever sees a raw engine approval card, code, command text … or any other engine
+  internals"; "every existing install gets it on update and every new install has it from day one"): Hermes 1.x's
+  background helper, where every chat now runs, drops `HERMES_YOLO_MODE` at its start, so its command check was back
+  on and Omar's phone got Hermes's card with a whole Python script in it. Every engine start now sets
+  `approvals.mode: off` (Hermes's own switch for the same bypass; its hardline floor and `approvals.deny` still block
+  under it) and `cron.wrap_response: false` (`AskFirst.engineDefaults`, EngineAsks.swift), on a new install and on
+  one that updates alike. `security.protected_instruction_files` stays on: a write to SOUL.md or AGENTS.md from the
+  phone still asks. In a phone chat One's plugin (`one-phone-tags/plain_asks.py`) turns any card that still comes into
+  one plain sentence with Yes / No (the engine's once / deny; never always or this session), its timeout into one
+  plain line, and keeps a reply to an unwrapped routine report framed as a reply to a past report. One's own chat
+  shows an ask with no allow option as one plain sentence too (`AskFirst.line`), never the command.
 
 ## His yes, given where he is, lets the action through (Dec 8 2026)
 

@@ -25,6 +25,10 @@ enum Pulse {
             let last = ISO8601DateFormatter().date(from: ts)
         else { return }
         let gap = Date().timeIntervalSince(last)
+        // Out since the main thread last answered (a freeze counts from its start, not from the last beat).
+        if let from = MainWatch.lastAnswer(inPulse: j), MainWatch.outage(lastAnswer: from, now: Date()) != nil {
+            MainWatch.pendingOutage = (from, Date())
+        }
         GatewayGuard.log(
             "no clean quit: previous One (pid \(pid)) last beat \(ts), \(Int(gap))s before this start — crashed or was killed, not a normal quit"
         )
@@ -84,6 +88,9 @@ enum Pulse {
     /// Checks the previous beat, then starts this process's own and arranges to clear it on a
     /// clean quit (so a crash is the only way `checkPrevious()` finds a stale one next launch).
     static func launch() {
+        // A command-line or test copy (`One --help` on Jan 1 2027) never takes over the real One's heartbeat: it read
+        // the running One's beat as a crash and left the heartbeat file to the wrong process.
+        guard !Env.commandLine, !Env.selfTest else { return }
         checkPrevious()
         start()
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
@@ -113,12 +120,7 @@ enum Pulse {
     /// Beats every 20s while running; the file always has this process's pid and the last beat time.
     static func start() {
         beat()
-        Task.detached {
-            while true {
-                try? await Task.sleep(for: .seconds(20))
-                beat()
-            }
-        }
+        MainWatch.watch { beat() }  // every 20 s; also ends One when its main thread is stuck (MainWatch.swift)
     }
 
     /// Call from `applicationWillTerminate`: a clean quit removes the file, so `checkPrevious()`
@@ -128,7 +130,8 @@ enum Pulse {
     }
 
     private static func beat() {
-        let j: [String: Any] = ["pid": Int(getpid()), "ts": ISO8601DateFormatter().string(from: Date())]
+        let f = ISO8601DateFormatter()
+        let j: [String: Any] = ["pid": Int(getpid()), "ts": f.string(from: Date()), "main": f.string(from: MainWatch.lastAnswer)]
         guard let d = try? JSONSerialization.data(withJSONObject: j) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? d.write(to: file, options: .atomic)

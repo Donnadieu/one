@@ -53,6 +53,14 @@ extension HelperStress {
             settled("Room spending fix") == 1 && sent("Room spending fix is done.").count == 1)
 
         print("3. answered on the phone: the helper hears it, the Mac's ask is settled, the phone isn't told it twice")
+        // Jan 1 2027 (PR #330, and now and then on main): his answer came in while the ask was still on its way (the
+        // phone chat had it, Messenger.send hadn't returned), so One took his answer for one given on the Mac and told
+        // the phone so. The check holds that send open until his answer is acted on, so the race is the same every run.
+        let gate = DispatchSemaphore(value: 0)
+        Messenger.standIn = { to, text, choices in
+            PhoneSent.add((to, text, choices))
+            if text.hasPrefix("Merge PR 310 needs your yes.") { _ = gate.wait(timeout: .now() + 20) }
+        }
         _ = m.spawnHelper(title: "Merge PR 310", task: "STRESSJOB MY2 secs=1 ask=1")
         let asked2 = await tend(30) { !sent("Merge PR 310 needs your yes.").isEmpty }
         check("its ask reached the phone chat", asked2)
@@ -60,6 +68,10 @@ extension HelperStress {
         let heard = await tend(30) { events().contains { $0.ev == "start" && $0.job == "MY2Y" && $0.sid == h("Merge PR 310")?.sid } }
         check("his answer from the phone reached the helper", heard)
         check("and its orb on the Mac no longer asks", h("Merge PR 310")?.state != "needsYes")
+        gate.signal()  // the ask's send returns now, after his answer
+        let sending = await tend(10) { h("Merge PR 310").map { !PhoneTags.sending.contains($0.id) } ?? true }
+        check("the ask's send finished", sending)
+        Messenger.standIn = { to, text, choices in PhoneSent.add((to, text, choices)) }
         _ = await tend(30) { sent("Merge PR 310 is done.").contains { $0.text.contains("DONE MY2Y") } }
         check("the phone isn't told it was answered on the Mac", settled("Merge PR 310") == 0)
 

@@ -46,7 +46,12 @@ extension Model {
     func phoneAnswered(_ tags: Helpers.Tags) {
         var ids = Set(tags.tells.flatMap { HelperTell.match($0.0, in: helpers) })
         for (t, _) in tags.jobs { ids.formUnion(HelperTell.match(t, in: helpers)) }  // a helper line with its title picks it back up
-        for id in ids { update(id) { h in if PhoneMirror.asking(h) { h.phoneTold = "answered:" + (h.phoneTold ?? "") } } }
+        for id in ids {
+            // Its ask still on its way (phoneDone marks it sent only once Messenger.send returns): remember the answer,
+            // so the mark it gets then is settled too and the phone is never told it was answered on the Mac (Jan 1 2027).
+            if PhoneTags.sending.contains(id) { PhoneTags.answeredWhileSending.insert(id) }
+            update(id) { h in if PhoneMirror.asking(h) { h.phoneTold = "answered:" + (h.phoneTold ?? "") } }
+        }
     }
 
     /// Every 2 s (tendPhoneTags): an ask the phone was sent and that was answered or stopped on the Mac. The phone hears it

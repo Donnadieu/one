@@ -140,8 +140,23 @@ extension Model {
     /// Each one sleeps (`waking`) until its conversation is re-attached, then wakes; the last one opens One.
     func resumeInterrupted() {
         if Engine.shared.running { replayPending() }  // the main chat's and Next up's, once per launch (TurnJournal.swift)
+        // Out for minutes (a freeze, a crash): told once, at the first pick-up after launch, and only with helpers waiting.
+        var outage: (from: Date, to: Date)?
+        if Engine.shared.running, !paused, let o = MainWatch.pendingOutage {
+            MainWatch.pendingOutage = nil
+            if Date().timeIntervalSince(o.to) < 900 { outage = o }
+        }
         guard Engine.shared.running, !paused, helpers.contains(where: { $0.resumeQueued == true }) else { return }
         let picked = HelperTrail.pick(&helpers) { Helpers.brief(assistant: self.assistantName, user: self.userName, task: $0) }
+        let names = picked.compactMap { p in helpers.first { $0.id == p.id }?.title }
+        var toldOutage = false
+        if let o = outage, let back = MainWatch.backLine(from: o.from, to: o.to, waiting: names) {
+            Floater.shared.note(back)
+            enqueue(.line(bubble: back, spoken: back))
+            if YesByPhone.reachable { sendPhone(back, to: PhoneMirror.origin) }  // he's often away from the Mac
+            toldOutage = true
+            GatewayGuard.log("back after \(Int(o.to.timeIntervalSince(o.from)))s out: told him, \(names.count) helper(s) picked back up")
+        }
         waking.formUnion(picked.map(\.id))
         noteGateRoster(picked.map(\.id))
         wakingTotal += picked.count
@@ -150,7 +165,7 @@ extension Model {
         let told = picked.compactMap { p in
             helpers.first { $0.id == p.id && ($0.busyTries == nil || $0.busyTries == 1) }.map { $0.restartNews ?? HelperTrail.told($0.title) }
         }
-        if let line = told.count == 1 ? told.first : (told.isEmpty ? nil : HelperTrail.toldMany(told.count)) {
+        if !toldOutage, let line = told.count == 1 ? told.first : (told.isEmpty ? nil : HelperTrail.toldMany(told.count)) {
             Floater.shared.note(line)
             enqueue(.line(bubble: line, spoken: line))  // after whatever is being said, never into it (silent when muted)
         }

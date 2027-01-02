@@ -231,7 +231,7 @@ struct Entry {
     static func main() {
         Demo.enterHome()  // One Demo: its own home folder before anything else is read (Demo.swift)
         let args = TestWorld.gate(CommandLine.arguments)  // renders and tests never as the real One (TestWorld.swift)
-        if let code = Bridge.run(args) ?? DemoSetup.cli(args) { exit(code) }
+        if let code = CommandHelp.cli(args) ?? Bridge.run(args) ?? DemoSetup.cli(args) { exit(code) }  // --help: prints, ends
         DemoSetup.opening()  // One Demo opened by a person: its engine ready, Sam's made-up state fresh
         // One --role (OneRole.swift); One --link, what SSH runs on the owner (OneLink.swift)
         if let code = OneRole.cli(args) ?? LinkRelay.cli(args) { exit(code) }  // One --role [owner | window <user@host>] (OneRole.swift)

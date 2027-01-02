@@ -82,7 +82,7 @@ struct Helper: Identifiable, Codable {
         if pausedForBudget == true { return .needsYes }  // used its share of the week: it needs your choice (Budget.swift)
         if pausedForLimit == true, stoppedByYou != true { return limitChoice == nil && seen == false ? .needsYes : .working }  // waits for the reset
         return switch state {
-        case "working": .working
+        case "working", "waiting": .working  // waiting on a background job it started (HelperWait.swift)
         case "needsYes": .needsYes
         // Three looks only: working, needs you (orange), done. Paused or cut off and picking back up = working;
         // stopped by you = done; stopped on its own (couldn't finish) = needs you until it's opened.

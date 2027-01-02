@@ -136,6 +136,6 @@ extension Model {
     func goalEnd(_ helper: UUID?) -> String {
         guard let sid = goalSession(helper), let g = Goals.read(sid), g.turns > 0 else { return "" }
         guard let t = g.lastTurnAt, Date().timeIntervalSince1970 - t < 120 else { return "" }  // this goal, just now
-        return Goals.endNote(g)
+        return helper == nil ? Goals.endNote(g) : HelperWait.tap(Goals.endNote(g))  // a tap, never /goal to type
     }
 }

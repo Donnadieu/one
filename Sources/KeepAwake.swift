@@ -42,7 +42,8 @@ enum KeepAwake {
 
     /// What's working, from the app's own state. A helper cut off by a restart and waiting to be picked back up counts.
     static func work(reply: Bool, helpers: [Helper], routines: Int) -> Work {
-        Work(helpers: helpers.filter { $0.state == "working" || $0.resumeQueued == true }.count, reply: reply, routines: routines)
+        Work(
+            helpers: helpers.filter { ["working", "waiting"].contains($0.state) || $0.resumeQueued == true }.count, reply: reply, routines: routines)
     }
 
     /// The plain-words name `pmset -g assertions` (and Activity Monitor's energy tab) shows.

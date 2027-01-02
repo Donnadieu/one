@@ -35,6 +35,11 @@ import Foundation
 ///   2026-12-29 promised-report    A helper ending with "I'll report once it finishes" gets Hermes's /loop: its result says
 ///                                 One checks back, quiet checks, then one report on the Mac and the phone
 ///                                 (LaterPromiseCheck.swift). Red on 0.9.199 (nothing was set, it never reported).
+///   2026-12-31 waits-quietly     A helper whose turn ends while a background job it started still runs (a CI watch)
+///                                 shows "Waiting on PR #322's checks", never orange, a ring, a notice or a phone line,
+///                                 through a woken progress note and his message, until its result; with no wake from
+///                                 Hermes One nudges it; a [goal: …] line sets its goal; a goal's end is a tap, never
+///                                 "/goal" to type (HelperWaitCheck.swift). Red on 0.9.207 (flagged three times).
 ///   2026-11-30 gmail-connect      Picking Gmail in Connections › Email signs in with Google and never goes to the Mac's
 ///                                 Mail app; Mac Mail only when picked; Outlook, iCloud and Yahoo each count only their
 ///                                 own account in Mail; each says which one and reads a message (ConnectFlowCheck.swift).
@@ -183,6 +188,9 @@ extension HelperStress {
             // 2026-12-29 promised-report
             print("2026-12-29 promised-report: a helper that ends with \"I'll report once it finishes\" really reports")
             await promisedReportCheck(m)
+            // 2026-12-31 waits-quietly
+            print("2026-12-31 waits-quietly: a helper waiting on a CI watch it started shows it waiting and never flags him until its result")
+            await helperWaitCheck(m)
 
             // 2026-11-29 setup-taps
             print("2026-11-29 setup-taps: five rapid taps on one setup choice, and a slow reply")

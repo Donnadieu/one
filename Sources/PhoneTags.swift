@@ -36,6 +36,8 @@ enum PhoneTags {
     static let maxResult = 3200
     /// A report is only marked sent after the chat confirms the attachment and message.
     static var sending: Set<UUID> = []
+    /// Asks the phone answered while they were still being sent (PhoneMirror.swift): marked answered once sent.
+    static var answeredWhileSending: Set<UUID> = []
 
     /// Replies waiting, oldest first. One that can't be read comes back with nil (removed, logged).
     static func pending() -> [(URL, PhoneReply?)] {
@@ -168,8 +170,9 @@ extension Model {
             let delivered = Messenger.send(r.text, to: from, choices: r.choices)
             await MainActor.run {
                 PhoneTags.sending.remove(id)
+                let answered = PhoneTags.answeredWhileSending.remove(id) != nil && mark.hasPrefix("needsYes:")
                 if delivered {
-                    self.update(id) { $0.phoneTold = mark }
+                    self.update(id) { $0.phoneTold = answered ? "answered:" + mark : mark }
                 } else {
                     PhoneTags.log("file or result not confirmed in the phone chat; result not marked delivered")
                 }

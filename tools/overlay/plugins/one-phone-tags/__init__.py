@@ -94,7 +94,7 @@ NEWS_MAX = 3000
 
 RULE = (
     "(One app note, not from the user: this is their phone chat. Helper lines work here exactly as in One's own chat: "
-    "write [helper: …], [tell-helper: …], [stop-helper: …] and [done-helper: …] lines as usual. One takes them out of "
+    "write [helper: …], [tell-helper: …], [stop-helper: …], [done-helper: …], [resume-helper: …] lines. One takes them out of "
     "this chat, starts or tells the helper on the Mac (it shows there too) and sends the result to this chat by itself "
     "when it's done. So send helpers as usual, never paste a helper line for them to read, never say they must be at "
     "the Mac for it, and don't do the job here yourself. A job starts only when THIS reply holds its own "

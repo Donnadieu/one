@@ -10,7 +10,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-ACTED = ["helper", "tell-helper", "stop-helper", "done-helper", "close-helper"]
+# Kept in step with TagLines.acted (+ HelperControl.tags): a line One acts on in its own chat is acted on from the phone
+# too (Jan 1 2027: "[resume-helper: Buy Jamie's course]" reached his Telegram as written and started nothing).
+CONTROL = ["kill-helper", "resume-helper", "restart-helper", "delete-helper", "status-helper"]
+ACTED = ["helper", "tell-helper", "stop-helper", "done-helper", "close-helper"] + CONTROL
 HIDDEN = ACTED + ["job-kind", "learned"]
 RECEIPT = "↳"
 MAX_CHOICES = 4  # Choices.split keeps 4
@@ -148,7 +151,16 @@ def plain_line(text: str) -> str:
     tells = [_title(h["body"]) for h in hs if h["tag"] == "tell-helper"]
     stops = [_title(h["body"]) for h in hs if h["tag"] == "stop-helper"]
     clears = [_title(h["body"]) for h in hs if h["tag"] in ("done-helper", "close-helper")]
+    resumes = [_title(h["body"]) for h in hs if h["tag"] in ("resume-helper", "restart-helper")]
+    kills = [_title(h["body"]) for h in hs if h["tag"] == "kill-helper"]
+    looks = [_title(h["body"]) for h in hs if h["tag"] == "status-helper"]
     parts = []
+    if resumes:
+        parts.append("Picking " + ", ".join(resumes) + " back up.")
+    if kills:
+        parts.append("Stopped " + ", ".join(kills) + " for good.")
+    if looks:
+        parts.append("Checking on " + ", ".join(looks) + ".")
     if jobs:
         parts.append("On it: I sent a helper for " + ", ".join(jobs) + ". I'll message you here when it's done.")
     if stops:
@@ -174,6 +186,12 @@ def receipts(text: str) -> list[str]:
             line = f"{RECEIPT} Passed on to {name}"
         elif h["tag"] == "stop-helper":
             line = f"{RECEIPT} Stopping {name}"
+        elif h["tag"] in ("resume-helper", "restart-helper"):
+            line = f"{RECEIPT} Picking {name} back up"
+        elif h["tag"] == "kill-helper":
+            line = f"{RECEIPT} Stopping {name} for good"
+        elif h["tag"] in ("status-helper", "delete-helper"):
+            line = ""  # its answer (or the yes it asks for) comes from One itself
         else:
             line = f"{RECEIPT} Clearing {name}"
         if line and line not in out:

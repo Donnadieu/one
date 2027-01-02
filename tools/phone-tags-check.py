@@ -357,5 +357,33 @@ check("a mid-turn message that was only a line still says something plain", bool
 clear()
 sys.modules.pop("agent.stream_delivery", None)
 
+print("15. Jan 1 2027: [resume-helper: …] and [restart-helper: …] from the phone work as on the Mac, never shown")
+# Iris answered from Telegram with "[resume-helper: Buy Jamie's course]" twice: the plugin didn't know the line, so One
+# never got it and Omar read it as raw text.
+for n, said15 in enumerate(["Picking it back up now.\n\n[resume-helper: Buy Jamie's course]",
+                            "Starting it again.\n[restart-helper: Buy Jamie's course]",
+                            "[kill-helper: Buy Jamie's course]"]):
+    saved, out = turn(said15, sid="tg-15", tid=f"t15-{n}")
+    tag = said15.split("[", 1)[1].split(":", 1)[0]
+    check(f"{tag}: the line went to One, once", len(handed()) == 1
+          and json.loads(handed()[0].read_text())["reply"] == said15)
+    check(f"{tag}: the phone never shows the line", "-helper" not in out and "[" not in out and bool(out.strip()))
+    check(f"{tag}: the saved reply keeps its real line", saved == said15 and clean_save(saved))
+    clear()
+_, out = turn("[resume-helper: Buy Jamie's course]", sid="tg-15", tid="t15-only")
+check("a reply that was only the line says it plainly", "Buy Jamie's course" in out and "back up" in out)
+clear()
+saved, out = turn("Sending it again.\n[helper: Buy Jamie's course | Buy the course once.]", sid="tg-15", tid="t15-same")
+check("a helper line with the same title goes to One too (One picks that helper back up)", len(handed()) == 1)
+clear()
+# The plugin's list is the Mac's list: every line One acts on in its own chat is handed over from the phone too.
+src = (ROOT / "Sources" / "HelperControl.swift").read_text() + (ROOT / "Sources" / "TagLines.swift").read_text()
+mac = set()
+for pat in (r'static let tags = \[([^\]]*)\]', r'static let acted = \[([^\]]*)\]'):
+    for found in __import__("re").findall(pat, src):
+        mac.update(__import__("re").findall(r'"([a-z-]+)"', found))
+check(f"every line One acts on is acted on from the phone ({sorted(mac - set(m.ACTED))} missing)",
+      len(mac) >= 9 and mac <= set(m.ACTED))
+
 print("phone-tags ok" if fails == 0 else f"phone-tags: {fails} failed")
 sys.exit(1 if fails else 0)

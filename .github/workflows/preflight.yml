@@ -173,7 +173,7 @@ jobs:
           exit $rc
       - name: Pictures the checks took (a helper's orb before and after a restart)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: 'check-pictures-part-${{ matrix.part }}', path: '${{ runner.temp }}/one-shots', if-no-files-found: ignore }
       - name: The part ran in 3 minutes or less (a slow suite is a bug, Omar Dec 2 2026)
         if: ${{ !cancelled() }}
